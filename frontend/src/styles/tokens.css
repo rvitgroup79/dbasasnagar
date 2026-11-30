@@ -1,0 +1,79 @@
+/* ──────────────────────────────────────────────────────────────
+   Design tokens
+   Palette is taken from the Judicial Courts Complex, Sector 76:
+   red sandstone base, buff stone upper storeys, glazed blue
+   windows and the carved jaali screens.
+   ────────────────────────────────────────────────────────────── */
+:root {
+  /* Surfaces */
+  --paper: #FAF7F2;
+  --paper-2: #F4EFE6;
+  --stone: #EBE2D3;
+  --stone-2: #DDD0BB;
+  --white: #FFFFFF;
+
+  /* Ink */
+  --ink: #1A1E23;
+  --ink-2: #3B4149;
+  --muted: #6A6F76;
+  --faint: #9A9EA4;
+  --line: #E4DBCC;
+  --line-2: #D2C6B2;
+
+  /* Brand */
+  --sandstone: #A2452D;
+  --sandstone-600: #8A3824;
+  --sandstone-700: #6E2C1C;
+  --sandstone-100: #F5E4DC;
+  --sandstone-50: #FBF2EE;
+  --night: #16202A;
+  --night-2: #1F2B37;
+  --night-3: #2B3A49;
+  --glass: #3E6788;           /* the blue glazing */
+  --glass-100: #E3ECF3;
+  --gold: #A87C2E;
+  --gold-100: #F4EAD5;
+
+  /* Status */
+  --ok: #2E6A4F;
+  --ok-100: #E2F0E8;
+  --warn: #9A6410;
+  --warn-100: #F8EBD3;
+  --bad: #A23B2C;
+  --bad-100: #F7E1DC;
+  --info: #3E6788;
+  --info-100: #E3ECF3;
+
+  /* Type */
+  --serif: 'Source Serif 4', 'Georgia', serif;
+  --sans: 'IBM Plex Sans', 'Noto Sans Gurmukhi', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+  --gurmukhi: 'Noto Sans Gurmukhi', var(--sans);
+
+  /* Scale */
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-md: 1.125rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.625rem;
+  --fs-2xl: 2.125rem;
+  --fs-3xl: clamp(2.25rem, 4.2vw, 3.5rem);
+  --fs-display: clamp(2.5rem, 5.6vw, 4.5rem);
+
+  /* Shape & depth */
+  --r-sm: 4px;
+  --r: 8px;
+  --r-lg: 14px;
+  --shadow-1: 0 1px 2px rgba(26, 30, 35, 0.06), 0 1px 1px rgba(26, 30, 35, 0.04);
+  --shadow-2: 0 8px 24px -10px rgba(26, 30, 35, 0.18), 0 2px 6px rgba(26, 30, 35, 0.05);
+  --shadow-3: 0 24px 60px -20px rgba(22, 32, 42, 0.35);
+
+  /* Layout */
+  --wrap: 1200px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --header-h: 72px;
+
+  /* Jaali tile, used as a mask so it can take any colour */
+  --jaali: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44' fill='none' stroke='black' stroke-width='1.4'%3E%3Cpath d='M11 11h22v22H11z'/%3E%3Cpath d='M22 6.4 37.6 22 22 37.6 6.4 22z'/%3E%3Cpath d='M0 0l11 11M44 0 33 11M0 44l11-11M44 44 33 33'/%3E%3Ccircle cx='22' cy='22' r='3'/%3E%3C/svg%3E");
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="DBA SAS Nagar">
+  <circle cx="100" cy="100" r="99" fill="#16202A"/>
+  <circle cx="100" cy="100" r="88" fill="none" stroke="#C9A45C" stroke-width="5"/>
+  <circle cx="100" cy="100" r="76" fill="#A2452D"/>
+  <g transform="translate(100 104) scale(1.25) translate(-100 -104)">
+  <path d="M74 74 Q100 83 126 74 L124 84 Q100 92 76 84 Z" fill="#FFFFFF"/>
+  <path d="M87 86 L99 90 L97.5 139 L80 134.5 Z" fill="#FFFFFF"/>
+  <path d="M113 86 L101 90 L102.5 139 L120 134.5 Z" fill="#FFFFFF"/></g>
+</svg>

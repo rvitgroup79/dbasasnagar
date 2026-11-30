@@ -1,0 +1,108 @@
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Info } from 'lucide-react';
+import { holidays, HOLIDAY_TYPES } from '../../data/holidays';
+import { daysFrom, fmtDay, fmtShort, iso, monthName, parse, today } from '../../lib/dates';
+import { PageHero } from '../../components/ui';
+
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const LEGEND_COLORS = { sandstone: 'var(--sandstone)', ink: 'var(--ink-2)', gold: 'var(--gold)', green: 'var(--ok)' };
+
+/** Expands ranged entries (vacations) into one entry per day. */
+function byDay() {
+  const map = {};
+  for (const h of holidays) {
+    const start = parse(h.date);
+    const end = parse(h.end || h.date);
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const k = iso(d);
+      (map[k] ||= []).push(h);
+    }
+  }
+  return map;
+}
+
+export default function Calendar() {
+  const t = today();
+  const [cursor, setCursor] = useState({ y: t.getFullYear(), m: t.getMonth() });
+  const map = useMemo(byDay, []);
+
+  const cells = useMemo(() => {
+    const first = new Date(cursor.y, cursor.m, 1);
+    const offset = (first.getDay() + 6) % 7; // Monday first
+    const start = new Date(cursor.y, cursor.m, 1 - offset);
+    return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  }, [cursor]);
+
+  const move = (n) => setCursor(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const years = [...new Set(holidays.map((h) => h.date.slice(0, 4)))];
+  const tIso = iso(t);
+
+  return (
+    <>
+      <PageHero
+        crumbs={[{ label: 'Holiday Calendar' }]}
+        eyebrow="Digital holiday calendar"
+        title="Court & association holidays"
+        lede="Gazetted holidays, court vacations and association events for the district courts at SAS Nagar. Sundays are closed unless notified otherwise."
+        aside={<button className="btn btn--light"><Download /> Download PDF</button>}
+      />
+
+      <section className="section--tight">
+        <div className="wrap">
+          <div className="note" style={{ marginBottom: 20 }}>
+            <Info /> <span>Indicative list for design. The official list is notified by the Punjab &amp; Haryana High Court and will be published here by the Bar office. Lunar festival dates may shift by a day.</span>
+          </div>
+          <div className="cal-layout">
+            <div className="card" style={{ overflow: 'hidden' }}>
+              <div className="cal-head">
+                <h3>{monthName(cursor.y, cursor.m)}</h3>
+                <div className="toolbar">
+                  <button className="btn btn--sm" onClick={() => setCursor({ y: t.getFullYear(), m: t.getMonth() })}>Today</button>
+                  <button className="btn btn--icon btn--sm" style={{ width: 34 }} onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft /></button>
+                  <button className="btn btn--icon btn--sm" style={{ width: 34 }} onClick={() => move(1)} aria-label="Next month"><ChevronRight /></button>
+                </div>
+              </div>
+              <div className="cal-grid">
+                {DOW.map((d) => <div key={d} className="cal-dow">{d}</div>)}
+                {cells.map((d) => {
+                  const k = iso(d);
+                  const evs = map[k] || [];
+                  const cls = ['cal-day', d.getMonth() !== cursor.m && 'is-out', d.getDay() === 0 && 'is-sun', k === tIso && 'is-today'].filter(Boolean).join(' ');
+                  return (
+                    <div key={k} className={cls} title={evs.map((e) => e.name).join(', ')}>
+                      <span className="cal-num">{d.getDate()}</span>
+                      {evs.map((e) => <span key={e.name} className={`cal-ev cal-ev--${HOLIDAY_TYPES[e.type].tone}`}>{e.name}</span>)}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="cal-legend">
+                {Object.values(HOLIDAY_TYPES).map((v) => <span key={v.label}><i style={{ background: LEGEND_COLORS[v.tone] }} />{v.label}</span>)}
+                <span><i style={{ background: 'var(--night)', borderRadius: '50%' }} />Today</span>
+              </div>
+            </div>
+
+            <div className="card" style={{ overflow: 'hidden' }}>
+              <div className="card__head"><h3>Full list</h3><span className="muted">{holidays.length} entries</span></div>
+              <div className="year-list">
+                {years.map((y) => (
+                  <div key={y}>
+                    <h4>{y}</h4>
+                    <ul>
+                      {holidays.filter((h) => h.date.startsWith(y)).map((h) => (
+                        <li key={h.date + h.name} className={daysFrom(h.end || h.date) < 0 ? 'is-past' : ''}>
+                          <span className="mono">{fmtShort(h.date)}{h.end ? `–${fmtShort(h.end).split(' ')[0]}` : ''}<br />{!h.end && fmtDay(h.date)}</span>
+                          <span><strong style={{ fontWeight: 600 }}>{h.name}</strong><br /><span className={`badge badge--${HOLIDAY_TYPES[h.type].tone} badge--plain`} style={{ marginTop: 4 }}>{HOLIDAY_TYPES[h.type].label}</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}

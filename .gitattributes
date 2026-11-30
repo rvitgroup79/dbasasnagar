@@ -1,0 +1,11 @@
+# Keep LF line endings in the repo; treat media and PDFs as binary
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary

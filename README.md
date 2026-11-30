@@ -1,0 +1,108 @@
+# District Bar Association, SAS Nagar (Mohali) — website & Advocate e-Diary
+
+Website for **dbasasnagar.com**: the Association's public website, a private **Advocate e-Diary** for every member, and an **admin panel** for the Bar office.
+
+This repository contains the **frontend** — every page designed and clickable, with sample data. There is no backend yet: forms, payments, uploads and WhatsApp sends are simulated in the browser.
+
+## Run it
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production files in frontend/dist
+npm run preview    # serve the production build on http://localhost:4173
+```
+
+**Tour for the client demo**
+1. Open `/` — the Association's homepage (President, about, office bearers, notices, links, map).
+2. Open `/sitemap` — every page in three columns (public, e-Diary, admin) plus common user journeys. Every box is a link.
+3. Go to `/login`, choose **Advocate**, tick the captcha, sign in with anything → the e-Diary.
+4. Go to `/login`, choose **Bar office (admin)** → the admin dashboard.
+
+## Pages (49 routes)
+
+| Area | Pages |
+|---|---|
+| **Home** | `/` — news strip, hero photo; main column (about, President's message, office bearers) with a right column of 4 boxes (Notice board, Latest news & events, Coming court holidays, e-Diary login); then gallery, and contact + Google Map with a “Quick links for advocates” box (High Court, District Court, eCourts, Supreme Court, Indian Kanoon, Bar Council, court fee, DBA Chandigarh) |
+| **About Us** | `/about` (with timeline), `/presidents-message`, `/office-bearers`, `/executive-committee`, `/past-office-bearers`, `/rules`, `/facilities` |
+| **Members** | `/directory` (156 sample members, search, practice area, A–Z, blood group, cards/list, pages), `/directory/:id` |
+| **Notices** | `/notices` (numbered DBA/SAS/2026/0xx, search, PDF), `/notices/:id` (printable letterhead), `/events`, `/events/:id` |
+| **Courts & legal** | `/resources` (Indian Kanoon search, SCI, court fee, grouped quick links), `/judges`, `/lok-adalat` (NALSA 2026 schedule) |
+| **Other** | `/calendar`, `/forms`, `/gallery` (albums), `/gallery/:id` (lightbox), `/contact` (map + form + reCAPTCHA), `/help`, `/policies` (disclaimer, privacy, photo credits), `/sitemap`, `/login`, `/register` |
+| **Advocate e-Diary** | `/diary`, `/diary/cases` (Pr. Date · Court · Case Title · Case Status · Next Date), `/diary/cases/:id`, `/diary/calendar`, `/diary/payments`, `/diary/profile` |
+| **Admin** | `/admin` (dashboard + quick actions), `/admin/reports`, `/admin/members`, `/admin/members/:id`, `/admin/announcements` (WhatsApp composer + phone preview), `/admin/subscriptions`, `/admin/content` (office bearers, President, news strip, about, executive), `/admin/events`, `/admin/gallery`, `/admin/courts` (judges, Lok Adalat), `/admin/holidays`, `/admin/forms`, `/admin/accounts` (filters + Excel upload), `/admin/users` (roles), `/admin/settings` |
+
+## Stack and why
+
+| Part | Choice | Reason |
+|---|---|---|
+| UI | React 19 + Vite | What the client asked for; fast builds; widely known, so easy to hand over |
+| Routing | react-router | Plain URL-per-page structure (`src/App.jsx`). e-Diary and admin load on demand. |
+| Styling | Plain CSS with design tokens | No framework lock-in. Colours and fonts live in `src/styles/tokens.css` |
+| Icons | lucide-react | Consistent line icons |
+| Fonts | Source Serif 4, IBM Plex Sans/Mono, Noto Sans Gurmukhi (self-hosted) | No third-party font calls; Punjabi supported |
+| Backend (next phase) | Python — Django + Django REST Framework recommended (built-in admin, auth, ORM). FastAPI also works. | Vite proxies `/api` → `http://localhost:8000` (`vite.config.js`) |
+
+## Folder map
+
+```
+frontend/
+  src/
+    config/site.js          ← address, phone, email, map, links, link groups, reCAPTCHA key
+    data/association.js     ← about, President, office bearers, committee, past bearers, events,
+                              gallery albums, judges, Lok Adalat dates, facilities, rules, photo credits
+    data/members.js         ← sample e-Directory (156 advocates)
+    data/cases.js, misc.js, holidays.js  ← e-Diary cases, notices, forms, payments, accounts, holidays
+    lib/store.js            ← in-memory case store; swap for /api/diary/cases
+    components/             ← layouts, Brand (logo), AdvocateAvatar, PersonCard, reCAPTCHA, modal/drawer, toasts
+    pages/public|advocate|admin/
+    styles/                 ← tokens, base, components, layout, pages, pages2
+  public/logo.svg, logo-mark.svg, favicon.svg   ← seal (regenerate: node scripts/make-logo.mjs)
+  public/images/            ← optimised .webp photos (regenerate: node scripts/optimize-images.mjs)
+  image-sources/            ← original photos
+  public/forms/             ← placeholder PDF (regenerate: node scripts/make-sample-pdf.mjs)
+```
+
+## Logo
+
+`public/logo.svg` is an original circular seal: navy ring with “DISTRICT BAR ASSOCIATION” and “S.A.S. NAGAR (MOHALI)”, gold rules and stars, and the white **advocate bands** with a laurel on a red-sandstone field (the colour of the Sector 76 courts complex). `logo-mark.svg` is the simplified version used as the favicon and at small sizes. Edit colours or wording in `scripts/make-logo.mjs` and run it again. If the Association already has an official seal, replace both files.
+
+## Easy navigation (for members who rarely use websites)
+
+- Full-width menu bar in plain words; menus open on click, each item has a one-line description; external links are marked ↗.
+- About Us pages share a tab bar so people can move between them without the menu.
+- Homepage right column: Notice board, Latest news & events, Coming court holidays, e-Diary login.
+- **Text size** buttons (A− A A+ A++) on every page; the choice is remembered.
+- On phones: a labelled **Menu** button (grouped by section) and a fixed bottom bar (Home, e-Diary, Directory, Notices, Menu); directory filters fold behind a “Show filters” button.
+- Members' area uses everyday words: Home, My Cases, My Calendar, Update next date, Pay Subscription, My Profile, Help.
+- Admin sidebar labels match page titles (e.g. “Send WhatsApp / Notice”, “Income & Expenses”).
+- A **Help** page with numbered steps for every common task.
+
+## SAMPLE content — replace before go-live
+
+- **People**: only the President (**Adv. Ranjodh Singh Sarao**, with his photo) is real. All other office bearers, executive members, past office bearers and the 156 directory members are **fictional sample names**. Team pages show a neutral “No photo” placeholder until real photos are added (`photo` field in `data/association.js`); directory members use generated illustrations (`components/AdvocateAvatar.jsx`).
+- **Hon'ble Judges**: court names and rooms are typical for the complex; Presiding Officers show “Name to be updated”.
+- **Rules & bye-laws**, facilities text, events, notices, accounts and payments are sample text.
+- **Event photos** are freely licensed stand-ins from Wikimedia Commons (credits on `/policies#credits`). The courts-complex and High Court photos are real.
+- **Contact details**: phone, WhatsApp, email and exact office address in `src/config/site.js` are placeholders.
+- **Figures**: “650+ members”, “20+ courts”, subscription amounts (₹200/month, ₹2,000/year) are illustrative.
+- **Holidays** are indicative; National Lok Adalat dates follow NALSA's 2026 schedule (14 Mar, 9 May, 12 Sep, 12 Dec).
+- **reCAPTCHA** uses Google's public *test* key (always passes, shows a test notice). Register `dbasasnagar.com` at google.com/recaptcha (v2 checkbox), put the site key in `frontend/.env` as `VITE_RECAPTCHA_SITE_KEY`, and verify tokens on the server.
+- **Forms / notice PDFs** all point to one placeholder PDF.
+- **Payment gateway** and **WhatsApp provider** are not chosen yet; the screens work with any of them.
+
+## Photo credits
+
+| Photo | By | Licence |
+|---|---|---|
+| Judicial Courts Complex, Mohali | Biswarup Ganguly | CC BY 3.0 |
+| Punjab & Haryana High Court | Eduardo Guiot | CC BY 2.0 |
+| Lok Adalat; Law Day (sample) | Hpsatapathy | CC BY-SA 3.0 |
+| National flag (sample) | Deepakcool.mnnit | CC BY-SA 3.0 |
+| Blood donation camp (sample) | PriyankaBerry18; Chigurupati Vimala | CC BY-SA 4.0; CC BY 4.0 |
+| Tree plantation (sample, cropped) | Indian Navy | GODL-India |
+| Lohri (sample) | Satish Krishnamurthy; Amritpal Singh | CC BY 2.0 |
+| President's photograph | Supplied by the Association | — |
+
+All Wikimedia Commons images. Credits also appear on `/policies#credits`, as the licences require.

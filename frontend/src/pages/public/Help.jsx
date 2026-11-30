@@ -1,0 +1,114 @@
+import { Link } from 'react-router';
+import { BookOpen, CalendarCheck, ChevronDown, CreditCard, Download, LogIn, Phone, Search, Type, UserPlus } from 'lucide-react';
+import { PageHero } from '../../components/ui';
+import { site } from '../../config/site';
+
+// Plain-language, step-by-step guides. Written for members who rarely use websites.
+const TOPICS = [
+  {
+    icon: UserPlus, title: 'How to register as a member', sub: 'One time only. Takes about 5 minutes.',
+    steps: [
+      'Click the red button “Advocate e-Diary Login” at the top of any page, then click “Register as a member”.',
+      'Fill in your name, enrolment number, mobile number and email.',
+      'Upload a photo or scan of your enrolment certificate or Bar Council ID card.',
+      'Tick the box “I’m not a robot” and click “Submit registration”.',
+      'The Bar office checks your details. You will get your login details on WhatsApp, usually within two working days.',
+    ],
+    link: ['/register', 'Go to registration'],
+  },
+  {
+    icon: LogIn, title: 'How to log in', sub: 'With your password or a one-time code (OTP) on your mobile.',
+    steps: [
+      'Click “Advocate e-Diary Login” at the top of the page.',
+      'Type your enrolment number (for example P/1337/2015) or your mobile number.',
+      'Type your password. Forgot it? Click “Sign in with mobile OTP instead” and we will send a code to your phone.',
+      'Tick “I’m not a robot” and click “Sign in”.',
+    ],
+    link: ['/login', 'Go to login'],
+  },
+  {
+    icon: BookOpen, title: 'How to add a case to my diary', sub: 'Do this once for every case you have.',
+    steps: [
+      'After logging in, click “My Cases” on the left (on a phone, tap the ☰ Menu button first).',
+      'Click the red “Add case” button.',
+      'Write the case title (Party A vs. Party B), the case number and choose the court.',
+      'Enter the previous date (Pr. Date) and the next date, choose the status, and click “Save”.',
+    ],
+    link: ['/diary/cases', 'Open My Cases'],
+  },
+  {
+    icon: CalendarCheck, title: 'How to write the next date after a hearing', sub: 'Takes 30 seconds after each hearing.',
+    steps: [
+      'Open “My Cases” and find the case.',
+      'Click “Update next date” on that case.',
+      'Write in one line what happened today, enter the next date and click “Save”.',
+      'Today’s date automatically becomes the Pr. Date, and the case moves to its new date in your list.',
+    ],
+  },
+  {
+    icon: CreditCard, title: 'How to pay my subscription', sub: 'UPI, card or net banking. Receipt comes on WhatsApp.',
+    steps: [
+      'Log in and click “Pay Subscription” on the left.',
+      'Choose Monthly or Yearly.',
+      'Choose UPI, Card or Netbanking and click “Pay”.',
+      'After payment, a receipt is sent to your WhatsApp and email. You can also download it from the same page.',
+    ],
+    link: ['/diary/payments', 'Pay subscription'],
+  },
+  {
+    icon: Search, title: 'How to find another advocate', sub: 'No login needed.',
+    steps: [
+      'Click “e-Directory” in the menu.',
+      'Type a name, enrolment number or chamber number in the search box.',
+      'Click a name to see the advocate’s chamber and practice area.',
+    ],
+    link: ['/directory', 'Open e-Directory'],
+  },
+  {
+    icon: Download, title: 'How to download a form', sub: 'Vakalatnama, bail bond, affidavit and others.',
+    steps: [
+      'Click “Forms” in the menu.',
+      'Find the form and click the download arrow on its right.',
+      'The PDF opens or saves on your phone or computer. Print it on A4 or legal paper.',
+    ],
+    link: ['/forms', 'Open Forms'],
+  },
+  {
+    icon: Type, title: 'Text too small?', sub: 'Make every page bigger.',
+    steps: [
+      'At the very top of the page, next to “Text size”, click A+ or A++.',
+      'The website remembers your choice on this device.',
+      'On a phone you can also pinch with two fingers to zoom.',
+    ],
+  },
+];
+
+export default function Help() {
+  return (
+    <>
+      <PageHero crumbs={[{ label: 'Help' }]} eyebrow="Help" title="How to use this website"
+        lede="Simple step-by-step guides. Click a topic to open it. If you are still stuck, call the Bar office — we are happy to help." />
+      <section className="section--tight">
+        <div className="wrap" style={{ maxWidth: 900 }}>
+          <div className="help-steps">
+            {TOPICS.map((t, i) => (
+              <details key={t.title} className="card help-topic" open={i === 0}>
+                <summary>
+                  <span className="task__icon"><t.icon /></span>
+                  <span><strong>{t.title}</strong><span>{t.sub}</span></span>
+                  <ChevronDown />
+                </summary>
+                <ol>{t.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+                {t.link && <div className="form-actions"><Link to={t.link[0]} className="btn btn--primary">{t.link[1]}</Link></div>}
+              </details>
+            ))}
+          </div>
+          <div className="help-call" style={{ marginTop: 32 }}>
+            <div><h3>Still need help?</h3><p>Call or visit the Bar office, Monday to Saturday.</p></div>
+            <a href={site.phoneHref} className="btn btn--primary btn--lg"><Phone /> {site.phone}</a>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}

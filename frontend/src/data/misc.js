@@ -1,0 +1,118 @@
+// SAMPLE DATA — notices, forms, payments and accounts for the design.
+import { addDays, iso, today } from '../lib/dates';
+
+const d = (n) => iso(addDays(today(), n));
+
+export const notices = [
+  {
+    id: 'n1', no: 'DBA/SAS/2026/048', date: d(-1), tag: 'General Body',
+    title: 'Annual General Meeting on 19 December',
+    body: 'The AGM of the Association will be held in the Bar Room at 2:00 pm. Members are requested to clear pending subscription before the meeting to be eligible to vote.',
+    sentVia: 'WhatsApp + Website', reach: 642,
+  },
+  {
+    id: 'n2', no: 'DBA/SAS/2026/047', date: d(-4), tag: 'Courts',
+    title: 'Revised timings for filing counter',
+    body: 'The filing counter in Block B will function from 9:30 am to 4:00 pm with effect from Monday. Urgent matters after 4:00 pm through the duty officer.',
+    sentVia: 'WhatsApp + Website', reach: 638,
+  },
+  {
+    id: 'n3', no: 'DBA/SAS/2026/046', date: d(-9), tag: 'Welfare',
+    title: 'Medical camp for members and staff',
+    body: 'A free health check-up camp will be held near the library on Saturday from 10:00 am. Blood sugar, BP and eye check-up available.',
+    sentVia: 'Website', reach: 0,
+  },
+  {
+    id: 'n4', no: 'DBA/SAS/2026/045', date: d(-16), tag: 'Library',
+    title: 'New volumes of AIR and PLR received',
+    body: 'Current volumes of AIR, PLR and SCC have been added to the library. Members may issue them for chamber use for 48 hours.',
+    sentVia: 'WhatsApp', reach: 611,
+  },
+
+  {
+    id: 'n5', no: 'DBA/SAS/2026/044', date: d(-24), tag: 'Elections',
+    title: 'Provisional voter list for 2026–27 displayed',
+    body: 'The provisional list of members eligible to vote has been displayed on the notice board outside the Bar office. Objections, if any, may be filed within seven days.',
+    sentVia: 'WhatsApp + Website', reach: 604,
+  },
+  {
+    id: 'n6', no: 'DBA/SAS/2026/043', date: d(-31), tag: 'Courts',
+    title: 'National Lok Adalat on 12 December',
+    body: 'The fourth National Lok Adalat of 2026 will be held on Saturday, 12 December. Members may refer matters for settlement to the DLSA, SAS Nagar.',
+    sentVia: 'WhatsApp + Website', reach: 597,
+  },
+  {
+    id: 'n7', no: 'DBA/SAS/2026/042', date: d(-40), tag: 'General Body',
+    title: 'No-dues certificate for chamber allotment',
+    body: 'Members applying for chamber allotment must collect a no-dues certificate from the Bar office front desk before submitting their application.',
+    sentVia: 'Website', reach: 0,
+  },
+];
+
+export const forms = [
+  { id: 'f1', name: 'Vakalatnama', category: 'Court filing', size: '84 KB', pages: 1, updated: '2026-07-14' },
+  { id: 'f2', name: 'Bail bond & surety bond', category: 'Criminal', size: '112 KB', pages: 2, updated: '2026-07-14' },
+  { id: 'f3', name: 'Affidavit (general format)', category: 'Court filing', size: '64 KB', pages: 1, updated: '2026-05-02' },
+  { id: 'f4', name: 'Application for certified copy', category: 'Copying agency', size: '71 KB', pages: 1, updated: '2026-03-19' },
+  { id: 'f5', name: 'Application for inspection of record', category: 'Copying agency', size: '69 KB', pages: 1, updated: '2026-03-19' },
+  { id: 'f6', name: 'Memo of appearance', category: 'Court filing', size: '52 KB', pages: 1, updated: '2026-01-08' },
+  { id: 'f7', name: 'DBA membership application', category: 'Association', size: '146 KB', pages: 3, updated: '2026-09-01' },
+  { id: 'f8', name: 'Advocates welfare fund claim', category: 'Association', size: '133 KB', pages: 2, updated: '2026-09-01' },
+  { id: 'f9', name: 'Change of address / chamber', category: 'Association', size: '58 KB', pages: 1, updated: '2026-09-01' },
+  { id: 'f10', name: 'Legal aid application (DLSA)', category: 'Legal aid', size: '97 KB', pages: 2, updated: '2026-04-22' },
+  { id: 'f11', name: 'Application u/s 13-B HMA (format)', category: 'Family', size: '121 KB', pages: 4, updated: '2026-06-10' },
+  { id: 'f12', name: 'Complaint u/s 138 NI Act (format)', category: 'Criminal', size: '118 KB', pages: 3, updated: '2026-06-10' },
+];
+
+// Subscription plans — AMOUNTS ARE ILLUSTRATIVE, to be finalised by the association.
+export const plans = [
+  { id: 'monthly', name: 'Monthly', amount: 200, period: 'month', note: 'Billed on the 1st of every month' },
+  { id: 'yearly', name: 'Yearly', amount: 2000, period: 'year', note: 'Two months free · valid April to March', featured: true },
+];
+
+export const myPayments = [
+  { id: 'TXN-26-04417', date: '2026-11-03', period: 'November 2026', amount: 200, method: 'UPI', status: 'Paid' },
+  { id: 'TXN-26-03982', date: '2026-10-02', period: 'October 2026', amount: 200, method: 'UPI', status: 'Paid' },
+  { id: 'TXN-26-03510', date: '2026-09-04', period: 'September 2026', amount: 200, method: 'Card', status: 'Paid' },
+  { id: 'TXN-26-03047', date: '2026-08-01', period: 'August 2026', amount: 200, method: 'UPI', status: 'Paid' },
+  { id: 'TXN-26-02611', date: '2026-07-06', period: 'July 2026', amount: 200, method: 'Cash (office)', status: 'Paid' },
+  { id: 'TXN-26-02198', date: '2026-06-02', period: 'June 2026', amount: 200, method: 'UPI', status: 'Paid' },
+];
+
+export const INCOME_HEADS = ['Member subscriptions', 'New admission fee', 'Canteen licence fee', 'Photocopy stall licence', 'Welfare fund contribution', 'Donations'];
+export const EXPENSE_HEADS = ['Staff salaries', 'Electricity & water', 'Library & journals', 'Repairs & maintenance', 'Events & meetings', 'Stationery & printing', 'Website, hosting & WhatsApp API'];
+
+export const ledger = [
+  ['2026-04-05', 'income', 'Member subscriptions', 'April collections (UPI + office)', 98400, 'UPI/Cash'],
+  ['2026-04-10', 'expense', 'Staff salaries', 'Clerk, peon & library attendant — April', 46500, 'Bank transfer'],
+  ['2026-04-18', 'income', 'Canteen licence fee', 'Q1 licence fee', 60000, 'Cheque'],
+  ['2026-04-25', 'expense', 'Electricity & water', 'Bar room & library — April', 18240, 'Online'],
+  ['2026-05-05', 'income', 'Member subscriptions', 'May collections', 101200, 'UPI/Cash'],
+  ['2026-05-08', 'expense', 'Library & journals', 'AIR, PLR, SCC annual renewal', 72800, 'Cheque'],
+  ['2026-05-10', 'expense', 'Staff salaries', 'Staff salaries — May', 46500, 'Bank transfer'],
+  ['2026-05-21', 'income', 'New admission fee', '14 new members', 35000, 'UPI'],
+  ['2026-06-05', 'income', 'Member subscriptions', 'June collections', 87600, 'UPI/Cash'],
+  ['2026-06-10', 'expense', 'Staff salaries', 'Staff salaries — June', 46500, 'Bank transfer'],
+  ['2026-06-17', 'expense', 'Repairs & maintenance', 'Bar room air-conditioners servicing', 24600, 'Cash'],
+  ['2026-07-05', 'income', 'Member subscriptions', 'July collections', 104300, 'UPI/Cash'],
+  ['2026-07-10', 'expense', 'Staff salaries', 'Staff salaries — July', 46500, 'Bank transfer'],
+  ['2026-07-15', 'income', 'Photocopy stall licence', 'Annual licence fee', 48000, 'Cheque'],
+  ['2026-07-28', 'expense', 'Website, hosting & WhatsApp API', 'Domain ₹2,000 + hosting ₹8,000 + WhatsApp API ₹12,000', 22000, 'Online'],
+  ['2026-08-05', 'income', 'Member subscriptions', 'August collections', 99800, 'UPI/Cash'],
+  ['2026-08-10', 'expense', 'Staff salaries', 'Staff salaries — August', 46500, 'Bank transfer'],
+  ['2026-08-15', 'expense', 'Events & meetings', 'Independence Day function', 31400, 'Cash'],
+  ['2026-09-05', 'income', 'Member subscriptions', 'September collections', 102600, 'UPI/Cash'],
+  ['2026-09-10', 'expense', 'Staff salaries', 'Staff salaries — September', 46500, 'Bank transfer'],
+  ['2026-09-19', 'income', 'Welfare fund contribution', 'Welfare stamps — September', 41250, 'Cash'],
+  ['2026-10-05', 'income', 'Member subscriptions', 'October collections', 105100, 'UPI/Cash'],
+  ['2026-10-10', 'expense', 'Staff salaries', 'Staff salaries — October', 46500, 'Bank transfer'],
+  ['2026-10-14', 'income', 'Canteen licence fee', 'Q3 licence fee', 60000, 'Cheque'],
+  ['2026-10-30', 'expense', 'Events & meetings', 'Diwali milan', 58200, 'Bank transfer'],
+  ['2026-11-04', 'income', 'Member subscriptions', 'November collections (to date)', 91700, 'UPI/Cash'],
+  ['2026-11-10', 'expense', 'Staff salaries', 'Staff salaries — November', 46500, 'Bank transfer'],
+  ['2026-11-18', 'expense', 'Stationery & printing', 'Voter list & AGM notices', 8900, 'Cash'],
+  ['2026-11-21', 'income', 'Donations', 'Library donation by senior member', 25000, 'Cheque'],
+].map(([date, kind, head, particulars, amount, mode], i) => ({
+  id: `L${String(i + 1).padStart(3, '0')}`, date, kind, head, particulars, amount, mode,
+  voucher: `${kind === 'income' ? 'R' : 'V'}-${String(100 + i)}`,
+}));
