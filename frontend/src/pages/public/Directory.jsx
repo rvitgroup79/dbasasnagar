@@ -28,7 +28,7 @@ export default function Directory() {
       .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : a.enrolledYear - b.enrolledYear));
   }, [q, area, letter, sort]);
 
-  useEffect(() => setPage(1), [q, area, letter, sort]);
+  useEffect(() => { setPage(1); }, [q, area, letter, sort]);
   const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
   const shown = list.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const counts = useMemo(() => Object.fromEntries(PRACTICE_AREAS.map((a) => [a, members.filter((m) => m.area === a).length])), []);

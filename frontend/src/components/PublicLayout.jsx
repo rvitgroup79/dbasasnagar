@@ -71,7 +71,7 @@ function Dropdown({ item }) {
   const ref = useRef(null);
   const { pathname } = useLocation();
   const active = item.children.some((c) => c.to && pathname.startsWith(c.to));
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => { setOpen(false); }, [pathname]);
   useEffect(() => {
     if (!open) return;
     const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
@@ -262,7 +262,7 @@ function Footer() {
 export default function PublicLayout() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => { setOpen(false); }, [pathname]);
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; }, [open]);
   return (
     <>

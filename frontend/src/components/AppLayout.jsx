@@ -85,7 +85,7 @@ export default function AppLayout({ role }) {
   const cfg = NAV[role];
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => { setOpen(false); }, [pathname]);
 
   const current = cfg.groups.flatMap((g) => g.items).filter((i) => pathname === i.to || (!i.end && pathname.startsWith(i.to))).pop();
 
