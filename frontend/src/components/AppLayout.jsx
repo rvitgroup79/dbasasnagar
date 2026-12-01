@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
+  History, Ticket,
   Bell, BookOpen, HelpCircle, Image, CalendarDays, ChevronRight, CreditCard, ExternalLink, FileText, Globe, LayoutDashboard,
   LogOut, Megaphone, Menu, Settings, ShieldCheck, User, Users, Wallet, CalendarRange, BarChart3, PanelsTopLeft, Newspaper, Gavel, KeyRound,
 } from 'lucide-react';
@@ -41,7 +42,7 @@ const NAV = {
   },
   admin: {
     label: 'Administrator',
-    user: { name: 'Bar Office', meta: 'Secretary · Admin' },
+    user: { name: 'Bar Office', meta: 'President · Super admin' },
     groups: [
       {
         label: 'Overview',
@@ -64,7 +65,7 @@ const NAV = {
           { to: '/admin/content', label: 'Website Content', icon: PanelsTopLeft },
           { to: '/admin/events', label: 'News & Events', icon: Newspaper },
           { to: '/admin/gallery', label: 'Photo Gallery', icon: Image },
-          { to: '/admin/courts', label: 'Judges & Lok Adalat', icon: Gavel },
+          { to: '/admin/courts', label: 'Judicial Officers & Leave', icon: Gavel },
           { to: '/admin/holidays', label: 'Court Holidays', icon: CalendarDays },
           { to: '/admin/forms', label: 'Forms (PDF)', icon: FileText },
         ],
@@ -73,6 +74,8 @@ const NAV = {
         label: 'Office',
         items: [
           { to: '/admin/accounts', label: 'Income & Expenses', icon: Wallet },
+          { to: '/admin/etickets', label: 'E-Tickets', icon: Ticket },
+          { to: '/admin/activity', label: 'Activity Log', icon: History },
           { to: '/admin/users', label: 'Admin Users', icon: KeyRound },
           { to: '/admin/settings', label: 'Site Settings', icon: Settings },
         ],

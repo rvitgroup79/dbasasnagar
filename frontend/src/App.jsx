@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Route, Routes, useLocation } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { ToastProvider } from './components/ui';
 import PublicLayout from './components/PublicLayout';
 import AppLayout from './components/AppLayout';
@@ -49,6 +49,8 @@ const AdminUsers = lazy(() => import('./pages/admin/Users'));
 const Reports = lazy(() => import('./pages/admin/Reports'));
 const Settings = lazy(() => import('./pages/admin/Settings'));
 const Content = lazy(() => import('./pages/admin/Content'));
+const ETickets = lazy(() => import('./pages/admin/ETickets'));
+const ActivityLog = lazy(() => import('./pages/admin/ActivityLog'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -83,7 +85,8 @@ export default function App() {
           <Route path="forms" element={<Forms />} />
           {/* Courts & legal */}
           <Route path="resources" element={<Resources />} />
-          <Route path="judges" element={<Judges />} />
+          <Route path="judicial-officers" element={<Judges />} />
+          <Route path="judges" element={<Navigate to="/judicial-officers" replace />} />
           <Route path="lok-adalat" element={<LokAdalat />} />
           {/* Other */}
           <Route path="gallery" element={<GalleryAlbums />} />
@@ -121,6 +124,8 @@ export default function App() {
           <Route path="forms" element={<AdminForms />} />
           <Route path="content" element={<Content />} />
           <Route path="users" element={<AdminUsers />} />
+          <Route path="etickets" element={<ETickets />} />
+          <Route path="activity" element={<ActivityLog />} />
           <Route path="reports" element={<Reports />} />
           <Route path="settings" element={<Settings />} />
         </Route>

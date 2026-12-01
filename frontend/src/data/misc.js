@@ -5,6 +5,18 @@ const d = (n) => iso(addDays(today(), n));
 
 export const notices = [
   {
+    id: 'r14', no: 'DBA/RES/2026/014', date: d(0), tag: 'Resolution',
+    title: 'Resolution: members to abstain from work on 4 December',
+    body: 'The Executive Committee, in its meeting held today, resolved that members shall abstain from court work on 4 December in solidarity with the demand for additional court rooms. Urgent bail and remand matters are exempted.',
+    sentVia: 'WhatsApp + Website', reach: 646,
+  },
+  {
+    id: 'r13', no: 'DBA/RES/2026/013', date: d(-12), tag: 'Resolution',
+    title: 'Resolution: welfare fund contribution revised',
+    body: 'The General House resolved that the annual welfare fund contribution be revised to ₹500 from 1 January 2027. Members above 70 years of age are exempt.',
+    sentVia: 'WhatsApp + Website', reach: 630,
+  },
+  {
     id: 'n1', no: 'DBA/SAS/2026/048', date: d(-1), tag: 'General Body',
     title: 'Annual General Meeting on 19 December',
     body: 'The AGM of the Association will be held in the Bar Room at 2:00 pm. Members are requested to clear pending subscription before the meeting to be eligible to vote.',

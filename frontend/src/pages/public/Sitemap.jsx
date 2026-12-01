@@ -92,7 +92,7 @@ export default function Sitemap() {
                     <li><Node to="/forms" icon={FileText} label="Forms (PDF)" /></li>
                     <li><Node to="/resources" icon={Globe} label="Legal Resources" desc="Indian Kanoon, SCI, court fee" />
                       <ul>
-                        <li><Node to="/judges" icon={Gavel} label="Hon'ble Judges" /></li>
+                        <li><Node to="/judicial-officers" icon={Gavel} label="List of Judicial Officers" /></li>
                         <li><Node to="/lok-adalat" icon={Scale} label="National Lok Adalat" /></li>
                       </ul>
                     </li>

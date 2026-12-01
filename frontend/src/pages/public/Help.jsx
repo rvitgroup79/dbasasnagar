@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { BookOpen, CalendarCheck, ChevronDown, CreditCard, Download, LogIn, Phone, Search, Type, UserPlus } from 'lucide-react';
+import { BookOpen, CalendarCheck, ChevronDown, CreditCard, Download, LogIn, Phone, Search, Type, UserPlus, Smartphone } from 'lucide-react';
 import { PageHero } from '../../components/ui';
 import { site } from '../../config/site';
 
@@ -15,6 +15,16 @@ const TOPICS = [
       'The Bar office checks your details. You will get your login details on WhatsApp, usually within two working days.',
     ],
     link: ['/register', 'Go to registration'],
+  },
+  {
+    icon: Smartphone, title: 'How to put the app icon on your phone or computer', sub: 'Open the website like an app — no Play Store needed.',
+    steps: [
+      'Android (Chrome): open the website, tap the menu (⋮) and choose “Install app” or “Add to Home screen”. You can also tap the “Install app” button in the menu of this website.',
+      'iPhone (Safari): open the website, tap the Share button (□↑) and choose “Add to Home Screen”.',
+      'Computer (Chrome or Edge): click the install icon at the right end of the address bar, or the “Install app” button at the top of this website.',
+      'The DBA icon now sits with your other apps. It opens straight into the Advocate e-Diary.',
+    ],
+    link: ['/login', 'Go to login'],
   },
   {
     icon: LogIn, title: 'How to log in', sub: 'With your password or a one-time code (OTP) on your mobile.',

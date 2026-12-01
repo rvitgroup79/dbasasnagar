@@ -79,13 +79,25 @@ frontend/
 - Admin sidebar labels match page titles (e.g. “Send WhatsApp / Notice”, “Income & Expenses”).
 - A **Help** page with numbered steps for every common task.
 
+## Client brief features (meeting notes)
+
+- **Install as an app** — `public/manifest.webmanifest`, `public/sw.js`, icons in `public/icons/`. Chrome/Edge/Android show an “Install app” button in the header and menu; iPhone users use Share → Add to Home Screen (Help page).
+- **Member since → Provisional / Regular** — registration asks “Member of DBA since”. Members are *Provisional* for 2 years, then *Regular* (`membershipType()` in `src/data/admin.js`). Shown only in the admin panel and the member's own e-Diary profile, never on public pages.
+- **Two-step approval** — Secretary recommends → President (Super admin) gives final approval (`/admin/members`).
+- **Roles** — President (Super admin), Secretary (approvals, judges' leave, resolutions, view accounts), Treasurer (accounts, Excel upload, e-tickets), Office staff (`/admin/users`).
+- **Judges on leave** — posted by the Secretary in `/admin/courts`, shown on `/judges`.
+- **Resolutions** — a notice type (`/notices?tag=Resolution`) and a type in Send WhatsApp / Notice.
+- **UPI QR code** on Pay Subscription (sample UPI ID `site.upi` in `src/config/site.js`).
+- **E-Tickets** (`/admin/etickets`) — tickets sold per day, month, amount. Ticket types and prices are samples.
+- **Activity log** (`/admin/activity`) — who did what, with date and time.
+
 ## SAMPLE content — replace before go-live
 
-- **People**: only the President (**Adv. Ranjodh Singh Sarao**, with his photo) is real. All other office bearers, executive members, past office bearers and the 156 directory members are **fictional sample names**. Team pages show a neutral “No photo” placeholder until real photos are added (`photo` field in `data/association.js`); directory members use generated illustrations (`components/AdvocateAvatar.jsx`).
+- **People**: the President (**Adv. Ranjodh Singh Sarao**, with his photo), Vice President (**Adv. Punia**) and Secretary (**Adv. Harpreet Singh**) are real. All other office bearers, executive members, past office bearers and the 156 directory members are **fictional sample names**. Team pages show a neutral “No photo” placeholder until real photos are added (`photo` field in `data/association.js`); directory members use generated illustrations (`components/AdvocateAvatar.jsx`).
 - **Hon'ble Judges**: court names and rooms are typical for the complex; Presiding Officers show “Name to be updated”.
 - **Rules & bye-laws**, facilities text, events, notices, accounts and payments are sample text.
 - **Event photos** are freely licensed stand-ins from Wikimedia Commons (credits on `/policies#credits`). The courts-complex and High Court photos are real.
-- **Contact details**: phone, WhatsApp, email and exact office address in `src/config/site.js` are placeholders.
+- **Contact details**: the email (dba.sasnagar@gmail.com) is the Association's; phone, WhatsApp, UPI ID and exact office address in `src/config/site.js` are placeholders.
 - **Figures**: “650+ members”, “20+ courts”, subscription amounts (₹200/month, ₹2,000/year) are illustrative.
 - **Holidays** are indicative; National Lok Adalat dates follow NALSA's 2026 schedule (14 Mar, 9 May, 12 Sep, 12 Dec).
 - **reCAPTCHA** uses Google's public *test* key (always passes, shows a test notice). Register `dbasasnagar.com` at google.com/recaptcha (v2 checkbox), put the site key in `frontend/.env` as `VITE_RECAPTCHA_SITE_KEY`, and verify tokens on the server.

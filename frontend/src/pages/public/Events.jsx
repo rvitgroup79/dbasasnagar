@@ -5,6 +5,7 @@ import { events } from '../../data/association';
 import { daysFrom, fmtDate, parse } from '../../lib/dates';
 import { PageHero, useToast } from '../../components/ui';
 import NotFound from './NotFound';
+import NewsTabs from '../../components/NewsTabs';
 
 const sorted = [...events].sort((a, b) => b.date.localeCompare(a.date));
 
@@ -27,8 +28,9 @@ export function EventsList() {
 
   return (
     <>
-      <PageHero crumbs={[{ label: 'News & Events' }]} eyebrow="Notices" title="News & Events"
+      <PageHero crumbs={[{ label: 'Notices & News', to: '/notices' }, { label: 'News & Events' }]} eyebrow="Notices & News" title="News & Events"
         lede="Meetings, lectures, celebrations and welfare activities of the Association." />
+      <NewsTabs />
       <section className="section--tight">
         <div className="wrap">
           {upcoming.length > 0 && (

@@ -98,6 +98,8 @@ export const members = raw.map(([name, year, area, focus, chamber], i) => {
     languages: ['Punjabi', 'Hindi', 'English'],
     status: i % 9 === 6 ? 'Dues pending' : 'Active',
     memberSince: Math.max(year, 2006),
+    // Date of joining the DBA — drives Provisional (first 2 years) / Regular.
+    memberSinceDate: `${Math.max(year, 2006)}-${String(1 + ((i * 5) % 12)).padStart(2, '0')}-01`,
     bloodGroup: BLOOD[i % BLOOD.length],
     residence: `${SECTORS[i % SECTORS.length]}, SAS Nagar`,
     lifeMember: year < 2000,

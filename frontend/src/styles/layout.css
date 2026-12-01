@@ -407,3 +407,11 @@
 .footer-credit { text-align: right; padding-left: 28px; border-left: 1px solid rgba(255,255,255,0.12); }
 @media (max-width: 900px) { .footer-credit { text-align: left; padding-left: 0; border-left: 0; } }
 .masthead .textsize, .masthead .textsize:first-child { border-left: 0 !important; padding-left: 0 !important; }
+
+/* Install-app button (shows only when the browser allows install) */
+.masthead__install { background: transparent; }
+@media (max-width: 1000px) { .masthead__install { display: none; } }
+.mobile-nav .btn--block + .btn--block { margin-top: 10px; }
+.mobile-nav > .btn--light.btn--block { margin-bottom: 10px; }
+.footer-install { margin-left: 8px; }
+.footer-install svg { width: 14px; height: 14px; }

@@ -10,6 +10,10 @@ export const site = {
   district: 'SAS Nagar (Mohali)',
   shortName: 'DBA SAS Nagar',
   domain: 'dbasasnagar.com',
+  // Taglines written by the Association.
+  tagline: 'Integrity · Advocacy · Justice',
+  slogan: 'A stronger bar. A stronger justice system.',
+  footerLine: 'A connected, informed and professionally supported legal fraternity.',
   established: 'Judicial Courts Complex, Sector 76 — functioning since January 2016',
 
   // PLACEHOLDERS — replace with the association's confirmed details.
@@ -21,7 +25,10 @@ export const site = {
   phone: '+91 172 000 0000',
   phoneHref: 'tel:+911720000000',
   whatsapp: '+91 90000 00000',
-  email: 'office@dbasasnagar.com',
+  email: 'dba.sasnagar@gmail.com',
+
+  // UPI for the subscription QR code — SAMPLE, replace with the Association's bank UPI ID.
+  upi: { id: 'dbasasnagar@sbi', name: 'District Bar Association SAS Nagar' },
 
   // Footer credit — put the RV Technologies website address in href.
   designer: { name: 'RV Technologies', href: 'https://rvtechnologies.com/' },
@@ -52,6 +59,7 @@ export const links = {
   njdg: { label: 'National Judicial Data Grid', href: 'https://njdg.ecourts.gov.in/', note: 'Pendency and disposal statistics' },
   courtFee: { label: 'e-Court Fee (SHCIL)', href: 'https://www.shcilestamp.com/', note: 'Pay court fee online — Punjab' },
   ePay: { label: 'eCourts ePay', href: 'https://pay.ecourts.gov.in/', note: 'Court fee, fines and deposits' },
+  eJagriti: { label: 'e-Jagriti (Consumer Commissions)', href: 'https://e-jagriti.gov.in/', note: 'Consumer cases — filing, case status and cause list, like eCourts' },
   indianKanoon: { label: 'Indian Kanoon', href: 'https://indiankanoon.org/', note: 'Free search of judgments and statutes' },
   supremeCourt: { label: 'Supreme Court of India', href: 'https://www.sci.gov.in/', note: 'Judgments, cause lists and case status' },
   indiaCode: { label: 'India Code', href: 'https://www.indiacode.nic.in/', note: 'Official repository of central & state Acts' },
@@ -67,6 +75,7 @@ export const linkGroups = [
       ['Punjab & Haryana High Court', 'https://highcourtchd.gov.in/'],
       ['District Court, SAS Nagar', 'https://sasnagar.dcourts.gov.in/'],
       ['eCourts Services', 'https://services.ecourts.gov.in/'],
+      ['e-Jagriti — Consumer Commissions', 'https://e-jagriti.gov.in/'],
       ['National Judicial Data Grid', 'https://njdg.ecourts.gov.in/'],
       ['Chandigarh Judicial Academy', 'https://cja.gov.in/'],
     ],

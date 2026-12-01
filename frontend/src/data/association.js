@@ -1,8 +1,17 @@
 // ASSOCIATION CONTENT — editable later from Admin → Website content.
-// SAMPLE: except the President (Adv. Ranjodh Singh Sarao), every name below is a
+// SAMPLE: except the President, Vice President and Secretary, every name below is a
 // placeholder for the demo and must be replaced with the Association's records.
 
 export const about = {
+  // Written by the Association.
+  headline: 'A professional home for advocates',
+  summary:
+    'The District Bar Association, SAS Nagar, Mohali supports the professional community, promotes collegiality and provides a common platform for the legal fraternity.',
+  pillars: [
+    { title: 'Professional Excellence', text: 'Encouraging learning, ethical practice and continuing professional development across the bar.' },
+    { title: 'Community & Welfare', text: 'Supporting members through association initiatives, shared information and a connected legal community.' },
+    { title: 'Access to Justice', text: 'Making essential court resources, association announcements and member services easier to find.' },
+  ],
   intro:
     'The District Bar Association, SAS Nagar is the body of advocates practising before the district courts at Sahibzada Ajit Singh Nagar (Mohali). The Association looks after the welfare of its members, keeps the Bar Room, library and chambers running, and represents the Bar before the District Judiciary and the administration.',
   more: [
@@ -46,11 +55,11 @@ export const presidentMessage = {
   ],
 };
 
-// Office bearers 2026–27. SAMPLE names except the President.
+// Office bearers 2026–27. SAMPLE names except the President, Vice President and Secretary.
 export const officeBearers = [
   { role: 'President', name: 'Adv. Ranjodh Singh Sarao', photo: '/images/president.webp', phone: '+91 98••• ••101', since: 2026 },
-  { role: 'Vice President', name: 'Adv. Gurpreet Kaur Dhaliwal', phone: '+91 98••• ••214', since: 2026 },
-  { role: 'Secretary', name: 'Adv. Amandeep Singh Bedi', phone: '+91 98••• ••336', since: 2026 },
+  { role: 'Vice President', name: 'Adv. Punia', phone: '+91 98••• ••214', since: 2026 },
+  { role: 'Secretary', name: 'Adv. Harpreet Singh', phone: '+91 98••• ••336', since: 2026 },
   { role: 'Joint Secretary', name: 'Adv. Rohit Kumar Sharma', phone: '+91 98••• ••472', since: 2026 },
   { role: 'Finance Secretary', name: 'Adv. Navneet Singh Gill', phone: '+91 98••• ••589', since: 2026 },
   { role: 'Library Secretary', name: 'Adv. Simran Kaur Brar', phone: '+91 98••• ••640', since: 2026 },
@@ -164,25 +173,6 @@ export const albums = [
 export const gallery = albums.flatMap((a) => a.photos.map((p) => ({ ...p, album: a.title, albumId: a.id })));
 
 // Hon'ble Judges — court-wise list. Names are published by the District Court;
-// the Bar office fills them in from Admin → Courts.
-export const judges = [
-  { court: 'Principal District & Sessions Judge', room: '101', type: 'Sessions' },
-  { court: 'Additional District & Sessions Judge – I', room: '102', type: 'Sessions' },
-  { court: 'Additional District & Sessions Judge – II', room: '103', type: 'Sessions' },
-  { court: 'Additional District & Sessions Judge – III', room: '104', type: 'Sessions' },
-  { court: 'Additional District & Sessions Judge (Fast Track / POCSO)', room: '105', type: 'Sessions' },
-  { court: 'Principal Judge, Family Court', room: '201', type: 'Family' },
-  { court: 'Presiding Officer, Motor Accident Claims Tribunal', room: '106', type: 'Tribunal' },
-  { court: 'Civil Judge (Senior Division)', room: '202', type: 'Civil' },
-  { court: 'Chief Judicial Magistrate', room: '203', type: 'Criminal' },
-  { court: 'Additional Civil Judge (Senior Division)', room: '204', type: 'Civil' },
-  { court: 'Civil Judge (Junior Division) cum JMIC – I', room: '301', type: 'Civil' },
-  { court: 'Civil Judge (Junior Division) cum JMIC – II', room: '302', type: 'Civil' },
-  { court: 'Civil Judge (Junior Division) cum JMIC – III', room: '303', type: 'Civil' },
-  { court: 'Civil Judge (Junior Division) cum JMIC – IV', room: '304', type: 'Civil' },
-  { court: 'Judicial Magistrate First Class (NI Act cases)', room: '305', type: 'Criminal' },
-  { court: 'Secretary, District Legal Services Authority', room: 'DLSA Block', type: 'DLSA' },
-].map((j, i) => ({ ...j, id: `j${i + 1}`, name: 'Name to be updated' }));
 
 // National Lok Adalat 2026 (NALSA schedule — second Saturday of the month).
 export const lokAdalat = [

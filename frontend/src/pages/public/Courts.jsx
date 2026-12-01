@@ -1,42 +1,155 @@
 import { useState } from 'react';
-import { ArrowUpRight, CalendarDays, CheckCircle2, Gavel, Info, MapPin, Phone, Scale } from 'lucide-react';
-import { judges, lokAdalat } from '../../data/association';
+import { ArrowUpRight, CalendarDays, CheckCircle2, Gavel, Info, LayoutGrid, List, MapPin, Phone, Scale, Search } from 'lucide-react';
+import { lokAdalat } from '../../data/association';
+import { allOfficers, judicialOfficers, officersSource, officersUpdated, stationOf } from '../../data/judicialOfficers';
+import { judgeLeaves, leaveToday } from '../../data/admin';
 import { links } from '../../config/site';
-import { daysFrom, fmtDate, fmtDay, relative } from '../../lib/dates';
+import { daysFrom, fmtDate, fmtDay, iso, relative, today } from '../../lib/dates';
 import { PageHero } from '../../components/ui';
 
 const crumbs = (label) => [{ label: 'Legal Resources', to: '/resources' }, { label }];
 
+const STATIONS = ['All', 'SAS Nagar', 'Dera Bassi', 'Kharar'];
+const STATION_INFO = {
+  'SAS Nagar': 'Judicial Courts Complex, Sector 76',
+  'Dera Bassi': 'Sub-Divisional Courts, Dera Bassi',
+  Kharar: 'Sub-Divisional Courts, Kharar',
+};
+const HEAD_GROUP = 'District and Sessions Judge';
+
+// Court label on a card — shown only when it adds something to the designation.
+const courtLabel = (o) => {
+  const g = o.group.replace(/,?\s*SAS Nagar\s*(\(Punjab\))?$/i, '').replace(/^Sub Division,\s*/, '').trim();
+  const d = o.designation.toLowerCase();
+  if (o.station !== 'SAS Nagar') return null;
+  if (d.startsWith(g.toLowerCase().replace(/s$/, '').slice(0, 18))) return null;
+  return g;
+};
+const shortLoc = (o) => o.location.replace(/,\s*(SAS Nagar|Dera Bassi)$/i, '').replace(/^Kharar$/, 'Kharar courts');
+
+function OfficerPhoto({ o, className = 'officer__photo' }) {
+  return o.photo
+    ? <img className={className} src={o.photo} alt={o.name} loading="lazy" width="108" height="135" />
+    : <span className={`${className} officer__photo--none`} aria-label="No photo" />;
+}
+
+function OfficerCard({ o, onLeave }) {
+  const label = courtLabel(o);
+  return (
+    <article className={`jcard${onLeave ? ' jcard--leave' : ''}`}>
+      <OfficerPhoto o={o} className="jcard__photo" />
+      <div className="jcard__body">
+        {label && <span className="jcard__court">{label}</span>}
+        <h3>{o.name}</h3>
+        <p className="jcard__desig">{o.designation}</p>
+        <div className="jcard__meta">
+          {o.room && <span className="jcard__room"><Gavel /> Room <b>{o.room}</b></span>}
+          <span className="jcard__loc"><MapPin /> {shortLoc(o)}</span>
+        </div>
+        {onLeave && <span className="jcard__leave">On leave today</span>}
+      </div>
+    </article>
+  );
+}
+
 export function Judges() {
-  const types = ['All', ...new Set(judges.map((j) => j.type))];
-  const [type, setType] = useState('All');
-  const list = judges.filter((j) => type === 'All' || j.type === type);
+  const [station, setStation] = useState('All');
+  const [q, setQ] = useState('');
+  const [view, setView] = useState('grid');
+  const leaveNow = new Set(judgeLeaves.filter(leaveToday).map((l) => l.officer));
+  const match = (o) => !q || `${o.name} ${o.designation} ${o.group} ${o.room} ${o.location}`.toLowerCase().includes(q.toLowerCase());
+  const list = allOfficers.filter((o) => (station === 'All' || o.station === station) && match(o));
+  const head = !q && list.find((o) => o.group === HEAD_GROUP);
+  const sections = STATIONS.slice(1)
+    .map((s) => ({ station: s, officers: list.filter((o) => o.station === s && o !== head) }))
+    .filter((s) => s.officers.length);
+  const count = (s) => allOfficers.filter((o) => s === 'All' || o.station === s).length;
+
   return (
     <>
-      <PageHero crumbs={crumbs("Hon'ble Judges")} eyebrow="Courts at SAS Nagar" title="Hon'ble Judges"
-        lede="Courts functioning at the Judicial Courts Complex, Sector 76, with their court rooms." photo="/images/courts-complex-side.webp"
-        aside={<a className="btn btn--light" href={links.districtCourt.href} target="_blank" rel="noreferrer">District Court website <ArrowUpRight /></a>} />
+      <PageHero crumbs={[{ label: 'List of Judicial Officers' }]} eyebrow="District Courts, SAS Nagar" title="List of Judicial Officers"
+        lede="Judicial officers posted at the Judicial Courts Complex, Sector 76, and at the sub-divisional courts of Dera Bassi and Kharar."
+        photo="/images/courts-complex-side.webp"
+        aside={<a className="btn btn--light" href={officersSource} target="_blank" rel="noreferrer">District Court website <ArrowUpRight /></a>} />
+
+      <div className="officers-band">
+        <div className="wrap officers-band__inner">
+          <div><b>{allOfficers.length}</b><span>Judicial officers</span></div>
+          <div><b>{judicialOfficers.length}</b><span>Courts &amp; categories</span></div>
+          <div><b>3</b><span>Court stations</span></div>
+        </div>
+      </div>
+
       <section className="section--tight">
         <div className="wrap">
-          <div className="toolbar" style={{ marginBottom: 20 }}>
-            {types.map((t) => <button key={t} className="chip" aria-pressed={type === t} onClick={() => setType(t)}>{t}</button>)}
+          <div className="officers-bar">
+            <div className="input-icon officers-bar__search"><Search /><input className="input" type="search" placeholder="Search by name, court, room or location…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search judicial officers" /></div>
+            <div className="station-tabs" role="group" aria-label="Court station">
+              {STATIONS.map((t) => (
+                <button key={t} aria-pressed={station === t} onClick={() => setStation(t)}>
+                  <span>{t}</span><span className="station-tabs__n">{count(t)}</span>
+                </button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label="View">
+              <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid /> Cards</button>
+              <button aria-pressed={view === 'list'} onClick={() => setView('list')}><List /> List</button>
+            </div>
           </div>
-          <div className="judge-grid">
-            {list.map((j) => (
-              <div key={j.id} className="card judge">
-                <span className="judge__icon"><Gavel /></span>
-                <div>
-                  <span className="bearer__role">{j.type}</span>
-                  <strong>{j.court}</strong>
-                  <span className="judge__name">Hon'ble {j.name}</span>
-                  <span className="judge__room"><MapPin /> Court Room {j.room}</span>
+
+          {q && <p className="officers-found">{list.length} {list.length === 1 ? 'officer' : 'officers'} found for “{q}” <button className="link-btn" onClick={() => setQ('')}>Clear</button></p>}
+
+          {head && view === 'grid' && (
+            <article className="head-judge">
+              <div className="head-judge__frame"><OfficerPhoto o={head} className="head-judge__photo" /></div>
+              <div className="head-judge__body">
+                <span className="head-judge__eyebrow">Head of the District Judiciary</span>
+                <h2>Hon'ble {head.name}</h2>
+                <p>{head.designation}, SAS Nagar</p>
+                <div className="head-judge__meta">
+                  <span><Gavel /> Court Room {head.room}</span>
+                  <span><MapPin /> {head.location}</span>
                 </div>
               </div>
-            ))}
-          </div>
-          <div className="note note--info" style={{ marginTop: 24 }}>
-            <Info /><span>Names of the Presiding Officers are updated by the Bar office after every transfer order of the Hon'ble High Court. For the official list see the District Court website.</span>
-          </div>
+            </article>
+          )}
+
+          {sections.map((s) => (
+            <section key={s.station} className="station-sec">
+              <header className="station-sec__head">
+                <div>
+                  <h2>{s.station}</h2>
+                  <span>{STATION_INFO[s.station]}</span>
+                </div>
+                <span className="station-sec__n">{s.officers.length + (head && head.station === s.station ? 1 : 0)} officers</span>
+              </header>
+              {view === 'grid' ? (
+                <div className="jcard-grid">
+                  {s.officers.map((o) => <OfficerCard key={o.id} o={o} onLeave={leaveNow.has(o.id)} />)}
+                </div>
+              ) : (
+                <div className="card table-wrap">
+                  <table className="table table--stack officer-table">
+                    <thead><tr><th>Profile Picture</th><th>Name</th><th>Designation</th><th>Room Number</th><th>Location</th></tr></thead>
+                    <tbody>
+                      {(head && head.station === s.station ? [head, ...s.officers] : s.officers).map((o) => (
+                        <tr key={o.id}>
+                          <td data-label=""><OfficerPhoto o={o} /></td>
+                          <td data-label="Name" className="strong">{o.name}<span className="sub">{o.group}</span></td>
+                          <td data-label="Designation">{o.designation}</td>
+                          <td data-label="Room" className="mono">{o.room || '—'}</td>
+                          <td data-label="Location">{o.location}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ))}
+          {!list.length && <div className="officers-empty"><Search /><p>No judicial officer matches “{q}”.</p><button className="btn" onClick={() => { setQ(''); setStation('All'); }}>Show all officers</button></div>}
+
+          <p className="officers-source"><Info /> As published on the <a href={officersSource} target="_blank" rel="noreferrer">District Court website</a> — list as on {fmtDate(officersUpdated)}. Updated by the Bar office after every transfer order.</p>
         </div>
       </section>
     </>

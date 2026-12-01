@@ -21,6 +21,12 @@ import './styles/pages2.css';
 
 import App from './App';
 
+// Installable app (icon on phone / desktop). Only in the production build,
+// so the dev server is never served stale files.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>

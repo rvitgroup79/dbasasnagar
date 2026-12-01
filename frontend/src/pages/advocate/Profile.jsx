@@ -2,6 +2,8 @@ import { Link } from 'react-router';
 import { Eye, Save } from 'lucide-react';
 import { members, PRACTICE_AREAS, initials } from '../../data/members';
 import { AppHead, useToast } from '../../components/ui';
+import { membershipType } from '../../data/admin';
+import { fmtDate } from '../../lib/dates';
 
 export default function Profile() {
   const toast = useToast();
@@ -32,6 +34,8 @@ export default function Profile() {
             <span className="avatar avatar--lg" style={{ margin: '0 auto 12px' }}>{initials(m.name)}</span>
             <strong className="serif" style={{ fontSize: '1.2rem' }}>Adv. {m.name}</strong>
             <div className="muted mono" style={{ fontSize: 12 }}>{m.enrolment}</div>
+            <div style={{ marginTop: 10 }}><span className={`badge badge--plain badge--${membershipType(m.memberSinceDate).type === 'Regular' ? 'green' : 'gold'}`}>{membershipType(m.memberSinceDate).type} member</span></div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>DBA member since {fmtDate(m.memberSinceDate)}</div>
             <button type="button" className="btn btn--sm" style={{ marginTop: 14 }}>Upload photo</button>
           </div>
           <div className="card card__pad">

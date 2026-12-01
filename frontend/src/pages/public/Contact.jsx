@@ -23,7 +23,7 @@ export default function Contact() {
         crumbs={[{ label: 'Contact' }]}
         eyebrow="Bar office"
         title="Contact the Association"
-        lede="The Bar office is in the Judicial Courts Complex, Sector 76, SAS Nagar (Mohali)."
+        lede="For association matters, membership information and website support — the Bar office is in the Judicial Courts Complex, Sector 76."
         photo="/images/courts-entrance.webp"
       />
 
@@ -65,7 +65,7 @@ export default function Contact() {
                 <div className="field"><label htmlFor="c-name">Full name<span className="req">*</span></label><input id="c-name" className="input" required autoComplete="name" /></div>
                 <div className="field"><label htmlFor="c-phone">Mobile number<span className="req">*</span></label><input id="c-phone" className="input" required type="tel" inputMode="tel" placeholder="+91" autoComplete="tel" /></div>
                 <div className="field span-2"><label htmlFor="c-email">Email</label><input id="c-email" className="input" type="email" autoComplete="email" /></div>
-                <div className="field span-2"><label htmlFor="c-msg">Message<span className="req">*</span></label><textarea id="c-msg" className="textarea" required rows={5} placeholder="Members: please include your enrolment number." /></div>
+                <div className="field span-2"><label htmlFor="c-msg">Message<span className="req">*</span></label><textarea id="c-msg" className="textarea" required rows={5} placeholder="How can the Association help? Members: please include your enrolment number." /></div>
                 <div className="field span-2"><Recaptcha onChange={setToken} /></div>
               </div>
               <div className="form-actions" style={{ marginTop: 18 }}>

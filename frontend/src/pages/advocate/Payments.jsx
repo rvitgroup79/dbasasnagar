@@ -3,6 +3,7 @@ import { Building2, CreditCard, Download, Info, Lock, Smartphone } from 'lucide-
 import { myPayments, plans } from '../../data/misc';
 import { fmtDate, inr } from '../../lib/dates';
 import { AppHead, Modal, StatusBadge, useToast } from '../../components/ui';
+import UpiQr from '../../components/UpiQr';
 
 export default function Payments() {
   const toast = useToast();
@@ -76,7 +77,8 @@ export default function Payments() {
                 <button key={k} className="pay-method" aria-pressed={method === k} onClick={() => setMethod(k)}><I />{l}</button>
               ))}
             </div>
-            <button className="btn btn--primary btn--lg btn--block" onClick={() => setPaying(true)}><Lock /> Pay {inr(p.amount)}</button>
+            {method === 'upi' && <UpiQr amount={p.amount} note={`DBA subscription ${p.name} P/1337/2015`} />}
+            <button className="btn btn--primary btn--lg btn--block" onClick={() => setPaying(true)}><Lock /> {method === 'upi' ? 'Pay through UPI app' : `Pay ${inr(p.amount)}`}</button>
             <p className="muted" style={{ fontSize: 'var(--fs-xs)', textAlign: 'center', marginTop: 12 }}>Secure payment through the association's payment gateway. A receipt is emailed and sent on WhatsApp.</p>
           </div>
         </div>

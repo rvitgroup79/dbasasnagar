@@ -1,27 +1,31 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowLeft, Download, FileText, MessageCircle, Printer, Search } from 'lucide-react';
 import { notices } from '../../data/misc';
 import { daysFrom, fmtDate, parse } from '../../lib/dates';
 import { PageHero } from '../../components/ui';
 import { site } from '../../config/site';
 import NotFound from './NotFound';
+import NewsTabs from '../../components/NewsTabs';
 
 export default function Notices() {
   const tags = ['All', ...new Set(notices.map((n) => n.tag))];
-  const [tag, setTag] = useState('All');
+  const [params, setParams] = useSearchParams();
+  const tag = tags.includes(params.get('tag')) ? params.get('tag') : 'All';
+  const setTag = (t) => setParams(t === 'All' ? {} : { tag: t }, { replace: true });
   const [q, setQ] = useState('');
   const list = notices.filter((n) => (tag === 'All' || n.tag === tag) && (!q || `${n.no} ${n.title} ${n.body}`.toLowerCase().includes(q.toLowerCase())));
 
   return (
     <>
       <PageHero
-        crumbs={[{ label: 'Notices' }]}
+        crumbs={[{ label: 'Notices & News' }]}
         eyebrow="DBA notifications"
         title="Notices & Circulars"
         lede="Numbered notifications issued by the Bar office. Registered members also receive these on WhatsApp."
         aside={<span className="badge badge--plain" style={{ background: 'rgba(255,255,255,0.08)', color: '#C9CED4', padding: '8px 14px' }}><MessageCircle size={14} /> WhatsApp updates from {site.whatsapp}</span>}
       />
+      <NewsTabs />
       <section className="section--tight">
         <div className="wrap">
           <div className="toolbar" style={{ marginBottom: 24 }}>

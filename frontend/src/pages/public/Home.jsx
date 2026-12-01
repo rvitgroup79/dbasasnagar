@@ -1,8 +1,7 @@
 import { Link } from 'react-router';
 import {
   ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Clock, Gavel, Landmark,
-  Mail, MapPin, Megaphone, Navigation, Phone, Quote, Users, Search, Scale,
-} from 'lucide-react';
+  Mail, MapPin, Megaphone, Navigation, Phone, Quote, Users, Search, Scale, ShieldCheck } from 'lucide-react';
 import { links, site } from '../../config/site';
 import { holidays, HOLIDAY_TYPES } from '../../data/holidays';
 import { notices } from '../../data/misc';
@@ -17,6 +16,7 @@ const QUICK_LINKS = [
   { ...links.ecourts, label: 'eCourts Services', text: 'Case status & orders', icon: Search },
   { ...links.supremeCourt, label: 'Supreme Court', text: 'Judgments & cause lists', icon: Scale },
   { ...links.indianKanoon, label: 'Indian Kanoon', text: 'Search judgments free', icon: BookOpen },
+  { ...links.eJagriti, label: 'e-Jagriti (Consumer)', text: 'Consumer cases — case status & filing, like eCourts', icon: ShieldCheck },
 ];
 
 function Ticker() {
@@ -41,10 +41,11 @@ function Hero() {
       <div className="hero__shade" />
       <div className="wrap hero__grid">
         <div className="hero__inner">
-          <div className="eyebrow eyebrow--light">Welcome to</div>
+          <div className="eyebrow eyebrow--light">{site.tagline}</div>
           <h1 className="hero__title">District Bar Association, S.A.S.&nbsp;Nagar (Mohali)</h1>
           <p className="hero__pa pa" lang="pa">ਜ਼ਿਲ੍ਹਾ ਬਾਰ ਐਸੋਸੀਏਸ਼ਨ, ਐਸ.ਏ.ਐਸ. ਨਗਰ (ਮੋਹਾਲੀ)</p>
-          <p className="hero__lede">The association of advocates practising at the district courts, Judicial Courts Complex, Sector 76.</p>
+          <p className="hero__slogan">{site.slogan}</p>
+          <p className="hero__lede">A professional home for advocates, built around service, solidarity and the rule of law.</p>
           <div className="hero__actions">
             <Link to="/about" className="btn btn--primary btn--lg"><Landmark /> About the Association</Link>
             <Link to="/directory" className="btn btn--light btn--lg"><Users /> e-Directory</Link>
@@ -70,10 +71,10 @@ export default function Home() {
           <div className="home-main__body">
             {/* About */}
             <div className="home-block">
-              <div className="eyebrow">About the Association</div>
-              <h2>Welcome to the District Bar Association, SAS Nagar</h2>
-              <p className="lede">{about.intro}</p>
-              <ul className="ticks">{about.objectives.slice(0, 4).map((o) => <li key={o}>{o}</li>)}</ul>
+              <div className="eyebrow">Who we are</div>
+              <h2>{about.headline}</h2>
+              <p className="lede">{about.summary}</p>
+              <ul className="ticks">{about.pillars.map((p) => <li key={p.title}><strong>{p.title}</strong> — {p.text}</li>)}</ul>
               <div className="home-stats">
                 {about.stats.map((st) => <div key={st.label}><b>{st.value}</b><span>{st.label}</span></div>)}
               </div>

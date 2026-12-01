@@ -10,12 +10,14 @@ const AUDIENCES = [
   ['new', 'Joined in the last 90 days', 31],
 ];
 const VARS = ['{name}', '{enrolment}', '{due_amount}'];
+const TYPES = ['Notice', 'Resolution', 'News & Events', 'Holiday', 'General'];
 
 export default function Announcements() {
   const toast = useToast();
   const [title, setTitle] = useState('Annual General Meeting on 19 December');
   const [body, setBody] = useState('Dear {name},\n\nThe AGM of the Association will be held in the Bar Room at 2:00 pm on 19 December. Members are requested to clear pending subscription before the meeting.\n\n— Secretary, DBA SAS Nagar');
   const [aud, setAud] = useState('all');
+  const [type, setType] = useState('Notice');
   const [web, setWeb] = useState(true);
   const [wa, setWa] = useState(true);
   const [confirm, setConfirm] = useState(false);
@@ -31,6 +33,9 @@ export default function Announcements() {
           <div className="card">
             <div className="card__head"><h3>New announcement</h3></div>
             <div className="card__pad form-grid">
+              <div className="field span-2"><span className="field__label">Type</span>
+                <div className="toolbar" role="group" aria-label="Type">{TYPES.map((t) => <button type="button" key={t} className="chip" aria-pressed={type === t} onClick={() => setType(t)}>{t}</button>)}</div>
+              </div>
               <div className="field span-2"><label htmlFor="a-t">Title</label><input id="a-t" className="input" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
               <div className="field span-2">
                 <label htmlFor="a-b">Message</label>

@@ -4,6 +4,8 @@ import { ledger, notices } from '../../data/misc';
 import { members } from '../../data/members';
 import { fmtDate, inr } from '../../lib/dates';
 import { AppHead, Stat } from '../../components/ui';
+import { activityLog, judgeLeaves, leaveToday, pendingMembers, ticketSales, ticketTypes } from '../../data/admin';
+import { CalendarOff, History, Ticket } from 'lucide-react';
 
 export function MonthBars({ rows }) {
   const months = [...new Set(rows.map((r) => r.date.slice(0, 7)))].sort();
@@ -33,6 +35,9 @@ export const Legend = () => (
 );
 
 export default function Dashboard() {
+  const tToday = ticketSales.filter((r) => r.date === ticketSales[0].date);
+  const ticketsToday = tToday.reduce((s, r) => s + ticketTypes.reduce((a, t) => a + r[t.id], 0), 0);
+  const leaves = judgeLeaves.filter(leaveToday).length;
   const inc = ledger.filter((r) => r.kind === 'income').reduce((s, r) => s + r.amount, 0);
   const exp = ledger.filter((r) => r.kind === 'expense').reduce((s, r) => s + r.amount, 0);
   const pendingDues = members.filter((m) => m.status !== 'Active').length;
@@ -40,7 +45,7 @@ export default function Dashboard() {
   return (
     <>
       <AppHead
-        title="Bar office dashboard"
+        title="Super admin dashboard"
         sub="Financial year 2026–27 · April to date"
         actions={<>
           <Link to="/admin/announcements" className="btn btn--whatsapp"><Megaphone /> New announcement</Link>
@@ -62,6 +67,9 @@ export default function Dashboard() {
           ['/admin/events', Newspaper, 'Post news / event', 'Shows on homepage'],
           ['/admin/gallery', ImagePlus, 'Upload photos', 'Add to an album'],
           ['/admin/accounts', Wallet, 'Upload accounts', 'Income / expenditure sheet'],
+          ['/admin/etickets', Ticket, 'E-tickets sold today', `${ticketsToday} tickets`],
+          ['/admin/courts', CalendarOff, 'Judges on leave', `${leaves} today`],
+          ['/admin/activity', History, 'Activity log', 'Who did what, and when'],
           ['/admin/reports', BarChart3, 'Download reports', 'Excel or PDF'],
         ].map(([to, I, t, d]) => (
           <Link key={to} to={to} className="card quick-action"><span className="task__icon"><I /></span><span><strong>{t}</strong><span>{d}</span></span></Link>
@@ -78,9 +86,9 @@ export default function Dashboard() {
           <div className="card">
             <div className="card__head"><h3>Awaiting approval</h3><Link to="/admin/members" className="link-arrow">Review <ArrowRight /></Link></div>
             <div className="card__pad" style={{ display: 'grid', gap: 12 }}>
-              {['Adv. Gaurav Bhatia · P/2291/2026', 'Adv. Prabhjot Kaur · P/2307/2026', 'Adv. Nitin Saini · P/1980/2024'].map((x) => (
-                <div key={x} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>
-                  <span>{x}</span><span className="badge badge--warn">New</span>
+              {pendingMembers.map((x) => (
+                <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>
+                  <span>Adv. {x.name} · {x.enrolment}</span>{x.stage === 'secretary' ? <span className="badge badge--warn">Secretary</span> : <span className="badge badge--info">President</span>}
                 </div>
               ))}
             </div>
@@ -97,6 +105,14 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
+      </div>
+      <div className="card" style={{ marginTop: 20 }}>
+        <div className="card__head"><h3>Recent activity</h3><Link to="/admin/activity" className="link-arrow">Full log <ArrowRight /></Link></div>
+        <ul className="activity-mini">
+          {activityLog.slice(0, 6).map((a) => (
+            <li key={a.at + a.detail}><time className="mono">{a.at.slice(11)}</time><span><strong>{a.user}</strong> <span className="muted">({a.role})</span> — {a.action}<span className="activity-mini__detail">{a.detail}</span></span></li>
+          ))}
+        </ul>
       </div>
     </>
   );

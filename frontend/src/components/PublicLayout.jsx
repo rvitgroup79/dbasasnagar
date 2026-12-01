@@ -6,44 +6,20 @@ import {
   History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee,
 } from 'lucide-react';
 import Brand from './Brand';
+import InstallApp from './InstallApp';
 import { links, site } from '../config/site';
 
 /* One list drives the desktop bar, the mobile menu and the footer.
    Items with `href` open an external site in a new tab. */
 export const PUBLIC_NAV = [
   { to: '/', label: 'Home', end: true, icon: Home },
-  {
-    label: 'About Us', icon: Landmark,
-    children: [
-      { to: '/about', label: 'About the Association', desc: 'History, aims and the Bar Room', icon: Landmark },
-      { to: '/presidents-message', label: "President's Message", desc: 'A word from the President', icon: MessageSquareQuote },
-      { to: '/office-bearers', label: 'Office Bearers', desc: 'President, Secretary and other office bearers', icon: UserRound },
-      { to: '/executive-committee', label: 'Executive Committee', desc: 'Elected executive members', icon: Users },
-      { to: '/past-office-bearers', label: 'Past Office Bearers', desc: 'Former Presidents and Secretaries', icon: History },
-      { to: '/rules', label: 'Rules & Bye-laws', desc: 'Constitution of the Association', icon: ScrollText },
-      { to: '/facilities', label: 'Facilities', desc: 'Bar Room, library, chambers, canteen', icon: Building2 },
-    ],
-  },
+  { to: '/about', label: 'About Us', icon: Landmark, desc: 'History, office bearers, rules', match: ['/about', '/presidents-message', '/office-bearers', '/past-office-bearers', '/rules', '/facilities'] },
+  { to: '/executive-committee', label: 'Executive Committee', icon: Users, desc: 'Office bearers and executive members' },
+  { to: '/judicial-officers', label: 'Judicial Officers', icon: Gavel, desc: 'Judges, court rooms and leave' },
   { to: '/directory', label: 'e-Directory', icon: Users, desc: 'Find any member advocate' },
-  {
-    label: 'Notices', icon: Megaphone,
-    children: [
-      { to: '/notices', label: 'Notices & Circulars', desc: 'Numbered DBA notifications', icon: Megaphone },
-      { to: '/events', label: 'News & Events', desc: 'Meetings, lectures and celebrations', icon: Newspaper },
-    ],
-  },
-  { to: '/calendar', label: 'Holiday Calendar', icon: CalendarDays, desc: 'Court holiday calendar' },
+  { to: '/notices', label: 'Notices & News', icon: Megaphone, desc: 'Notices, resolutions, news and events', match: ['/notices', '/events'] },
+  { to: '/calendar', label: 'Holidays', icon: CalendarDays, desc: 'Court holiday calendar' },
   { to: '/forms', label: 'Forms', icon: Download, desc: 'Forms in PDF' },
-  {
-    label: 'Legal Resources', icon: Globe,
-    children: [
-      { to: '/resources', label: 'Legal Resources', desc: 'Indian Kanoon, Supreme Court, High Court', icon: Globe },
-      { to: '/judges', label: "Hon'ble Judges", desc: 'Courts and court rooms at SAS Nagar', icon: Gavel },
-      { to: '/lok-adalat', label: 'National Lok Adalat', desc: '2026 schedule and how to refer cases', icon: Scale },
-      { href: links.districtCourt.href, label: 'eCourts — SAS Nagar', desc: 'Case status, cause list, orders', icon: ExternalLink },
-      { href: links.courtFee.href, label: 'e-Court Fee', desc: 'Pay court fee online (SHCIL)', icon: IndianRupee },
-    ],
-  },
   { to: '/gallery', label: 'Gallery', icon: Image, desc: 'Photos of events and the complex' },
   { to: '/contact', label: 'Contact', icon: Phone, desc: 'Address, map and phone' },
 ];
@@ -66,44 +42,6 @@ function TextSize() {
   );
 }
 
-function Dropdown({ item }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  const { pathname } = useLocation();
-  const active = item.children.some((c) => c.to && pathname.startsWith(c.to));
-  useEffect(() => { setOpen(false); }, [pathname]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    const esc = (e) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
-  }, [open]);
-
-  return (
-    <div className="navdrop" ref={ref} onMouseLeave={() => setOpen(false)}>
-      <button className={`navbar__link${active ? ' active' : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)} onMouseEnter={() => setOpen(true)}>
-        {item.label} <ChevronDown />
-      </button>
-      {open && (
-        <div className="navdrop__menu">
-          {item.children.map((c) => (c.href ? (
-            <a key={c.href} href={c.href} target="_blank" rel="noreferrer" className="navdrop__item">
-              <c.icon />
-              <span><strong>{c.label} ↗</strong><span>{c.desc}</span></span>
-            </a>
-          ) : (
-            <Link key={c.to} to={c.to} className="navdrop__item">
-              <c.icon />
-              <span><strong>{c.label}</strong><span>{c.desc}</span></span>
-            </Link>
-          )))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function MobileItem({ item: n }) {
   const body = (
@@ -119,6 +57,7 @@ function MobileItem({ item: n }) {
 }
 
 function Header({ open, setOpen }) {
+  const { pathname } = useLocation();
 
   return (
     <>
@@ -138,11 +77,10 @@ function Header({ open, setOpen }) {
 
       <nav className="navbar" aria-label="Main">
         <div className="wrap navbar__inner">
-          {PUBLIC_NAV.map((n) =>
-            n.children ? <Dropdown key={n.label} item={n} /> : (
-              <NavLink key={n.to} to={n.to} end={n.end} className="navbar__link">{n.label}</NavLink>
-            ),
-          )}
+          {PUBLIC_NAV.map((n) => (
+            <NavLink key={n.to} to={n.to} end={n.end}
+              className={({ isActive }) => `navbar__link${isActive || n.match?.some((p) => pathname.startsWith(p)) ? ' active' : ''}`}>{n.label}</NavLink>
+          ))}
         </div>
       </nav>
 
@@ -153,14 +91,10 @@ function Header({ open, setOpen }) {
             <button className="btn btn--light" onClick={() => setOpen(false)}><X /> Close</button>
           </div>
           <TextSize />
+          <InstallApp className="btn btn--light btn--lg btn--block" label="Install app on this phone" />
           <Link to="/login" className="btn btn--primary btn--lg btn--block" style={{ marginBottom: 20 }}><BookOpen /> Advocate e-Diary Login</Link>
           <nav className="mobile-nav__list">
-            {PUBLIC_NAV.map((n) => (n.children ? (
-              <div key={n.label} className="mobile-nav__group">
-                <div className="mobile-nav__heading">{n.label}</div>
-                {n.children.map((c) => <MobileItem key={c.to || c.href} item={c} />)}
-              </div>
-            ) : <MobileItem key={n.to} item={n} />))}
+            {PUBLIC_NAV.map((n) => <MobileItem key={n.to} item={n} />)}
             <Link to="/help">
               <span className="mobile-nav__icon"><HelpCircle /></span>
               <span><strong>Help — how to use this website</strong></span>
@@ -214,13 +148,14 @@ function Footer() {
             <li><Link to="/directory">e-Directory</Link></li>
             <li><Link to="/diary/payments">Pay Subscription</Link></li>
             <li><Link to="/notices">Notices &amp; Circulars</Link></li>
+            <li><Link to="/notices?tag=Resolution">Resolutions</Link></li>
             <li><Link to="/events">News &amp; Events</Link></li>
           </ul>
         </div>
         <div>
           <h4>Courts &amp; Legal</h4>
           <ul>
-            <li><Link to="/judges">Hon'ble Judges</Link></li>
+            <li><Link to="/judicial-officers">Judicial Officers</Link></li>
             <li><Link to="/calendar">Holiday Calendar</Link></li>
             <li><Link to="/lok-adalat">National Lok Adalat</Link></li>
             <li><Link to="/forms">Forms (PDF)</Link></li>
@@ -241,13 +176,14 @@ function Footer() {
             </tbody>
           </table>
           <Link to="/contact" className="btn btn--sm footer-office__btn">Contact form <ChevronRight /></Link>
+          <InstallApp className="btn btn--sm footer-office__btn footer-install" label="Install app" />
         </div>
       </div>
 
       {/* Band 3: legal line */}
       <div className="footer-bottom">
         <div className="wrap">
-          <span>© {year} District Bar Association, S.A.S. Nagar (Mohali). All rights reserved.</span>
+          <span>© {year} District Bar Association, S.A.S. Nagar (Mohali). All rights reserved.<em className="footer-line">{site.footerLine}</em></span>
           <nav aria-label="Footer">
             <Link to="/sitemap">Site map</Link>
             <Link to="/policies">Disclaimer &amp; privacy</Link>

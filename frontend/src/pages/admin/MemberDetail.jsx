@@ -1,3 +1,6 @@
+import { TypeBadge } from './Members';
+import { membershipType } from '../../data/admin';
+import { fmtDate } from '../../lib/dates';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, Ban, Check, IndianRupee, KeyRound, MessageCircle, Pencil, Printer, Save } from 'lucide-react';
@@ -76,6 +79,7 @@ export default function MemberDetail() {
               <dt>Chamber</dt><dd>{m.chamber}</dd>
               <dt>Residence</dt><dd>{m.residence}</dd>
               <dt>Blood group</dt><dd>{m.bloodGroup}</dd>
+              <dt>Membership</dt><dd><TypeBadge since={m.memberSinceDate} /> <span className="muted">since {fmtDate(m.memberSinceDate)}{membershipType(m.memberSinceDate).type === 'Provisional' ? ` · Regular from ${fmtDate(membershipType(m.memberSinceDate).regularFrom)}` : ''}</span></dd>
               <dt>Enrolled</dt><dd>{m.enrolledYear} · {m.experience} yrs</dd>
               <dt>e-Diary</dt><dd><span className="badge badge--ok">Active</span></dd>
               <dt>WhatsApp</dt><dd><span className="badge badge--ok">Opted in</span></dd>

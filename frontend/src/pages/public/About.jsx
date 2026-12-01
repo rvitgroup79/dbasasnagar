@@ -41,7 +41,7 @@ export function About() {
   return (
     <>
       <PageHero crumbs={[{ label: 'About Us' }]} eyebrow="About Us" title="About the Association"
-        lede="The body of advocates practising at the district courts of Sahibzada Ajit Singh Nagar (Mohali)." photo="/images/courts-complex-front.webp" />
+        lede={about.summary} photo="/images/courts-complex-front.webp" />
       <SubNav />
       <section className="section">
         <div className="wrap about-grid">
@@ -68,6 +68,15 @@ export function About() {
                 <span className="link-arrow">Read the President's message <ArrowRight /></span>
               </span>
             </Link>
+          </div>
+        </div>
+      </section>
+      <section className="section--tight">
+        <div className="wrap">
+          <div className="eyebrow">What we stand for</div>
+          <h2 className="h-sub">{about.headline}</h2>
+          <div className="pillars">
+            {about.pillars.map((p) => <div key={p.title} className="card card__pad pillar"><h3>{p.title}</h3><p>{p.text}</p></div>)}
           </div>
         </div>
       </section>
@@ -127,7 +136,7 @@ export function OfficeBearers() {
             <Link to="/executive-committee" className="btn btn--dark">Executive Committee <ArrowRight /></Link>
             <Link to="/past-office-bearers" className="btn">Past Office Bearers</Link>
           </div>
-          <SampleNote>Sample names are shown for all office bearers except the President. The Bar office adds real names and photos from Admin → Website Content.</SampleNote>
+          <SampleNote>Sample names are shown for office bearers other than the President, Vice President and Secretary. The Bar office adds real names and photos from Admin → Website Content.</SampleNote>
         </div>
       </section>
     </>
@@ -135,24 +144,54 @@ export function OfficeBearers() {
 }
 
 export function ExecutiveCommittee() {
+  const [president, ...bearers] = officeBearers;
   return (
     <>
-      <PageHero crumbs={crumbs('Executive Committee')} eyebrow={`About Us · ${presidentMessage.term}`} title="Executive Committee"
-        lede="Office bearers and elected executive members who meet every month to run the Association." />
-      <SubNav />
-      <section className="section">
+      <PageHero crumbs={[{ label: 'Executive Committee' }]} eyebrow={`District Bar Association, SAS Nagar · ${presidentMessage.term}`} title="Executive Committee"
+        lede="Office bearers and elected executive members who meet every month to run the Association." photo="/images/courts-complex-front.webp" />
+      <section className="section exec">
         <div className="wrap">
-          <h2 className="h-sub">Office bearers</h2>
-          <div className="committee" style={{ marginBottom: 40 }}>
-            {officeBearers.map((m) => (
-              <div key={m.role}><PersonPhoto name={m.name} photo={m.photo} /><span><strong>{m.name}</strong><span>{m.role}</span></span></div>
+          <div className="exec__title">
+            <span className="exec__eyebrow">Executive Committee ({presidentMessage.term})</span>
+            <h2>District Bar Association, SAS Nagar</h2>
+          </div>
+
+          <article className="exec-card exec-card--lead">
+            <div className="exec-card__photo"><PersonPhoto name={president.name} photo={president.photo} /></div>
+            <div className="exec-card__body">
+              <h3>{president.name}</h3>
+              <p className="exec-card__role">{president.role}</p>
+            </div>
+          </article>
+
+          <div className="exec-grid">
+            {bearers.map((m) => (
+              <article key={m.role} className="exec-card">
+                <div className="exec-card__photo"><PersonPhoto name={m.name} photo={m.photo} /></div>
+                <div className="exec-card__body">
+                  <h3>{m.name}</h3>
+                  <p className="exec-card__role">{m.role}</p>
+                </div>
+              </article>
             ))}
           </div>
-          <h2 className="h-sub">Executive members</h2>
-          <div className="bearers">
-            {executiveCommittee.map((m) => <PersonCard key={m.name} {...m} />)}
+
+          <div className="exec__title exec__title--sub">
+            <span className="exec__eyebrow">Elected</span>
+            <h2>Executive Members</h2>
           </div>
-          <SampleNote>Sample names — to be replaced with the elected executive committee.</SampleNote>
+          <div className="exec-grid exec-grid--members">
+            {executiveCommittee.map((m) => (
+              <article key={m.name} className="exec-card exec-card--small">
+                <div className="exec-card__photo"><PersonPhoto name={m.name} photo={m.photo} /></div>
+                <div className="exec-card__body">
+                  <h3>{m.name}</h3>
+                  <p className="exec-card__role">{m.role}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+          <SampleNote>Names other than the President, Vice President and Secretary are samples — the Bar office adds the elected committee with photos from Admin → Website Content.</SampleNote>
         </div>
       </section>
     </>

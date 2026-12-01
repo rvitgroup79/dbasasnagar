@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { LayoutGrid, List, Mail, MapPin, Phone, Search, SlidersHorizontal, X } from 'lucide-react';
+import { LayoutGrid, List, Mail, MapPin, Phone, Search, X } from 'lucide-react';
 import { members, PRACTICE_AREAS } from '../../data/members';
 import { PageHero } from '../../components/ui';
 import { NoPhoto } from '../../components/PersonCard';
@@ -16,7 +16,6 @@ export default function Directory() {
   const [view, setView] = useState('grid');
   const [sort, setSort] = useState('name');
   const [page, setPage] = useState(1);
-  const [showFilters, setShowFilters] = useState(false);
 
   const letters = useMemo(() => new Set(members.map((m) => m.name[0])), []);
   const list = useMemo(() => {
@@ -52,28 +51,7 @@ export default function Directory() {
       />
 
       <section className="section--tight">
-        <div className="wrap dir-layout">
-          <button className="btn btn--block dir-filter-toggle" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}><SlidersHorizontal /> {showFilters ? 'Hide filters' : 'Show filters'}{filtered ? ' (on)' : ''}</button>
-          <aside className={`dir-filters${showFilters ? ' is-open' : ''}`} aria-label="Filters">
-            <div>
-              <h4>Practice area</h4>
-              <div className="filter-list">
-                <button aria-pressed={area === 'All'} onClick={() => setArea('All')}>All members <span className="mono">{members.length}</span></button>
-                {PRACTICE_AREAS.map((a) => (
-                  <button key={a} aria-pressed={area === a} onClick={() => setArea(a)}>{a} <span className="mono">{counts[a]}</span></button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h4>Name starts with</h4>
-              <div className="alpha">
-                {ALPHA.map((l) => (
-                  <button key={l} disabled={!letters.has(l)} aria-pressed={letter === l} onClick={() => setLetter(letter === l ? null : l)}>{l}</button>
-                ))}
-              </div>
-            </div>
-          </aside>
-
+        <div className="wrap dir-one">
           <div>
             <div className="toolbar">
               <div className="input-icon grow">
@@ -84,6 +62,10 @@ export default function Directory() {
                   aria-label="Search members"
                 />
               </div>
+              <select className="select" style={{ width: 'auto' }} value={area} onChange={(e) => setArea(e.target.value)} aria-label="Practice area">
+                <option value="All">All practice areas ({members.length})</option>
+                {PRACTICE_AREAS.map((x) => <option key={x} value={x}>{x} ({counts[x]})</option>)}
+              </select>
               <select className="select" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
                 <option value="name">Sort: Name A–Z</option>
                 <option value="senior">Sort: Seniority</option>
@@ -92,6 +74,13 @@ export default function Directory() {
                 <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid /> Cards</button>
                 <button aria-pressed={view === 'list'} onClick={() => setView('list')}><List /> List</button>
               </div>
+            </div>
+
+            <div className="alpha dir-alpha" role="group" aria-label="Name starts with">
+              <button aria-pressed={!letter} onClick={() => setLetter(null)} className="dir-alpha__all">All</button>
+              {ALPHA.map((l) => (
+                <button key={l} disabled={!letters.has(l)} aria-pressed={letter === l} onClick={() => setLetter(letter === l ? null : l)}>{l}</button>
+              ))}
             </div>
 
             <div className="dir-results-head">
