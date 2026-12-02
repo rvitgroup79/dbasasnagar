@@ -3,11 +3,31 @@ import {
   ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Clock, Gavel, Landmark,
   Mail, MapPin, Megaphone, Navigation, Phone, Quote, Users, Search, Scale, ShieldCheck } from 'lucide-react';
 import { links, site } from '../../config/site';
-import { holidays, HOLIDAY_TYPES } from '../../data/holidays';
-import { notices } from '../../data/misc';
-import { about, albums, events, gallery, officeBearers, presidentMessage, ticker } from '../../data/association';
+import { HOLIDAY_TYPES } from '../../config/constants';
+import { useApi } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { Loading } from '../../components/ui';
 import PersonCard, { PersonPhoto } from '../../components/PersonCard';
 import { daysFrom, fmtDate, fmtShort } from '../../lib/dates';
+
+const typeOf = (t) => HOLIDAY_TYPES[t] || { label: t || 'Holiday', tone: 'ink' };
+
+/**
+ * Loading / error / empty handling for one box on the home page, so a slow or
+ * failed request only affects that box and never the whole page.
+ */
+function BoxBody({ state, empty, isEmpty, children }) {
+  if (state.error && state.data === undefined) {
+    return (
+      <p className="muted" style={{ fontSize: 'var(--fs-sm)', margin: '8px 0' }}>
+        Could not load. <button className="link-btn" onClick={state.reload}>Try again</button>
+      </p>
+    );
+  }
+  if (state.data === undefined) return <Loading inline />;
+  if (isEmpty?.(state.data)) return <p className="muted" style={{ fontSize: 'var(--fs-sm)', margin: '8px 0' }}>{empty}</p>;
+  return children(state.data);
+}
 
 /* Quick links shown in the contact fold — plain words for what each site is for. */
 const QUICK_LINKS = [
@@ -19,7 +39,8 @@ const QUICK_LINKS = [
   { ...links.eJagriti, label: 'e-Jagriti (Consumer)', text: 'Consumer cases — case status & filing, like eCourts', icon: ShieldCheck },
 ];
 
-function Ticker() {
+function Ticker({ ticker }) {
+  if (!ticker?.length) return null;
   const items = [...ticker, ...ticker];
   return (
     <div className="ticker" role="region" aria-label="Latest updates">
@@ -58,12 +79,22 @@ function Hero() {
 }
 
 export default function Home() {
-  const upcoming = holidays.filter((h) => daysFrom(h.date) >= 0).slice(0, 4);
+  const { user } = useAuth();
+  const content = useApi('/content');
+  const noticesQ = useApi('/notices?pageSize=5');
+  const eventsQ = useApi('/events');
+  const holidaysQ = useApi('/holidays?upcoming=4');
+  const galleryQ = useApi('/gallery');
+
+  const c = content.data;
+  const about = { pillars: [], stats: [], ...(c?.about || {}) };
+  const presidentMessage = c?.presidentMessage || {};
+  const officeBearers = c?.officeBearers || [];
 
   return (
     <>
       <Hero />
-      <Ticker />
+      <Ticker ticker={c?.ticker} />
 
       {/* ── Main content + right sidebar ─────────────── */}
       <section className="section home-main-section">
@@ -72,41 +103,45 @@ export default function Home() {
             {/* About */}
             <div className="home-block">
               <div className="eyebrow">Who we are</div>
-              <h2>{about.headline}</h2>
-              <p className="lede">{about.summary}</p>
-              <ul className="ticks">{about.pillars.map((p) => <li key={p.title}><strong>{p.title}</strong> — {p.text}</li>)}</ul>
-              <div className="home-stats">
-                {about.stats.map((st) => <div key={st.label}><b>{st.value}</b><span>{st.label}</span></div>)}
-              </div>
+              <h2>{about.headline || 'A professional home for advocates'}</h2>
+              <BoxBody state={content}>{() => (<>
+                {about.summary && <p className="lede">{about.summary}</p>}
+                {about.pillars.length > 0 && <ul className="ticks">{about.pillars.map((p, i) => <li key={i}><strong>{p.title}</strong> — {p.text}</li>)}</ul>}
+                {about.stats.length > 0 && <div className="home-stats">
+                  {about.stats.map((st, i) => <div key={i}><b>{st.value}</b><span>{st.label}</span></div>)}
+                </div>}
+              </>)}</BoxBody>
               <Link to="/about" className="btn btn--dark">Read more about us <ArrowRight /></Link>
             </div>
 
             {/* President */}
-            <div className="home-block home-president">
+            {presidentMessage.name && <div className="home-block home-president">
               <div className="home-president__photo">
                 <PersonPhoto name={presidentMessage.name} photo={presidentMessage.photo} />
               </div>
               <div>
                 <div className="eyebrow">From the President's desk</div>
                 <Quote className="president__quote" />
-                <p className="home-president__lead">{presidentMessage.short}</p>
-                <p className="home-president__name"><strong>{presidentMessage.name}</strong><span>{presidentMessage.role}, {presidentMessage.term}</span></p>
+                {presidentMessage.short && <p className="home-president__lead">{presidentMessage.short}</p>}
+                <p className="home-president__name"><strong>{presidentMessage.name}</strong><span>{[presidentMessage.role, presidentMessage.term].filter(Boolean).join(', ')}</span></p>
                 <Link to="/presidents-message" className="link-arrow">Read the full message <ArrowRight /></Link>
               </div>
-            </div>
+            </div>}
 
             {/* Office bearers */}
             <div className="home-block">
               <div className="section-head">
                 <div>
-                  <div className="eyebrow">Office Bearers {presidentMessage.term}</div>
+                  <div className="eyebrow">Office Bearers {presidentMessage.term || ''}</div>
                   <h2>The people who run your Association</h2>
                 </div>
                 <Link to="/office-bearers" className="link-arrow">All office bearers <ArrowRight /></Link>
               </div>
-              <div className="bearers home-bearers">
-                {officeBearers.map((b) => <PersonCard key={b.role} name={b.name} role={b.role} photo={b.photo} />)}
-              </div>
+              <BoxBody state={content} isEmpty={() => officeBearers.length === 0} empty="The office bearers for this term will be listed here.">{() => (
+                <div className="bearers home-bearers">
+                  {officeBearers.map((b, i) => <PersonCard key={`${b.role}-${i}`} name={b.name} role={b.role} photo={b.photo} />)}
+                </div>
+              )}</BoxBody>
             </div>
           </div>
 
@@ -114,46 +149,62 @@ export default function Home() {
           <aside className="home-side" aria-label="Notices and updates">
             <div className="card side-box">
               <div className="side-box__head"><h3><Megaphone /> Notice board</h3><Link to="/notices" className="link-arrow">All <ArrowRight /></Link></div>
-              <ul className="side-list">
-                {notices.slice(0, 5).map((n, k) => (
-                  <li key={n.id}>
-                    <time className="mono">{fmtDate(n.date)}</time>
-                    <Link to={`/notices/${n.id}`} className="plain-link">{n.title}</Link>{k < 2 && <em className="new">NEW</em>}
-                  </li>
-                ))}
-              </ul>
+              <BoxBody state={noticesQ} isEmpty={(d) => !d.items.length} empty="No notices yet.">{(d) => (
+                <ul className="side-list">
+                  {d.items.slice(0, 5).map((n) => (
+                    <li key={n.id}>
+                      <time className="mono">{fmtDate(n.date)}</time>
+                      <Link to={`/notices/${n.id}`} className="plain-link">{n.title}</Link>{daysFrom(n.date) > -7 && <em className="new">NEW</em>}
+                    </li>
+                  ))}
+                </ul>
+              )}</BoxBody>
             </div>
 
             <div className="card side-box">
               <div className="side-box__head"><h3><CalendarDays /> Latest news &amp; events</h3><Link to="/events" className="link-arrow">All <ArrowRight /></Link></div>
-              <ul className="hol-list side-dated">
-                {[...events].sort((a, b) => Math.abs(daysFrom(a.date)) - Math.abs(daysFrom(b.date))).slice(0, 4).sort((a, b) => b.date.localeCompare(a.date)).map((e) => (
-                  <li key={e.id}>
-                    <span className="hol-date"><b>{fmtShort(e.date).split(' ')[0]}</b><span>{fmtShort(e.date).split(' ')[1]}</span></span>
-                    <span><strong><Link to={`/events/${e.id}`} className="plain-link">{e.title}</Link></strong><span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>{e.place}</span></span>
-                  </li>
-                ))}
-              </ul>
+              <BoxBody state={eventsQ} isEmpty={(d) => !d.length} empty="No news or events yet.">{(events) => (
+                <ul className="hol-list side-dated">
+                  {/* The four events closest to today (either side), newest first. */}
+                  {[...events].sort((a, b) => Math.abs(daysFrom(a.date)) - Math.abs(daysFrom(b.date))).slice(0, 4).sort((a, b) => b.date.localeCompare(a.date)).map((e) => (
+                    <li key={e.id}>
+                      <span className="hol-date"><b>{fmtShort(e.date).split(' ')[0]}</b><span>{fmtShort(e.date).split(' ')[1]}</span></span>
+                      <span><strong><Link to={`/events/${e.id}`} className="plain-link">{e.title}</Link></strong>{e.place && <span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>{e.place}</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}</BoxBody>
             </div>
 
             <div className="card side-box">
               <div className="side-box__head"><h3><Gavel /> Coming court holidays</h3><Link to="/calendar" className="link-arrow">Calendar <ArrowRight /></Link></div>
-              <ul className="hol-list side-dated">
-                {upcoming.map((h) => (
-                  <li key={h.date + h.name}>
-                    <span className="hol-date"><b>{fmtShort(h.date).split(' ')[0]}</b><span>{fmtShort(h.date).split(' ')[1]}</span></span>
-                    <span><strong>{h.name}</strong><span className={`badge badge--${HOLIDAY_TYPES[h.type].tone} badge--plain`}>{HOLIDAY_TYPES[h.type].label}</span></span>
-                  </li>
-                ))}
-              </ul>
+              <BoxBody state={holidaysQ} isEmpty={(d) => !d.length} empty="No holidays coming up.">{(upcoming) => (
+                <ul className="hol-list side-dated">
+                  {upcoming.map((h) => (
+                    <li key={h.id}>
+                      <span className="hol-date"><b>{fmtShort(h.date).split(' ')[0]}</b><span>{fmtShort(h.date).split(' ')[1]}</span></span>
+                      <span><strong>{h.name}</strong><span className={`badge badge--${typeOf(h.type).tone} badge--plain`}>{typeOf(h.type).label}</span></span>
+                    </li>
+                  ))}
+                </ul>
+              )}</BoxBody>
             </div>
 
             <div className="side-box side-diary">
               <BookOpen className="side-diary__icon" />
               <h3>Advocate e-Diary</h3>
               <p>Your private case diary — today's cases, next dates and subscription, on your phone.</p>
-              <Link to="/login" className="btn btn--primary btn--block">Login to e-Diary</Link>
-              <Link to="/register" className="side-diary__reg">New member? Register <ArrowRight /></Link>
+              {user ? (
+                <>
+                  <Link to="/diary" className="btn btn--primary btn--block">Open my e-Diary</Link>
+                  {user.isAdmin && <Link to="/admin" className="side-diary__reg">Admin panel <ArrowRight /></Link>}
+                </>
+              ) : (
+                <>
+                  <Link to="/login" className="btn btn--primary btn--block">Login to e-Diary</Link>
+                  <Link to="/register" className="side-diary__reg">New member? Register <ArrowRight /></Link>
+                </>
+              )}
             </div>
           </aside>
         </div>
@@ -166,14 +217,16 @@ export default function Home() {
             <div><div className="eyebrow">Photo Gallery</div><h2>Events &amp; the courts complex</h2></div>
             <Link to="/gallery" className="link-arrow">Open gallery <ArrowRight /></Link>
           </div>
-          <div className="gallery-strip">
-            {[gallery[0], ...albums.slice(1, 5).map((a) => ({ src: a.cover, title: a.title, albumId: a.id }))].map((g) => (
-              <Link to={g.albumId ? `/gallery/${g.albumId}` : '/gallery'} key={g.src + g.title} className="gallery-strip__item">
-                <img src={g.src} alt={g.title} loading="lazy" />
-                <span>{g.title}</span>
-              </Link>
-            ))}
-          </div>
+          <BoxBody state={galleryQ} isEmpty={(d) => !d.some((a) => a.cover)} empty="Photos will be added soon.">{(albums) => (
+            <div className="gallery-strip">
+              {albums.filter((a) => a.cover).slice(0, 5).map((a) => (
+                <Link to={`/gallery/${a.id}`} key={a.id} className="gallery-strip__item">
+                  <img src={a.cover} alt={a.title} loading="lazy" />
+                  <span>{a.title}</span>
+                </Link>
+              ))}
+            </div>
+          )}</BoxBody>
         </div>
       </section>
 

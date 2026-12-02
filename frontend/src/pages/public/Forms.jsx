@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Download, Eye, Search } from 'lucide-react';
-import { forms } from '../../data/misc';
+import { useApi } from '../../lib/api';
 import { fmtDate } from '../../lib/dates';
-import { PageHero } from '../../components/ui';
+import { Async, PageHero } from '../../components/ui';
 
-// Until the admin uploads the real PDFs, every form points to one sample file.
-const fileFor = () => '/forms/sample-form.pdf';
+const fileFor = (f) => f.url;
 
 export default function Forms() {
+  const res = useApi('/forms');
+  const forms = res.data ?? [];
   const cats = ['All', ...new Set(forms.map((f) => f.category))];
   const [cat, setCat] = useState('All');
   const [q, setQ] = useState('');
@@ -30,20 +31,22 @@ export default function Forms() {
             {cats.map((c) => <button key={c} className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}>{c}</button>)}
           </div>
 
+          <Async state={res}>{() => (<>
           <div className="form-list">
             {list.map((f) => (
               <div key={f.id} className="card form-item">
                 <span className="pdf-icon">PDF</span>
                 <div className="form-item__body">
                   <strong>{f.name}</strong>
-                  <span>{f.category} · {f.pages} {f.pages > 1 ? 'pages' : 'page'} · {f.size} · Updated {fmtDate(f.updated)}</span>
+                  <span>{[f.category, f.pages && `${f.pages} ${f.pages > 1 ? 'pages' : 'page'}`, f.size, `Updated ${fmtDate(f.updated)}`].filter(Boolean).join(' · ')}</span>
                 </div>
                 <a className="btn btn--ghost btn--icon" href={fileFor(f)} target="_blank" rel="noreferrer" aria-label={`View ${f.name}`}><Eye /></a>
                 <a className="btn btn--icon" href={fileFor(f)} download={`${f.name}.pdf`} aria-label={`Download ${f.name}`}><Download /></a>
               </div>
             ))}
           </div>
-          {list.length === 0 && <div className="card empty"><Search /><p>No forms match your search.</p></div>}
+          {list.length === 0 && <div className="card empty"><Search /><p>{forms.length ? 'No forms match your search.' : 'No forms have been uploaded yet.'}</p></div>}
+          </>)}</Async>
         </div>
       </section>
     </>

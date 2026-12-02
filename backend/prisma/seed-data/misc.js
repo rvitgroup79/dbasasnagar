@@ -1,5 +1,5 @@
 // SAMPLE DATA — notices, forms, payments and accounts for the design.
-import { addDays, iso, today } from '../lib/dates';
+import { addDays, iso, today } from './dates.js';
 
 const d = (n) => iso(addDays(today(), n));
 

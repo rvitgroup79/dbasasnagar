@@ -2,7 +2,9 @@
 
 Website for **dbasasnagar.com**: the Association's public website, a private **Advocate e-Diary** for every member, and an **admin panel** for the Bar office.
 
-This repository contains the **frontend** — every page designed and clickable, with sample data. There is no backend yet: forms, payments, uploads and WhatsApp sends are simulated in the browser.
+This repository contains both the **frontend** (`frontend/`, React + Vite) and the **backend** (`backend/`, Node.js + PostgreSQL API — see [backend/README.md](backend/README.md)). Every screen loads and saves through the API: real sign-in with roles, member registration and two-step approval, e-Diary, payments (UPI QR + UTR verification; Razorpay when keys are set), notices with WhatsApp broadcasts (recorded as a dry run until WhatsApp API keys are set), accounts with Excel upload, e-tickets and the activity log.
+
+Run both: `cd backend && npm run dev` (API on :8000) and `cd frontend && npm run dev` (site on :5173). Add `-- --host` to the frontend command to open it from other devices on the same network.
 
 ## Run it
 
@@ -17,8 +19,10 @@ npm run preview    # serve the production build on http://localhost:4173
 **Tour for the client demo**
 1. Open `/` — the Association's homepage (President, about, office bearers, notices, links, map).
 2. Open `/sitemap` — every page in three columns (public, e-Diary, admin) plus common user journeys. Every box is a link.
-3. Go to `/login`, choose **Advocate**, tick the captcha, sign in with anything → the e-Diary.
-4. Go to `/login`, choose **Bar office (admin)** → the admin dashboard.
+3. Go to `/login`, tick the captcha and sign in as the advocate **P/1337/2015** → the e-Diary.
+4. Sign in as **president**, **secretary**, **treasurer** or **office** → the admin panel; each role sees only its own menu.
+
+Demo password for every account: `Demo@1234` (created by `npm run db:seed` in `backend/`).
 
 ## Pages (49 routes)
 
@@ -42,7 +46,7 @@ npm run preview    # serve the production build on http://localhost:4173
 | Styling | Plain CSS with design tokens | No framework lock-in. Colours and fonts live in `src/styles/tokens.css` |
 | Icons | lucide-react | Consistent line icons |
 | Fonts | Source Serif 4, IBM Plex Sans/Mono, Noto Sans Gurmukhi (self-hosted) | No third-party font calls; Punjabi supported |
-| Backend (next phase) | Python — Django + Django REST Framework recommended (built-in admin, auth, ORM). FastAPI also works. | Vite proxies `/api` → `http://localhost:8000` (`vite.config.js`) |
+| Backend | Node.js 22 + Express 5, PostgreSQL with Prisma (`backend/`) | One language across the stack; Vite proxies `/api` and `/uploads` → `http://localhost:8000` (`vite.config.js`) |
 
 ## Folder map
 

@@ -1,19 +1,48 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, CalendarCheck, Pencil, Trash2 } from 'lucide-react';
-import { useCases, caseStore } from '../../lib/store';
+import { ArrowLeft, CalendarCheck, Pencil, Trash2, X } from 'lucide-react';
+import { api, useApi } from '../../lib/api';
 import { fmtDate, relative } from '../../lib/dates';
-import { StatusBadge, useToast } from '../../components/ui';
+import { ErrorState, Loading, StatusBadge, useToast } from '../../components/ui';
 import CaseForm from './CaseForm';
 
 export default function CaseDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const toast = useToast();
-  const c = useCases().find((x) => x.id === id);
+  const q = useApi(`/diary/cases/${id}`);
   const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  if (!c) return <div className="card empty"><p>Case not found.</p><Link to="/diary/cases" className="btn">Back to diary</Link></div>;
+  if (q.data === undefined && q.loading) return <Loading />;
+  if (q.error?.status === 404 || (!q.loading && !q.error && !q.data)) return <div className="card empty"><p>Case not found.</p><Link to="/diary/cases" className="btn">Back to diary</Link></div>;
+  if (q.error && q.data === undefined) return <ErrorState error={q.error} onRetry={q.reload} />;
+  const c = q.data;
+  const history = c.history || [];
+
+  const remove = async () => {
+    if (!window.confirm(`Delete ${c.caseNo} — ${c.title} and its hearing history from your diary?`)) return;
+    setBusy(true);
+    try {
+      await api.del(`/diary/cases/${c.id}`);
+      toast('Case removed from diary.');
+      nav('/diary/cases');
+    } catch (err) {
+      toast.error(err);
+      setBusy(false);
+    }
+  };
+
+  const removeHearing = async (h) => {
+    if (!window.confirm(`Remove the hearing of ${fmtDate(h.date)} from the history? The case dates are not changed.`)) return;
+    try {
+      await api.del(`/diary/cases/${c.id}/hearings/${h.id}`);
+      toast('Hearing removed from history.');
+      q.reload();
+    } catch (err) {
+      toast.error(err);
+    }
+  };
 
   return (
     <>
@@ -24,10 +53,10 @@ export default function CaseDetail() {
             <span className="mono muted">{c.caseNo}</span><StatusBadge status={c.status} />
           </div>
           <h1>{c.title}</h1>
-          <p>{c.type} · appearing for {c.client} · {c.court}</p>
+          <p>{[c.type, c.client && `appearing for ${c.client}`, c.court].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="toolbar">
-          <button className="btn btn--ghost" onClick={() => { caseStore.remove(c.id); toast('Case removed from diary.'); nav('/diary/cases'); }}><Trash2 /> Delete</button>
+          <button className="btn btn--ghost" onClick={remove} disabled={busy}><Trash2 /> {busy ? 'Deleting…' : 'Delete'}</button>
           <button className="btn" onClick={() => setForm('edit')}><Pencil /> Edit</button>
           {c.status !== 'Disposed' && <button className="btn btn--primary" onClick={() => setForm('update')}><CalendarCheck /> Update next date</button>}
         </div>
@@ -41,24 +70,26 @@ export default function CaseDetail() {
 
       <div className="split">
         <div className="card">
-          <div className="card__head"><h3>Hearing history</h3><span className="muted">{c.history.length} entries</span></div>
+          <div className="card__head"><h3>Hearing history</h3><span className="muted">{history.length} entries</span></div>
           <div className="card__pad">
             <ol className="timeline">
               {c.nextDate && (
                 <li className="is-next">
                   <time>{fmtDate(c.nextDate)} · upcoming</time>
-                  <strong>{c.stage}</strong>
+                  <strong>{c.stage || 'Next hearing'}</strong>
                   <p>Listed before {c.court}.</p>
                 </li>
               )}
-              {c.history.map((h, i) => (
-                <li key={h.date + i} className={i === 0 ? 'is-latest' : ''}>
+              {history.map((h, i) => (
+                <li key={h.id} className={i === 0 ? 'is-latest' : ''}>
                   <time>{fmtDate(h.date)}</time>
-                  <strong>{h.purpose}</strong>
-                  <p>{h.proceedings}</p>
+                  <button type="button" className="btn btn--ghost btn--sm btn--icon" style={{ float: 'right', width: 28, height: 28 }} onClick={() => removeHearing(h)} aria-label={`Remove hearing of ${fmtDate(h.date)}`} title="Remove this entry"><X /></button>
+                  <strong>{h.purpose || 'Hearing'}</strong>
+                  <p>{h.proceedings || '—'}</p>
                 </li>
               ))}
             </ol>
+            {!c.nextDate && history.length === 0 && <div className="empty">No hearings recorded yet. Use “Update next date” after each hearing.</div>}
           </div>
         </div>
         <div className="card">
@@ -66,10 +97,11 @@ export default function CaseDetail() {
           <div className="card__pad">
             <dl className="kv" style={{ gridTemplateColumns: '120px 1fr' }}>
               <dt>Case no.</dt><dd className="mono">{c.caseNo}</dd>
-              <dt>Type</dt><dd>{c.type}</dd>
+              <dt>Type</dt><dd>{c.type || '—'}</dd>
               <dt>Court</dt><dd>{c.court}</dd>
-              <dt>For</dt><dd>{c.client}</dd>
+              <dt>For</dt><dd>{c.client || '—'}</dd>
               <dt>Status</dt><dd><StatusBadge status={c.status} /></dd>
+              {c.notes && <><dt>Notes</dt><dd style={{ whiteSpace: 'pre-line' }}>{c.notes}</dd></>}
             </dl>
             <hr className="divider" />
             <p className="muted" style={{ fontSize: 'var(--fs-xs)', margin: 0 }}>Your diary is private. Neither the Bar office nor other members can see your cases.</p>
@@ -79,7 +111,7 @@ export default function CaseDetail() {
 
       {form && (
         <CaseForm mode={form} initial={c} onClose={() => setForm(null)}
-          onSave={(x) => { caseStore.upsert(x); setForm(null); toast(form === 'update' ? 'Hearing recorded.' : 'Case updated.'); }} />
+          onSave={(x) => { q.setData(x); setForm(null); toast(form === 'update' ? 'Hearing recorded.' : 'Case updated.'); q.reload(); }} />
       )}
     </>
   );

@@ -1,0 +1,455 @@
+// Database schema — District Bar Association, SAS Nagar (Mohali).
+// Every table here backs one or more screens in ../frontend.
+// Money is stored in whole rupees (Int); dates without a time use @db.Date.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── People ───────────────────────────────────────────────────
+
+/// Who can do what. PRESIDENT is the super admin.
+enum Role {
+  ADVOCATE
+  OFFICE_STAFF
+  TREASURER
+  SECRETARY
+  PRESIDENT
+}
+
+/// Registration workflow: Secretary recommends → President approves.
+enum MemberStatus {
+  PENDING      // submitted, waiting for the Secretary
+  RECOMMENDED  // Secretary recommended, waiting for the President
+  APPROVED     // active member — can sign in
+  REJECTED
+  SUSPENDED
+}
+
+/// One table for advocates and Bar-office staff. Office bearers are advocates
+/// with an admin role; office staff have a username and no enrolment number.
+model User {
+  id              String       @id @default(cuid())
+  name            String
+  username        String?      @unique // admin logins: "president", "secretary"…
+  enrolmentNo     String?      @unique // e.g. P/1337/2015
+  enrolmentYear   Int?
+  mobile          String?      @unique // also the WhatsApp number
+  email           String?      @unique
+  passwordHash    String
+  role            Role         @default(ADVOCATE)
+  status          MemberStatus @default(PENDING)
+  /// Date of joining the DBA. Drives Provisional (first 2 years) / Regular.
+  /// Never returned by public endpoints.
+  memberSince     DateTime?    @db.Date
+  lifeMember      Boolean      @default(false)
+  chamber         String?
+  practiceArea    String?
+  focus           String?
+  address         String?
+  residence       String?
+  bloodGroup      String?
+  languages       String[]     @default([])
+  photoUrl        String?
+  showInDirectory Boolean      @default(true)
+  /// Private upload (enrolment certificate / Bar Council ID). Path on disk.
+  enrolmentDoc    String?
+
+  recommendedById String?
+  recommendedBy   User?        @relation("Recommended", fields: [recommendedById], references: [id])
+  recommendedAt   DateTime?
+  approvedById    String?
+  approvedBy      User?        @relation("Approved", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  rejectionReason String?
+
+  lastLoginAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  recommended     User[]       @relation("Recommended")
+  approved        User[]       @relation("Approved")
+  cases           Case[]
+  payments        Payment[]    @relation("PaymentMember")
+  recordedPayments Payment[]   @relation("PaymentRecorder")
+  activity        ActivityLog[]
+  notices         Notice[]
+  judgeLeaves     JudgeLeave[]
+  ledgerImports   LedgerImport[]
+  ticketSales     TicketSale[]
+
+  @@index([status])
+  @@index([role])
+  @@index([name])
+}
+
+// ── Advocate e-Diary ─────────────────────────────────────────
+
+enum CaseStatus {
+  ACTIVE
+  ADJOURNED
+  RESERVED
+  DISPOSED
+}
+
+/// A case in an advocate's private diary.
+/// Screen columns: Pr. Date · Court · Case Title · Case Status · Next Date.
+model Case {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  caseNo    String
+  caseType  String?
+  title     String
+  client    String?     // whom the advocate appears for: Plaintiff, Accused…
+  court     String
+  prDate    DateTime?   @db.Date // previous date
+  nextDate  DateTime?   @db.Date
+  stage     String?     // purpose of next hearing
+  status    CaseStatus  @default(ACTIVE)
+  notes     String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  hearings  Hearing[]
+
+  @@index([userId, nextDate])
+}
+
+/// Case history — one row per hearing date.
+model Hearing {
+  id          String   @id @default(cuid())
+  caseId      String
+  case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  purpose     String?
+  proceedings String?
+  createdAt   DateTime @default(now())
+
+  @@index([caseId, date])
+}
+
+// ── Notices, resolutions, news & events ──────────────────────
+
+model Notice {
+  id            String   @id @default(cuid())
+  number        String   @unique // DBA/SAS/2026/048 or DBA/RES/2026/014
+  date          DateTime @db.Date
+  tag           String   // Resolution, General Body, Courts, Welfare…
+  title         String
+  body          String
+  attachmentUrl String?
+  onWebsite     Boolean  @default(true)
+  viaWhatsApp   Boolean  @default(false)
+  /// Members the WhatsApp broadcast went to.
+  reach         Int      @default(0)
+  createdById   String?
+  createdBy     User?    @relation(fields: [createdById], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  broadcasts    WhatsAppBroadcast[]
+
+  @@index([date])
+  @@index([tag])
+}
+
+enum BroadcastStatus {
+  QUEUED
+  SENDING
+  SENT
+  PARTIAL
+  FAILED
+  DRY_RUN // no WhatsApp provider configured
+}
+
+model WhatsAppBroadcast {
+  id         String          @id @default(cuid())
+  noticeId   String?
+  notice     Notice?         @relation(fields: [noticeId], references: [id], onDelete: SetNull)
+  audience   String          // "all", "regular", "provisional", "dues-pending"
+  message    String
+  recipients Int             @default(0)
+  sent       Int             @default(0)
+  failed     Int             @default(0)
+  status     BroadcastStatus @default(QUEUED)
+  error      String?
+  createdAt  DateTime        @default(now())
+}
+
+model Event {
+  id        String   @id // slug, e.g. agm-2026
+  date      DateTime @db.Date
+  title     String
+  place     String?
+  kind      String?  // Meeting, Court, Welfare…
+  cover     String?
+  summary   String?
+  body      String[] @default([]) // paragraphs
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+}
+
+model GalleryAlbum {
+  id        String         @id // slug
+  title     String
+  date      String?        // free text: "2016", "2026-09-12"
+  cover     String?
+  credit    String?
+  sortOrder Int            @default(0)
+  photos    GalleryPhoto[]
+  createdAt DateTime       @default(now())
+}
+
+model GalleryPhoto {
+  id        String       @id @default(cuid())
+  albumId   String
+  album     GalleryAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  src       String
+  title     String?
+  sortOrder Int          @default(0)
+}
+
+// ── Calendar, forms, courts ──────────────────────────────────
+
+enum HolidayType {
+  gazetted
+  court
+  vacation
+  association
+}
+
+model Holiday {
+  id      String      @id @default(cuid())
+  date    DateTime    @db.Date
+  endDate DateTime?   @db.Date // for vacations
+  name    String
+  type    HolidayType
+
+  @@index([date])
+}
+
+model Form {
+  id        String   @id @default(cuid())
+  name      String
+  category  String
+  fileUrl   String
+  sizeBytes Int?
+  pages     Int?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+/// Hon'ble Judges list (from sasnagar.dcourts.gov.in) — edited by the Secretary.
+model JudicialOfficer {
+  id          String       @id // slug
+  name        String
+  designation String
+  room        String?
+  location    String?
+  photo       String?
+  group       String       // District and Sessions Judge, ADJ, CJM…
+  station     String       @default("SAS Nagar") // SAS Nagar / Kharar / Dera Bassi
+  sortOrder   Int          @default(0)
+  active      Boolean      @default(true)
+  leaves      JudgeLeave[]
+}
+
+/// "Judges on leave" — posted by the Secretary.
+model JudgeLeave {
+  id          String          @id @default(cuid())
+  officerId   String
+  officer     JudicialOfficer @relation(fields: [officerId], references: [id], onDelete: Cascade)
+  from        DateTime        @db.Date
+  to          DateTime        @db.Date
+  note        String?
+  postedById  String?
+  postedBy    User?           @relation(fields: [postedById], references: [id])
+  createdAt   DateTime        @default(now())
+
+  @@index([from, to])
+}
+
+model LokAdalat {
+  id   String   @id @default(cuid())
+  no   String   // "1st", "2nd"…
+  date DateTime @db.Date
+}
+
+/// Editable page content (about, President's message, office bearers,
+/// executive committee, past office bearers, news strip, rules, facilities).
+model ContentBlock {
+  key       String   @id
+  data      Json
+  updatedAt DateTime @updatedAt
+}
+
+// ── Subscriptions & payments ─────────────────────────────────
+
+enum PlanPeriod {
+  MONTHLY
+  YEARLY
+}
+
+model SubscriptionPlan {
+  id       String     @id // monthly / yearly
+  name     String
+  period   PlanPeriod
+  amount   Int        // rupees
+  note     String?
+  featured Boolean    @default(false)
+  active   Boolean    @default(true)
+  payments Payment[]
+}
+
+enum PaymentStatus {
+  CREATED   // order created, not yet paid
+  SUBMITTED // member paid by UPI QR and sent the UTR — office to verify
+  PAID
+  FAILED    // gateway failure, or the office rejected the UTR
+}
+
+enum PaymentMethod {
+  UPI
+  CARD
+  NETBANKING
+  CASH
+  CHEQUE
+  BANK_TRANSFER
+  OTHER
+}
+
+model Payment {
+  id               String         @id @default(cuid())
+  receiptNo        String?        @unique // TXN-26-04417 / R-2026-1184
+  userId           String
+  user             User           @relation("PaymentMember", fields: [userId], references: [id])
+  planId           String?
+  plan             SubscriptionPlan? @relation(fields: [planId], references: [id])
+  amount           Int            // rupees
+  periodLabel      String         // "November 2026" / "2026–27"
+  periodStart      DateTime       @db.Date
+  periodEnd        DateTime       @db.Date
+  method           PaymentMethod?
+  status           PaymentStatus  @default(CREATED)
+  gatewayOrderId   String?        @unique
+  gatewayPaymentId String?        @unique
+  /// UPI UTR / cheque no. / bank reference entered by the member or the office.
+  reference        String?
+  note             String?
+  recordedById     String?        // set when the office marks a cash payment
+  recordedBy       User?          @relation("PaymentRecorder", fields: [recordedById], references: [id])
+  paidAt           DateTime?
+  createdAt        DateTime       @default(now())
+
+  @@index([userId, status])
+  @@index([paidAt])
+}
+
+// ── Accounts (income & expenditure) ──────────────────────────
+
+enum LedgerKind {
+  income
+  expense
+}
+
+model LedgerEntry {
+  id          String        @id @default(cuid())
+  date        DateTime      @db.Date
+  kind        LedgerKind
+  head        String        // Staff salaries, Member subscriptions…
+  particulars String?
+  amount      Int           // rupees
+  mode        String?       // UPI / Cash / Cheque / Bank transfer
+  voucher     String?
+  importId    String?
+  import      LedgerImport? @relation(fields: [importId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+
+  @@index([date])
+  @@index([kind, head])
+}
+
+/// One Excel upload by the Treasurer. Deleting it removes its entries.
+model LedgerImport {
+  id           String        @id @default(cuid())
+  kind         LedgerKind
+  fileName     String
+  rows         Int
+  uploadedById String?
+  uploadedBy   User?         @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime      @default(now())
+  entries      LedgerEntry[]
+}
+
+// ── e-Tickets ────────────────────────────────────────────────
+
+model TicketType {
+  id     String       @id // vak / wel / aff
+  name   String
+  short  String
+  price  Int          // rupees
+  active Boolean      @default(true)
+  sales  TicketSale[]
+}
+
+model TicketSale {
+  id           String     @id @default(cuid())
+  date         DateTime   @db.Date
+  typeId       String
+  type         TicketType @relation(fields: [typeId], references: [id])
+  quantity     Int
+  amount       Int        // rupees = quantity × price at the time of sale
+  recordedById String?
+  recordedBy   User?      @relation(fields: [recordedById], references: [id])
+  createdAt    DateTime   @default(now())
+
+  @@index([date])
+}
+
+// ── Audit ────────────────────────────────────────────────────
+
+/// Who did what, and when. Written by every admin action and every sign-in.
+model ActivityLog {
+  id       String   @id @default(cuid())
+  at       DateTime @default(now())
+  userId   String?
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName String   // kept even if the user is later deleted
+  role     String
+  module   String   // Members, Notices, Accounts, Sign-in…
+  action   String   // Final approval, Uploaded Excel…
+  detail   String?
+  ip       String?
+  meta     Json?
+
+  @@index([at])
+  @@index([module])
+  @@index([userId])
+}
+
+/// Key/value settings editable by the President (UPI ID, WhatsApp template names…).
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Messages from the Contact Us form.
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  subject   String?
+  message   String
+  handled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

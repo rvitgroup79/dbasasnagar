@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { LayoutGrid, List, Mail, MapPin, Phone, Search, X } from 'lucide-react';
-import { members, PRACTICE_AREAS } from '../../data/members';
-import { PageHero } from '../../components/ui';
-import { NoPhoto } from '../../components/PersonCard';
+import { LayoutGrid, List, Loader2, Lock, Mail, MapPin, Phone, Search, X } from 'lucide-react';
+import { PRACTICE_AREAS } from '../../config/constants';
+import { qs, useApi } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { ErrorState, Loading, PageHero } from '../../components/ui';
+import { PersonPhoto } from '../../components/PersonCard';
 
 const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const PER_PAGE = 24;
+const tel = (p = '') => `tel:${p.replace(/\s/g, '')}`;
+
+/** Full phone/email for signed-in members; visitors only get the masked mobile. */
+function PhoneLink({ m }) {
+  if (m.phone) return <a href={tel(m.phone)}>{m.phone}</a>;
+  return m.phoneMasked ? <span title="Sign in to see the full number">{m.phoneMasked}</span> : <span className="muted">—</span>;
+}
 
 export default function Directory() {
   const [params, setParams] = useSearchParams();
@@ -17,22 +26,27 @@ export default function Directory() {
   const [sort, setSort] = useState('name');
   const [page, setPage] = useState(1);
 
-  const letters = useMemo(() => new Set(members.map((m) => m.name[0])), []);
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return members
-      .filter((m) => area === 'All' || m.area === area)
-      .filter((m) => !letter || m.name.startsWith(letter))
-      .filter((m) => !s || [m.name, m.enrolment, m.email, m.phone, m.phone.replace(/\s/g, ''), m.address, m.area, m.residence].join(' ').toLowerCase().includes(s))
-      .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : a.enrolledYear - b.enrolledYear));
-  }, [q, area, letter, sort]);
+  const { user } = useAuth();
+  const [dq, setDq] = useState(q.trim());
+  useEffect(() => {
+    const t = setTimeout(() => setDq(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
 
-  useEffect(() => { setPage(1); }, [q, area, letter, sort]);
-  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
-  const shown = list.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-  const counts = useMemo(() => Object.fromEntries(PRACTICE_AREAS.map((a) => [a, members.filter((m) => m.area === a).length])), []);
+  useEffect(() => { setPage(1); }, [dq, area, letter, sort]);
+
+  const filters = useApi('/directory/filters');
+  const listQ = useApi(`/directory${qs({ q: dq, area: area === 'All' ? '' : area, letter, sort, page, pageSize: PER_PAGE })}`);
+  const data = listQ.data;
+  const shown = data?.items ?? [];
+  const totalFound = data?.total ?? 0;
+  const pages = Math.max(1, data?.pages ?? 1);
+  const allTotal = filters.data?.total;
+  const letters = useMemo(() => new Set(filters.data?.letters ?? ALPHA), [filters.data]);
+  const counts = useMemo(() => Object.fromEntries((filters.data?.areas ?? []).map((a) => [a.name, a.count])), [filters.data]);
+  const areaList = filters.data?.areas?.length ? filters.data.areas.map((a) => a.name) : PRACTICE_AREAS;
   const filtered = area !== 'All' || letter || q;
-  const reset = () => { setArea('All'); setLetter(null); setQ(''); setParams({}, { replace: true }); };
+  const reset = () => { setArea('All'); setLetter(null); setQ(''); setDq(''); setParams({}, { replace: true }); };
 
   const pageButtons = () => {
     const out = [];
@@ -46,7 +60,7 @@ export default function Directory() {
         crumbs={[{ label: 'e-Directory' }]}
         eyebrow="Members of DBA, SAS Nagar"
         title="Members' e-Directory"
-        lede={`${members.length} registered members with enrolment number, email, mobile and address. Search by name, enrolment number, email, mobile or address.`}
+        lede={`${allTotal ?? 'All'} registered members with enrolment number, email, mobile and address. Search by name, enrolment number, email, mobile or address.`}
         photo="/images/jaali-facade.webp"
       />
 
@@ -63,12 +77,13 @@ export default function Directory() {
                 />
               </div>
               <select className="select" style={{ width: 'auto' }} value={area} onChange={(e) => setArea(e.target.value)} aria-label="Practice area">
-                <option value="All">All practice areas ({members.length})</option>
-                {PRACTICE_AREAS.map((x) => <option key={x} value={x}>{x} ({counts[x]})</option>)}
+                <option value="All">All practice areas{allTotal != null ? ` (${allTotal})` : ''}</option>
+                {areaList.map((x) => <option key={x} value={x}>{x}{counts[x] != null ? ` (${counts[x]})` : ''}</option>)}
               </select>
               <select className="select" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
                 <option value="name">Sort: Name A–Z</option>
                 <option value="senior">Sort: Seniority</option>
+                <option value="junior">Sort: Most recent enrolment</option>
               </select>
               <div className="segmented" role="group" aria-label="View">
                 <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid /> Cards</button>
@@ -85,25 +100,33 @@ export default function Directory() {
 
             <div className="dir-results-head">
               <span>
-                Showing <b style={{ color: 'var(--ink)' }}>{list.length ? (page - 1) * PER_PAGE + 1 : 0}–{Math.min(page * PER_PAGE, list.length)}</b> of {list.length} members
+                {data ? (
+                  <>Showing <b style={{ color: 'var(--ink)' }}>{totalFound ? (data.page - 1) * data.pageSize + 1 : 0}–{Math.min(data.page * data.pageSize, totalFound)}</b> of {totalFound} members</>
+                ) : 'Loading members…'}
+                {listQ.loading && data && <Loader2 className="spin" size={14} style={{ marginLeft: 8, verticalAlign: -2 }} aria-label="Updating" />}
                 {filtered && <button className="btn btn--ghost btn--sm" style={{ marginLeft: 8 }} onClick={reset}><X /> Clear filters</button>}
               </span>
+              {!user && <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}><Lock size={12} style={{ display: 'inline', verticalAlign: -1 }} /> <Link to="/login">Sign in</Link> to see full mobile numbers and email.</span>}
             </div>
 
-            {list.length === 0 ? (
+            {listQ.error && !data ? (
+              <ErrorState error={listQ.error} onRetry={listQ.reload} />
+            ) : !data ? (
+              <Loading label="Loading members…" />
+            ) : shown.length === 0 ? (
               <div className="card empty"><Search /><p>No member matches. Try a surname or enrolment number.</p></div>
             ) : view === 'grid' ? (
               <div className="member-grid">
                 {shown.map((m) => (
                   <article key={m.id} className="member-card dir-card">
-                    <NoPhoto name={m.name} className="dir-card__photo" />
+                    <PersonPhoto name={m.name} photo={m.photo} className="dir-card__photo" />
                     <div className="dir-card__body">
                       <h3><Link to={`/directory/${m.id}`} className="plain-link">Adv. {m.name}</Link></h3>
                       <p className="dir-card__enrol">{m.enrolment}</p>
                       <ul className="dir-card__info">
-                        <li><Mail /><a href={`mailto:${m.email}`}>{m.email}</a></li>
-                        <li><Phone /><a href={`tel:${m.phone.replace(/\s/g, '')}`}>{m.phone}</a></li>
-                        <li><MapPin /><span>{m.address}</span></li>
+                        {m.email && <li><Mail /><a href={`mailto:${m.email}`}>{m.email}</a></li>}
+                        <li><Phone /><PhoneLink m={m} /></li>
+                        {m.address && <li><MapPin /><span>{m.address}</span></li>}
                       </ul>
                     </div>
                   </article>
@@ -113,20 +136,20 @@ export default function Directory() {
               <div className="card member-list">
                 <div className="table-wrap">
                   <table className="table table--stack">
-                    <thead><tr><th>Advocate</th><th>Enrolment no.</th><th>Email</th><th>Mobile</th><th>Address</th></tr></thead>
+                    <thead><tr><th>Advocate</th><th>Enrolment no.</th>{user && <th>Email</th>}<th>Mobile</th><th>Address</th></tr></thead>
                     <tbody>
                       {shown.map((m) => (
                         <tr key={m.id}>
                           <td data-label="">
                             <div className="member-cell">
-                              <NoPhoto name={m.name} className="mini-portrait" />
+                              <PersonPhoto name={m.name} photo={m.photo} className="mini-portrait" />
                               <Link className="row-link" to={`/directory/${m.id}`}>Adv. {m.name}</Link>
                             </div>
                           </td>
                           <td data-label="Enrolment" className="mono">{m.enrolment}</td>
-                          <td data-label="Email"><a href={`mailto:${m.email}`}>{m.email}</a></td>
-                          <td data-label="Mobile" className="mono"><a href={`tel:${m.phone.replace(/\s/g, '')}`}>{m.phone}</a></td>
-                          <td data-label="Address">{m.address}</td>
+                          {user && <td data-label="Email">{m.email ? <a href={`mailto:${m.email}`}>{m.email}</a> : '—'}</td>}
+                          <td data-label="Mobile" className="mono"><PhoneLink m={m} /></td>
+                          <td data-label="Address">{m.address || '—'}</td>
                         </tr>
                       ))}
                     </tbody>

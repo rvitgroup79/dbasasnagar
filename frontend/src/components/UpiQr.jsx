@@ -1,22 +1,22 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { site } from '../config/site';
 
 /**
  * UPI QR code for paying the subscription from any UPI app (GPay, PhonePe,
- * Paytm, BHIM). The amount and a note are built into the code.
- * site.upi.id is a SAMPLE — replace with the Association's bank UPI ID.
+ * Paytm, BHIM). `link` is the upi://pay… link returned by
+ * POST /api/payments/order — the payee, amount and note are built into it.
  */
-export default function UpiQr({ amount, note, size = 180 }) {
+export default function UpiQr({ link, upiId, amount, size = 180 }) {
   const [svg, setSvg] = useState('');
-  const uri = `upi://pay?pa=${encodeURIComponent(site.upi.id)}&pn=${encodeURIComponent(site.upi.name)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
 
   useEffect(() => {
     let live = true;
-    QRCode.toString(uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#16202A', light: '#FFFFFF' } })
-      .then((s) => { if (live) setSvg(s); });
+    if (!link) { setSvg(''); return undefined; }
+    QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#16202A', light: '#FFFFFF' } })
+      .then((s) => { if (live) setSvg(s); })
+      .catch(() => { if (live) setSvg(''); });
     return () => { live = false; };
-  }, [uri]);
+  }, [link]);
 
   return (
     <figure className="upi-qr">
@@ -25,7 +25,7 @@ export default function UpiQr({ amount, note, size = 180 }) {
       <figcaption>
         <strong>Scan with any UPI app</strong>
         <span>GPay · PhonePe · Paytm · BHIM</span>
-        <span className="mono">{site.upi.id}</span>
+        {upiId && <span className="mono">{upiId}</span>}
       </figcaption>
     </figure>
   );

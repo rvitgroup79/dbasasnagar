@@ -1,6 +1,6 @@
 // SAMPLE DATA — fictional parties and cases, for design only.
 // Dates are generated relative to today so the diary always looks "live".
-import { addDays, iso, today } from '../lib/dates';
+import { addDays, iso, today } from './dates.js';
 
 const d = (n) => iso(addDays(today(), n));
 

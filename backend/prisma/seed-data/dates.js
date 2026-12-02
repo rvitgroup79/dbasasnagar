@@ -1,0 +1,49 @@
+// Small date helpers. Dates are handled as local 'YYYY-MM-DD' strings
+// so they match what a <input type="date"> and the API will exchange.
+
+export const today = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
+export const iso = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+export const parse = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+export const addDays = (d, n) => {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+};
+
+/** Days from today to an ISO date (negative = past). */
+export const daysFrom = (s) => Math.round((parse(s) - today()) / 86400000);
+
+const fmt = (opts) => new Intl.DateTimeFormat('en-IN', opts);
+export const fmtDate = (s) => (s ? fmt({ day: '2-digit', month: 'short', year: 'numeric' }).format(parse(s)) : '—');
+export const fmtShort = (s) => fmt({ day: '2-digit', month: 'short' }).format(parse(s));
+export const fmtDay = (s) => fmt({ weekday: 'short' }).format(parse(s));
+export const fmtLong = (d) => fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+export const monthName = (y, m) => fmt({ month: 'long', year: 'numeric' }).format(new Date(y, m, 1));
+
+export const relative = (s) => {
+  const n = daysFrom(s);
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  if (n === -1) return 'Yesterday';
+  if (n > 1 && n < 7) return `In ${n} days`;
+  if (n < 0) return `${-n} days ago`;
+  return fmtShort(s);
+};
+
+export const inr = (n) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);

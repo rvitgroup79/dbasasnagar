@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router';
-import { photoCredits } from '../../data/association';
-import { PageHero } from '../../components/ui';
+import { useApi } from '../../lib/api';
+import { Loading, PageHero } from '../../components/ui';
 import { site } from '../../config/site';
 
 const SECTIONS = [
@@ -13,6 +13,8 @@ const SECTIONS = [
 
 export default function Policies() {
   const { hash } = useLocation();
+  const credits = useApi('/content/photoCredits');
+  const photoCredits = Array.isArray(credits.data) ? credits.data : credits.data?.data ?? [];
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
   }, [hash]);
@@ -45,6 +47,8 @@ export default function Policies() {
                 <table className="table table--stack">
                   <thead><tr><th>Photograph</th><th>Photographer</th><th>Licence</th></tr></thead>
                   <tbody>
+                    {credits.loading && !credits.data && <tr><td colSpan={3}><Loading inline label="Loading credits…" /></td></tr>}
+                    {credits.error && !credits.data && <tr><td colSpan={3} className="muted">Could not load the photo credits. <button className="link-btn" onClick={credits.reload}>Try again</button></td></tr>}
                     {photoCredits.map((c) => (
                       <tr key={c.what + c.who}><td data-label="Photo">{c.what}</td><td data-label="By">{c.who}</td><td data-label="Licence" className="mono">{c.licence}</td></tr>
                     ))}

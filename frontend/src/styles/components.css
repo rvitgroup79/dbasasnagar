@@ -282,3 +282,11 @@
 .pagination .pages { display: flex; gap: 4px; }
 .pagination button { min-width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--line); background: var(--white); font-size: var(--fs-sm); }
 .pagination button[aria-current='page'] { background: var(--night); color: #fff; border-color: var(--night); }
+
+/* ── API states ─────────────────────────────────────────── */
+.toast--error { background: #5A1E1A; }
+.toast--error svg { color: #F2A49A; }
+.loading { min-height: 160px; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: var(--fs-sm); }
+.loading--inline { min-height: 0; justify-content: flex-start; padding: 8px 0; }
+.loading svg, .spin { width: 18px; height: 18px; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

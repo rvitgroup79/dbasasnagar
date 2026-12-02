@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Info } from 'lucide-react';
-import { holidays, HOLIDAY_TYPES } from '../../data/holidays';
+import { CalendarDays, ChevronLeft, ChevronRight, Download, Info } from 'lucide-react';
+import { HOLIDAY_TYPES } from '../../config/constants';
+import { useApi } from '../../lib/api';
 import { daysFrom, fmtDay, fmtShort, iso, monthName, parse, today } from '../../lib/dates';
-import { PageHero } from '../../components/ui';
+import { Async, PageHero } from '../../components/ui';
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const LEGEND_COLORS = { sandstone: 'var(--sandstone)', ink: 'var(--ink-2)', gold: 'var(--gold)', green: 'var(--ok)' };
+const typeOf = (t) => HOLIDAY_TYPES[t] || { label: t || 'Holiday', tone: 'ink' };
 
 /** Expands ranged entries (vacations) into one entry per day. */
-function byDay() {
+function byDay(holidays) {
   const map = {};
   for (const h of holidays) {
     const start = parse(h.date);
@@ -24,7 +26,9 @@ function byDay() {
 export default function Calendar() {
   const t = today();
   const [cursor, setCursor] = useState({ y: t.getFullYear(), m: t.getMonth() });
-  const map = useMemo(byDay, []);
+  const res = useApi('/holidays');
+  const holidays = useMemo(() => res.data ?? [], [res.data]);
+  const map = useMemo(() => byDay(holidays), [holidays]);
 
   const cells = useMemo(() => {
     const first = new Date(cursor.y, cursor.m, 1);
@@ -44,7 +48,7 @@ export default function Calendar() {
         eyebrow="Digital holiday calendar"
         title="Court & association holidays"
         lede="Gazetted holidays, court vacations and association events for the district courts at SAS Nagar. Sundays are closed unless notified otherwise."
-        aside={<button className="btn btn--light"><Download /> Download PDF</button>}
+        aside={<button className="btn btn--light" onClick={() => window.print()}><Download /> Print / save as PDF</button>}
       />
 
       <section className="section--tight">
@@ -71,7 +75,7 @@ export default function Calendar() {
                   return (
                     <div key={k} className={cls} title={evs.map((e) => e.name).join(', ')}>
                       <span className="cal-num">{d.getDate()}</span>
-                      {evs.map((e) => <span key={e.name} className={`cal-ev cal-ev--${HOLIDAY_TYPES[e.type].tone}`}>{e.name}</span>)}
+                      {evs.map((e) => <span key={e.id} className={`cal-ev cal-ev--${typeOf(e.type).tone}`}>{e.name}</span>)}
                     </div>
                   );
                 })}
@@ -83,22 +87,24 @@ export default function Calendar() {
             </div>
 
             <div className="card" style={{ overflow: 'hidden' }}>
-              <div className="card__head"><h3>Full list</h3><span className="muted">{holidays.length} entries</span></div>
+              <div className="card__head"><h3>Full list</h3><span className="muted">{res.data ? `${holidays.length} entries` : ''}</span></div>
+              <Async state={res}>{() => (holidays.length === 0 ? <div className="empty"><CalendarDays /><p>No holidays have been published yet.</p></div> : (
               <div className="year-list">
                 {years.map((y) => (
                   <div key={y}>
                     <h4>{y}</h4>
                     <ul>
                       {holidays.filter((h) => h.date.startsWith(y)).map((h) => (
-                        <li key={h.date + h.name} className={daysFrom(h.end || h.date) < 0 ? 'is-past' : ''}>
+                        <li key={h.id} className={daysFrom(h.end || h.date) < 0 ? 'is-past' : ''}>
                           <span className="mono">{fmtShort(h.date)}{h.end ? `–${fmtShort(h.end).split(' ')[0]}` : ''}<br />{!h.end && fmtDay(h.date)}</span>
-                          <span><strong style={{ fontWeight: 600 }}>{h.name}</strong><br /><span className={`badge badge--${HOLIDAY_TYPES[h.type].tone} badge--plain`} style={{ marginTop: 4 }}>{HOLIDAY_TYPES[h.type].label}</span></span>
+                          <span><strong style={{ fontWeight: 600 }}>{h.name}</strong><br /><span className={`badge badge--${typeOf(h.type).tone} badge--plain`} style={{ marginTop: 4 }}>{typeOf(h.type).label}</span></span>
                         </li>
                       ))}
                     </ul>
                   </div>
                 ))}
               </div>
+              ))}</Async>
             </div>
           </div>
         </div>

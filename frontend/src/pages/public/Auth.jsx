@@ -1,12 +1,13 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { ArrowLeft, KeyRound, LogIn, ShieldCheck, Smartphone, Upload, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { ArrowLeft, Info, LogIn, ShieldCheck, Upload, User } from 'lucide-react';
 import Brand from '../../components/Brand';
 import Recaptcha from '../../components/Recaptcha';
-import { PRACTICE_AREAS } from '../../data/members';
-import { plans } from '../../data/misc';
+import { PRACTICE_AREAS } from '../../config/constants';
 import { inr } from '../../lib/dates';
-import { useToast } from '../../components/ui';
+import { api, formData, useApi } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { Loading, useToast } from '../../components/ui';
 
 function Visual({ quote, by }) {
   return (
@@ -21,17 +22,40 @@ function Visual({ quote, by }) {
   );
 }
 
+/** Only follow ?next= to pages inside this site. */
+const safeNext = (next) => (next && next.startsWith('/') && !next.startsWith('//') ? next : null);
+
 export function Login() {
   const nav = useNavigate();
-  const [role, setRole] = useState('advocate');
-  const [mode, setMode] = useState('password');
+  const toast = useToast();
+  const [params] = useSearchParams();
+  const { user, loading, login } = useAuth();
+  const [role, setRole] = useState(params.get('as') === 'admin' ? 'admin' : 'advocate');
   const [token, setToken] = useState(null);
-  const [otpSent, setOtpSent] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const next = safeNext(params.get('next'));
 
-  const submit = (e) => {
+  if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
+  if (user) return <Navigate to={next || (user.isAdmin ? '/admin' : '/diary')} replace />;
+
+  const submit = async (e) => {
     e.preventDefault();
-    // Later: POST /api/auth/login → session cookie / JWT, then route by role.
-    nav(role === 'admin' ? '/admin' : '/diary');
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      const res = await login({ identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: token === 'unavailable' ? undefined : token });
+      toast(`Welcome, ${res.user.name}.`);
+      // Admin pages for admins; an advocate who picked "admin" still lands in the diary.
+      nav(next && (!next.startsWith('/admin') || res.user.isAdmin) ? next : res.redirect, { replace: true });
+    } catch (err) {
+      setError(err.message);
+      setResetKey((k) => k + 1);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -42,7 +66,7 @@ export function Login() {
           <div className="auth__mobile-brand"><Brand /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Sign in</h1>
-          <p>Use the enrolment number or mobile number registered with the Bar office.</p>
+          <p>Use the enrolment number, mobile number or email registered with the Bar office.</p>
 
           <div className="segmented" role="group" aria-label="Account type" style={{ marginBottom: 24, width: '100%' }}>
             <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'advocate'} onClick={() => setRole('advocate')}><User /> Advocate</button>
@@ -52,41 +76,32 @@ export function Login() {
           <form onSubmit={submit} className="grid" style={{ gap: 18 }}>
             <div className="field">
               <label htmlFor="l-id">{role === 'admin' ? 'Admin username' : 'Enrolment no. or mobile number'}</label>
-              <input id="l-id" className="input" required placeholder={role === 'admin' ? 'secretary' : 'P/1337/2015 or 98XXXXXXXX'} autoComplete="username" />
+              <input id="l-id" name="identifier" className="input" required placeholder={role === 'admin' ? 'secretary' : 'P/1337/2015 or 98XXXXXXXX'} autoComplete="username" />
             </div>
 
-            {mode === 'password' ? (
-              <div className="field">
-                <div className="pw-row"><label htmlFor="l-pw">Password</label><a href="#forgot" onClick={(e) => e.preventDefault()}>Forgot password?</a></div>
-                <input id="l-pw" className="input" type="password" required autoComplete="current-password" />
+            <div className="field">
+              <div className="pw-row">
+                <label htmlFor="l-pw">Password</label>
+                <a href="#forgot" onClick={(e) => { e.preventDefault(); toast('Please contact the Bar office — they will reset your password and give you a new one.'); }}>Forgot password?</a>
               </div>
-            ) : (
-              <div className="field">
-                <label htmlFor="l-otp">One-time password</label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input id="l-otp" className="input mono" inputMode="numeric" maxLength={6} placeholder="6-digit OTP" required={otpSent} />
-                  <button type="button" className="btn" onClick={() => setOtpSent(true)}>{otpSent ? 'Resend' : 'Send OTP'}</button>
-                </div>
-                {otpSent && <span className="field__hint">OTP sent by SMS / WhatsApp to the registered mobile number.</span>}
-              </div>
-            )}
+              <input id="l-pw" name="password" className="input" type="password" required autoComplete="current-password" />
+            </div>
 
-            <Recaptcha onChange={setToken} />
+            <Recaptcha onChange={setToken} resetKey={resetKey} />
 
-            <label className="check"><input type="checkbox" defaultChecked /> Keep me signed in on this device</label>
+            {error && <div className="note" role="alert"><Info /><span>{error}</span></div>}
 
-            <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={!token}><LogIn /> Sign in to {role === 'admin' ? 'admin panel' : 'Advocate Diary'}</button>
-            {role === 'advocate' && (
-              <button type="button" className="btn btn--ghost btn--block" onClick={() => setMode(mode === 'password' ? 'otp' : 'password')}>
-                {mode === 'password' ? <><Smartphone /> Sign in with mobile OTP instead</> : <><KeyRound /> Use password instead</>}
-              </button>
-            )}
+            <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={!token || busy}>
+              <LogIn /> {busy ? 'Signing in…' : `Sign in to ${role === 'admin' ? 'admin panel' : 'Advocate Diary'}`}
+            </button>
           </form>
 
           <p className="auth__switch">Not registered yet? <Link to="/register">Register as a member</Link></p>
-          <p className="auth__switch" style={{ marginTop: 8, fontSize: 'var(--fs-xs)' }}>
-            Design preview: tick the captcha and sign in with any details to explore the {role === 'admin' ? 'admin panel' : 'advocate dashboard'}.
-          </p>
+          {import.meta.env.DEV && (
+            <p className="auth__switch" style={{ marginTop: 8, fontSize: 'var(--fs-xs)' }}>
+              Demo logins (password <b>Demo@1234</b>): president, secretary, treasurer, office · advocate P/1337/2015
+            </p>
+          )}
         </div>
       </main>
     </div>
@@ -96,15 +111,58 @@ export function Login() {
 export function Register() {
   const nav = useNavigate();
   const toast = useToast();
+  const settings = useApi('/settings/public');
+  const plans = settings.data?.plans ?? [];
   const [token, setToken] = useState(null);
+  const [resetKey, setResetKey] = useState(0);
   const [plan, setPlan] = useState('yearly');
   const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  const submit = (e) => {
+  useEffect(() => {
+    if (plans.length && !plans.some((p) => p.id === plan)) setPlan(plans.find((p) => p.featured)?.id ?? plans[0].id);
+  }, [plans, plan]);
+
+  const submit = async (e) => {
     e.preventDefault();
-    // Later: POST /api/members/register (multipart, includes ID proof + captcha token).
-    toast('Registration received. The Bar office will verify and activate your account.');
-    nav('/login');
+    const f = new FormData(e.currentTarget);
+    if (f.get('password') !== f.get('password2')) {
+      setError('The two passwords do not match.');
+      return;
+    }
+    if (!file) {
+      setError('Please upload your enrolment certificate or Bar Council ID.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('The file is larger than 5 MB. Please upload a smaller scan or photo.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.post('/auth/register', formData({
+        name: f.get('name'),
+        enrolmentNo: f.get('enrolmentNo'),
+        enrolmentYear: f.get('enrolmentYear'),
+        memberSince: f.get('memberSince'),
+        mobile: f.get('mobile'),
+        email: f.get('email'),
+        password: f.get('password'),
+        chamber: f.get('chamber'),
+        practiceArea: f.get('practiceArea'),
+        recaptchaToken: token === 'unavailable' ? undefined : token,
+        document: file,
+      }));
+      toast(res.message);
+      nav('/login');
+    } catch (err) {
+      setError(err.message);
+      setResetKey((k) => k + 1);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -115,19 +173,21 @@ export function Register() {
           <div className="auth__mobile-brand"><Brand /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Register as a member</h1>
-          <p>The Bar office checks every registration before the account is activated.</p>
+          <p>The Secretary checks every registration, and the President gives the final approval. You can sign in once it is approved.</p>
 
           <form onSubmit={submit}>
             <div className="form-grid">
-              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" className="input" required autoComplete="name" /></div>
-              <div className="field"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" className="input mono" required placeholder="P/1234/2015" /></div>
-              <div className="field"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" className="input" required inputMode="numeric" maxLength={4} placeholder="2015" /></div>
-              <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><input id="r-since" className="input" required type="date" /><span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
-              <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" className="input" required type="tel" placeholder="+91" autoComplete="tel" /></div>
-              <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" className="input" required type="email" autoComplete="email" /></div>
-              <div className="field"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" className="input" placeholder="e.g. 41" /></div>
+              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required autoComplete="name" /></div>
+              <div className="field"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required placeholder="P/1234/2015" /></div>
+              <div className="field"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="2015" /></div>
+              <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><input id="r-since" name="memberSince" className="input" required type="date" max={new Date().toISOString().slice(0, 10)} /><span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
+              <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required type="tel" placeholder="+91" autoComplete="tel" /></div>
+              <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required type="email" autoComplete="email" /></div>
+              <div className="field"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} autoComplete="new-password" /><span className="field__hint">At least 8 characters.</span></div>
+              <div className="field"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} autoComplete="new-password" /></div>
+              <div className="field"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" placeholder="e.g. 41" /></div>
               <div className="field"><label htmlFor="r-area">Main practice area</label>
-                <select id="r-area" className="select">{PRACTICE_AREAS.map((a) => <option key={a}>{a}</option>)}</select>
+                <select id="r-area" name="practiceArea" className="select">{PRACTICE_AREAS.map((a) => <option key={a}>{a}</option>)}</select>
               </div>
               <div className="field span-2">
                 <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
@@ -138,24 +198,27 @@ export function Register() {
                   <span>PDF, JPG or PNG · up to 5 MB</span>
                 </label>
               </div>
-              <div className="field span-2">
-                <span className="field__label">Subscription plan</span>
-                <div className="plan-grid">
-                  {plans.map((p) => (
-                    <button type="button" key={p.id} className="plan" aria-pressed={plan === p.id} onClick={() => setPlan(p.id)}>
-                      {p.featured && <span className="badge badge--sandstone badge--plain">Best value</span>}
-                      <span className="plan__name">{p.name}</span>
-                      <span className="plan__price">{inr(p.amount)}<small> / {p.period}</small></span>
-                      <span className="plan__note">{p.note}</span>
-                    </button>
-                  ))}
+              {plans.length > 0 && (
+                <div className="field span-2">
+                  <span className="field__label">Subscription plan</span>
+                  <div className="plan-grid">
+                    {plans.map((p) => (
+                      <button type="button" key={p.id} className="plan" aria-pressed={plan === p.id} onClick={() => setPlan(p.id)}>
+                        {p.featured && <span className="badge badge--sandstone badge--plain">Best value</span>}
+                        <span className="plan__name">{p.name}</span>
+                        <span className="plan__price">{inr(p.amount)}<small> / {p.period}</small></span>
+                        <span className="plan__note">{p.note}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span className="field__hint">You pay from your e-Diary after your account is approved.</span>
                 </div>
-                <span className="field__hint">Amounts are illustrative and will be finalised by the association. You pay after your account is approved.</span>
-              </div>
-              <div className="field span-2"><Recaptcha onChange={setToken} /></div>
+              )}
+              <div className="field span-2"><Recaptcha onChange={setToken} resetKey={resetKey} /></div>
               <label className="check span-2"><input type="checkbox" required /> I confirm the details are correct and agree to my name, enrolment number, chamber and practice area being listed in the members' e-Directory.</label>
             </div>
-            <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={!token}>Submit registration</button>
+            {error && <div className="note" role="alert" style={{ marginTop: 16 }}><Info /><span>{error}</span></div>}
+            <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={!token || busy}>{busy ? 'Submitting…' : 'Submit registration'}</button>
           </form>
           <p className="auth__switch">Already registered? <Link to="/login">Sign in</Link></p>
         </div>

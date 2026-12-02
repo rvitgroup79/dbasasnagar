@@ -1,0 +1,272 @@
+// /api/admin — everything here needs an admin role (President, Secretary,
+// Treasurer, Office staff); each route then checks its own permission.
+import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import { Router } from 'express';
+import { z } from 'zod';
+import { ADMIN_ROLES, PERMISSIONS, ROLE_LABEL, can, permissionsFor } from '../../config/permissions.js';
+import { HttpError, ilike, notFound, paging, parse, zText } from '../../lib/http.js';
+import { addDays, financialYear, istDateTime, monthEnd, monthStart, toDate, today, ymd } from '../../lib/dates.js';
+import { membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
+import { prisma } from '../../lib/prisma.js';
+import { requireAdmin, requirePermission } from '../../middleware/auth.js';
+import { logActivity } from '../../services/activity.js';
+import { razorpayConfigured } from '../../services/payments.js';
+import { whatsappConfigured } from '../../services/whatsapp.js';
+import accounts from './accounts.js';
+import etickets from './etickets.js';
+import members from './members.js';
+import subscriptions from './subscriptions.js';
+
+const router = Router();
+router.use(requireAdmin);
+
+router.use('/members', members);
+router.use('/subscriptions', subscriptions);
+router.use('/accounts', accounts);
+router.use('/etickets', etickets);
+
+const activityOut = (a) => ({ id: a.id, at: istDateTime(a.at), userId: a.userId, user: a.userName, role: a.role, type: a.module, action: a.action, detail: a.detail });
+
+// ── Super Admin dashboard ────────────────────────────────────
+// Each block is included only if the signed-in role may see it.
+router.get('/dashboard', requirePermission('dashboard.view'), async (req, res) => {
+  const role = req.user.role;
+  const t = today();
+  const T = toDate(t);
+  const out = { role: ROLE_LABEL[role], permissions: permissionsFor(role) };
+  const jobs = [];
+
+  if (can(role, 'members.view')) {
+    jobs.push((async () => {
+      const adv = { role: 'ADVOCATE', status: 'APPROVED' };
+      const [total, regular, provisional, pendingSecretary, pendingPresident, paidUp, newThisMonth] = await Promise.all([
+        prisma.user.count({ where: adv }),
+        prisma.user.count({ where: { ...adv, ...membershipFilter('Regular') } }),
+        prisma.user.count({ where: { ...adv, ...membershipFilter('Provisional') } }),
+        prisma.user.count({ where: { role: 'ADVOCATE', status: 'PENDING' } }),
+        prisma.user.count({ where: { role: 'ADVOCATE', status: 'RECOMMENDED' } }),
+        prisma.user.count({ where: { ...adv, ...paidUpFilter() } }),
+        prisma.user.count({ where: { ...adv, approvedAt: { gte: toDate(monthStart(t)) } } }),
+      ]);
+      out.members = { total, regular, provisional, pendingSecretary, pendingPresident, paidUp, duesPending: total - paidUp, newThisMonth };
+    })());
+  }
+  if (can(role, 'subscriptions.view')) {
+    jobs.push((async () => {
+      const [month, verify] = await Promise.all([
+        prisma.payment.aggregate({ where: { status: 'PAID', paidAt: { gte: toDate(monthStart(t)) } }, _sum: { amount: true }, _count: true }),
+        prisma.payment.count({ where: { status: 'SUBMITTED' } }),
+      ]);
+      out.subscriptions = { collectedThisMonth: month._sum.amount ?? 0, paymentsThisMonth: month._count, awaitingVerification: verify };
+    })());
+  }
+  if (can(role, 'accounts.view')) {
+    jobs.push((async () => {
+      const fy = financialYear(t);
+      const sums = await prisma.ledgerEntry.groupBy({ by: ['kind'], where: { date: { gte: toDate(fy.start), lte: toDate(fy.end) } }, _sum: { amount: true } });
+      const income = sums.find((s) => s.kind === 'income')?._sum.amount ?? 0;
+      const expense = sums.find((s) => s.kind === 'expense')?._sum.amount ?? 0;
+      out.accounts = { fy: fy.label, income, expense, balance: income - expense };
+    })());
+  }
+  if (can(role, 'etickets.view')) {
+    jobs.push((async () => {
+      const [d, m] = await Promise.all([
+        prisma.ticketSale.aggregate({ where: { date: T }, _sum: { quantity: true, amount: true } }),
+        prisma.ticketSale.aggregate({ where: { date: { gte: toDate(monthStart(t)) } }, _sum: { quantity: true, amount: true } }),
+      ]);
+      out.etickets = { today: d._sum.quantity ?? 0, todayAmount: d._sum.amount ?? 0, thisMonth: m._sum.quantity ?? 0, thisMonthAmount: m._sum.amount ?? 0 };
+    })());
+  }
+  if (can(role, 'activity.view')) {
+    jobs.push(prisma.activityLog.findMany({ orderBy: { at: 'desc' }, take: 10 }).then((rows) => { out.recentActivity = rows.map(activityOut); }));
+  }
+  if (can(role, 'contact.view')) {
+    jobs.push(prisma.contactMessage.count({ where: { handled: false } }).then((n) => { out.unreadMessages = n; }));
+  }
+  jobs.push(
+    prisma.judgeLeave.findMany({ where: { from: { lte: T }, to: { gte: T } }, include: { officer: true } })
+      .then((rows) => { out.judgesOnLeave = rows.map((l) => ({ name: l.officer.name, designation: l.officer.designation, room: l.officer.room, to: ymd(l.to), note: l.note })); }),
+    prisma.event.findMany({ where: { date: { gte: T } }, orderBy: { date: 'asc' }, take: 3 })
+      .then((rows) => { out.upcomingEvents = rows.map((e) => ({ id: e.id, date: ymd(e.date), title: e.title, place: e.place })); }),
+    prisma.holiday.findMany({ where: { date: { gte: T, lte: toDate(addDays(t, 60)) } }, orderBy: { date: 'asc' }, take: 3 })
+      .then((rows) => { out.upcomingHolidays = rows.map((h) => ({ date: ymd(h.date), name: h.name, type: h.type })); }),
+    prisma.notice.findMany({ orderBy: { date: 'desc' }, take: 3 })
+      .then((rows) => { out.latestNotices = rows.map((n) => ({ id: n.id, no: n.number, date: ymd(n.date), title: n.title, tag: n.tag, reach: n.reach })); }),
+  );
+  await Promise.all(jobs);
+  out.integrations = { whatsapp: whatsappConfigured(), razorpay: razorpayConfigured() };
+  res.json(out);
+});
+
+// ── Reports (aggregates for the Reports page) ───────────────
+router.get('/reports', requirePermission('members.view'), async (req, res) => {
+  const role = req.user.role;
+  const t = today();
+  const adv = { role: 'ADVOCATE', status: 'APPROVED' };
+  const out = {};
+  const jobs = [
+    (async () => {
+      const [byArea, total, regular, paidUp] = await Promise.all([
+        prisma.user.groupBy({ by: ['practiceArea'], where: adv, _count: true }),
+        prisma.user.count({ where: adv }),
+        prisma.user.count({ where: { ...adv, ...membershipFilter('Regular') } }),
+        prisma.user.count({ where: { ...adv, ...paidUpFilter() } }),
+      ]);
+      out.members = {
+        total, regular, provisional: total - regular, paidUp, duesPending: total - paidUp,
+        byArea: byArea.map((a) => ({ area: a.practiceArea || 'Not given', count: a._count })).sort((a, b) => b.count - a.count),
+      };
+    })(),
+  ];
+  if (can(role, 'accounts.view')) {
+    jobs.push((async () => {
+      const fy = financialYear(t);
+      const byHead = await prisma.ledgerEntry.groupBy({ by: ['kind', 'head'], where: { date: { gte: toDate(fy.start), lte: toDate(fy.end) } }, _sum: { amount: true } });
+      const heads = byHead.map((h) => ({ kind: h.kind, head: h.head, amount: h._sum.amount ?? 0 })).sort((a, b) => b.amount - a.amount);
+      out.accounts = { fy: fy.label, heads };
+    })());
+  }
+  if (can(role, 'subscriptions.view')) {
+    jobs.push((async () => {
+      const from = monthStart(addDays(monthStart(t), -330)); // first day of the month 11 months back
+      const rows = await prisma.payment.findMany({ where: { status: 'PAID', paidAt: { gte: toDate(from) } }, select: { paidAt: true, amount: true } });
+      const months = new Map();
+      for (let d = from; d <= t; d = addDays(monthEnd(d), 1)) months.set(d.slice(0, 7), { month: d.slice(0, 7), amount: 0, count: 0 });
+      for (const r of rows) {
+        const m = months.get(istDateTime(r.paidAt).slice(0, 7));
+        if (m) { m.amount += r.amount; m.count += 1; }
+      }
+      out.collections = [...months.values()];
+    })());
+  }
+  await Promise.all(jobs);
+  res.json(out);
+});
+
+// ── Activity log ─────────────────────────────────────────────
+
+/** ?type= (module) &user= (userId) &from= &to= &q= &page= */
+function activityWhere({ type, user, from, to, q }) {
+  const where = {};
+  if (type) where.module = type;
+  if (user) where.userId = user;
+  if (from || to) where.at = { ...(from && { gte: new Date(`${from}T00:00:00+05:30`) }), ...(to && { lte: new Date(`${to}T23:59:59.999+05:30`) }) };
+  if (q) where.OR = [{ detail: ilike(q) }, { action: ilike(q) }, { userName: ilike(q) }];
+  return where;
+}
+
+/** Activity log as Excel — same filters, up to 10,000 rows. */
+router.get('/activity/export', requirePermission('activity.view'), async (req, res) => {
+  const rows = await prisma.activityLog.findMany({ where: activityWhere(req.query), orderBy: { at: 'desc' }, take: 10000 });
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Activity');
+  ws.columns = [['Date & time', 'at', 18], ['User', 'user', 26], ['Role', 'role', 14], ['Area', 'type', 16], ['Action', 'action', 26], ['Detail', 'detail', 60]]
+    .map(([header, key, width]) => ({ header, key, width }));
+  ws.getRow(1).font = { bold: true };
+  rows.forEach((a) => ws.addRow(activityOut(a)));
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="dba-activity-${today()}.xlsx"`);
+  res.send(Buffer.from(await wb.xlsx.writeBuffer()));
+});
+
+router.get('/activity', requirePermission('activity.view'), async (req, res) => {
+  const where = activityWhere(req.query);
+  const { skip, take, wrap } = paging(req.query, { defaultSize: 50 });
+  const [rows, total, modules, people] = await Promise.all([
+    prisma.activityLog.findMany({ where, orderBy: { at: 'desc' }, skip, take }),
+    prisma.activityLog.count({ where }),
+    prisma.activityLog.groupBy({ by: ['module'], orderBy: { module: 'asc' } }),
+    prisma.activityLog.groupBy({ by: ['userId', 'userName', 'role'], where: { userId: { not: null } }, orderBy: { userName: 'asc' } }),
+  ]);
+  const users = [...new Map(people.map((p) => [p.userId, { id: p.userId, name: p.userName, role: p.role }])).values()];
+  res.json({ ...wrap(rows.map(activityOut), total), types: modules.map((m) => m.module), users });
+});
+
+// ── Admin users & roles (President only) ─────────────────────
+
+const userOut = (u) => ({
+  id: u.id, name: u.name, photo: u.photoUrl, role: u.role, roleLabel: ROLE_LABEL[u.role], login: u.username ?? u.enrolmentNo ?? u.mobile,
+  status: u.status, last: u.lastLoginAt ? istDateTime(u.lastLoginAt) : 'Never',
+});
+
+router.get('/users', requirePermission('users.manage'), async (_req, res) => {
+  const rows = await prisma.user.findMany({ where: { role: { in: ADMIN_ROLES } }, orderBy: [{ role: 'desc' }, { name: 'asc' }] });
+  res.json({
+    users: rows.map(userOut),
+    roles: ADMIN_ROLES.map((r) => ({ id: r, label: ROLE_LABEL[r], permissions: Object.keys(PERMISSIONS).filter((p) => can(r, p)) })),
+  });
+});
+
+/** Give an existing member an admin role (e.g. new Secretary after elections), or take it away (role ADVOCATE). */
+router.patch('/users/:id/role', requirePermission('users.manage'), async (req, res) => {
+  const { role } = parse(z.object({ role: z.enum([...ADMIN_ROLES, 'ADVOCATE']) }), req.body);
+  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!u) throw notFound('User');
+  if (u.id === req.user.id && role !== 'PRESIDENT') throw new HttpError(400, 'You cannot remove your own President role. Ask the new President to do it.');
+  if (role === 'ADVOCATE' && !u.enrolmentNo) throw new HttpError(400, 'Office staff accounts cannot become advocates — disable the account instead.');
+  const updated = await prisma.user.update({ where: { id: u.id }, data: { role } });
+  await logActivity(req, { module: 'Admin users', action: 'Changed role', detail: `${u.name}: ${ROLE_LABEL[u.role]} → ${ROLE_LABEL[role]}` });
+  res.json(userOut(updated));
+});
+
+/** Create an office-staff login (no enrolment number). Returns a one-time password. */
+router.post('/users', requirePermission('users.manage'), async (req, res) => {
+  const b = parse(z.object({
+    name: zText(120),
+    username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, '3–30 letters, numbers, dot, dash or underscore'),
+    role: z.enum(ADMIN_ROLES).default('OFFICE_STAFF'),
+    mobile: z.string().optional().transform((v) => normaliseMobile(v)),
+  }), req.body);
+  const temp = crypto.randomBytes(6).toString('base64url');
+  const u = await prisma.user.create({
+    data: { name: b.name, username: b.username, role: b.role, mobile: b.mobile, status: 'APPROVED', showInDirectory: false, passwordHash: await bcrypt.hash(temp, 10) },
+  });
+  await logActivity(req, { module: 'Admin users', action: 'Added user', detail: `${u.name} (${u.username}) — ${ROLE_LABEL[u.role]}` });
+  res.status(201).json({ user: userOut(u), temporaryPassword: temp });
+});
+
+router.post('/users/:id/disable', requirePermission('users.manage'), async (req, res) => {
+  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!u) throw notFound('User');
+  if (u.id === req.user.id) throw new HttpError(400, 'You cannot disable your own account.');
+  const updated = await prisma.user.update({ where: { id: u.id }, data: { status: u.status === 'SUSPENDED' ? 'APPROVED' : 'SUSPENDED' } });
+  await logActivity(req, { module: 'Admin users', action: updated.status === 'SUSPENDED' ? 'Disabled user' : 'Enabled user', detail: u.name });
+  res.json(userOut(updated));
+});
+
+/** Find members to promote to a role. */
+router.get('/users/search', requirePermission('users.manage'), async (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  if (q.length < 2) return res.json([]);
+  const rows = await prisma.user.findMany({ where: { status: 'APPROVED', OR: [{ name: ilike(q) }, { enrolmentNo: ilike(q) }] }, take: 10, orderBy: { name: 'asc' } });
+  res.json(rows.map(userOut));
+});
+
+// ── Settings (President) ─────────────────────────────────────
+
+router.get('/settings', requirePermission('settings.edit'), async (_req, res) => {
+  const rows = await prisma.setting.findMany();
+  res.json({
+    ...Object.fromEntries(rows.map((r) => [r.key, r.value])),
+    integrations: { whatsapp: whatsappConfigured(), razorpay: razorpayConfigured() },
+  });
+});
+
+const SETTINGS = {
+  payment: z.object({ upiId: z.string().trim().regex(/^[\w.-]+@[\w.-]+$/, 'UPI ID looks like name@bank').or(z.literal('')), payeeName: zText(80) }),
+  office: z.object({ address: zText(300), phone: z.string().max(40).optional(), whatsapp: z.string().max(40).optional(), email: z.email().optional(), hours: z.string().max(120).optional() }),
+};
+
+router.put('/settings/:key', requirePermission('settings.edit'), async (req, res) => {
+  const schema = SETTINGS[req.params.key];
+  if (!schema) throw new HttpError(400, `Unknown setting. Use one of: ${Object.keys(SETTINGS).join(', ')}`);
+  const value = parse(schema, req.body);
+  await prisma.setting.upsert({ where: { key: req.params.key }, update: { value }, create: { key: req.params.key, value } });
+  await logActivity(req, { module: 'Settings', action: 'Updated settings', detail: req.params.key });
+  res.json(value);
+});
+
+export default router;

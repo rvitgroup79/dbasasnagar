@@ -3,11 +3,12 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
   BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Download, Globe, HelpCircle, Home,
   Image, Landmark, Mail, MapPin, Megaphone, Menu, MessageSquareQuote, Phone, Users, UserRound, X,
-  History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee,
+  History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee, ShieldCheck,
 } from 'lucide-react';
 import Brand from './Brand';
 import InstallApp from './InstallApp';
 import { links, site } from '../config/site';
+import { useAuth } from '../lib/auth';
 
 /* One list drives the desktop bar, the mobile menu and the footer.
    Items with `href` open an external site in a new tab. */
@@ -58,6 +59,7 @@ function MobileItem({ item: n }) {
 
 function Header({ open, setOpen }) {
   const { pathname } = useLocation();
+  const { user } = useAuth();
 
   return (
     <>
@@ -67,8 +69,17 @@ function Header({ open, setOpen }) {
           <Brand large />
           <div className="masthead__right">
             <div className="masthead__main">
-              <Link to="/register" className="btn btn--lg masthead__register"><UserRound /> New member</Link>
-              <Link to="/login" className="btn btn--primary btn--lg masthead__login"><BookOpen /> <span>Advocate e-Diary <em>Login</em></span></Link>
+              {user ? (
+                <>
+                  {user.isAdmin && <Link to="/admin" className="btn btn--lg masthead__register"><ShieldCheck /> Admin panel</Link>}
+                  <Link to="/diary" className="btn btn--primary btn--lg masthead__login"><BookOpen /> <span>My e-Diary <em>Open</em></span></Link>
+                </>
+              ) : (
+                <>
+                  <Link to="/register" className="btn btn--lg masthead__register"><UserRound /> New member</Link>
+                  <Link to="/login" className="btn btn--primary btn--lg masthead__login"><BookOpen /> <span>Advocate e-Diary <em>Login</em></span></Link>
+                </>
+              )}
             </div>
             <button className="btn btn--lg menu-btn" onClick={() => setOpen(true)} aria-label="Open menu"><Menu /> Menu</button>
           </div>
@@ -92,7 +103,14 @@ function Header({ open, setOpen }) {
           </div>
           <TextSize />
           <InstallApp className="btn btn--light btn--lg btn--block" label="Install app on this phone" />
-          <Link to="/login" className="btn btn--primary btn--lg btn--block" style={{ marginBottom: 20 }}><BookOpen /> Advocate e-Diary Login</Link>
+          {user ? (
+            <>
+              <Link to="/diary" className="btn btn--primary btn--lg btn--block" style={{ marginBottom: user.isAdmin ? 8 : 20 }}><BookOpen /> My e-Diary</Link>
+              {user.isAdmin && <Link to="/admin" className="btn btn--light btn--lg btn--block" style={{ marginBottom: 20 }}><ShieldCheck /> Admin panel</Link>}
+            </>
+          ) : (
+            <Link to="/login" className="btn btn--primary btn--lg btn--block" style={{ marginBottom: 20 }}><BookOpen /> Advocate e-Diary Login</Link>
+          )}
           <nav className="mobile-nav__list">
             {PUBLIC_NAV.map((n) => <MobileItem key={n.to} item={n} />)}
             <Link to="/help">
@@ -112,10 +130,11 @@ function Header({ open, setOpen }) {
 
 /* Phone-only bottom bar: the five things people do most. */
 function BottomBar({ onMenu }) {
+  const { user } = useAuth();
   return (
     <nav className="bottombar" aria-label="Quick">
       <NavLink to="/" end><Home /><span>Home</span></NavLink>
-      <NavLink to="/login"><BookOpen /><span>e-Diary</span></NavLink>
+      <NavLink to={user ? '/diary' : '/login'}><BookOpen /><span>e-Diary</span></NavLink>
       <NavLink to="/directory"><Users /><span>Directory</span></NavLink>
       <NavLink to="/notices"><Megaphone /><span>Notices</span></NavLink>
       <button onClick={onMenu}><Menu /><span>Menu</span></button>
@@ -125,6 +144,7 @@ function BottomBar({ onMenu }) {
 
 function Footer() {
   const year = new Date().getFullYear();
+  const { user } = useAuth();
   return (
     <footer className="site-footer jaali-bg">
       {/* Band 2: links */}
@@ -143,8 +163,12 @@ function Footer() {
         <div>
           <h4>For Members</h4>
           <ul>
-            <li><Link to="/login">Advocate e-Diary Login</Link></li>
-            <li><Link to="/register">New member registration</Link></li>
+            {user
+              ? <li><Link to="/diary">My e-Diary</Link></li>
+              : <>
+                <li><Link to="/login">Advocate e-Diary Login</Link></li>
+                <li><Link to="/register">New member registration</Link></li>
+              </>}
             <li><Link to="/directory">e-Directory</Link></li>
             <li><Link to="/diary/payments">Pay Subscription</Link></li>
             <li><Link to="/notices">Notices &amp; Circulars</Link></li>

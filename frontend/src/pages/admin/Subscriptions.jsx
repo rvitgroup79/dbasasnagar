@@ -1,61 +1,275 @@
-import { CreditCard, IndianRupee, MessageCircle, Save, Users } from 'lucide-react';
-import { members } from '../../data/members';
-import { inr } from '../../lib/dates';
-import { AppHead, Stat, StatusBadge, useToast } from '../../components/ui';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { Check, CreditCard, Download, IndianRupee, MessageCircle, Plus, Save, Search, ShieldCheck, Users, X } from 'lucide-react';
+import { RecordPayment } from './MemberDetail';
+import { api, download, qs, useApi } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { adv } from '../../lib/format';
+import { fmtDate, inr } from '../../lib/dates';
+import { AppHead, Async, Drawer, Modal, Stat, StatusBadge, useToast } from '../../components/ui';
 
-const recent = members.slice(0, 8).map((m, i) => ({
-  ...m, date: `2026-11-${String(22 - i * 2).padStart(2, '0')}`, plan: i % 3 ? 'Monthly' : 'Yearly',
-  amount: i % 3 ? 200 : 2000, method: ['UPI', 'Card', 'UPI', 'Cash (office)'][i % 4], status: i === 5 ? 'Pending' : 'Paid',
-}));
+function useDebounced(value, ms = 300) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
 
-export default function Subscriptions() {
+/** UPI payments members submitted with a UTR — confirm against the bank statement. */
+function VerifyQueue({ onChange }) {
   const toast = useToast();
+  const q = useApi('/admin/subscriptions/payments?status=SUBMITTED&pageSize=100');
+  const [busy, setBusy] = useState(null);
+  const [rejecting, setRejecting] = useState(null);
+  const [note, setNote] = useState('');
+
+  const verify = async (p, approve, why) => {
+    setBusy(p.paymentId);
+    try {
+      const r = await api.post(`/admin/subscriptions/payments/${p.paymentId}/verify`, { approve, note: why || undefined });
+      toast(approve ? `Payment confirmed — receipt ${r.receiptNo}.` : 'Payment marked as not received.');
+      setRejecting(null); setNote('');
+      q.reload(); onChange?.();
+    } catch (err) { toast.error(err); } finally { setBusy(null); }
+  };
+
   return (
-    <>
-      <AppHead title="Subscription Fees" sub="Fee settings, collections and pending dues." actions={<button className="btn btn--whatsapp" onClick={() => toast('Reminder sent to 142 members.')}><MessageCircle /> Remind 142 pending</button>} />
-
-      <div className="grid grid-4" style={{ marginBottom: 20 }}>
-        <Stat icon={IndianRupee} label="Collected — Nov" value={inr(91700)} foot="as on today" />
-        <Stat icon={Users} label="Paid members" value="506" foot="of 648 registered" />
-        <Stat icon={CreditCard} label="Yearly plans" value="211" foot="valid to 31 Mar 2027" />
-        <Stat icon={IndianRupee} label="Outstanding" value={inr(28400)} foot="142 members" />
+    <div className="card" style={{ marginBottom: 20 }}>
+      <div className="card__head">
+        <h3>UPI payments to verify {q.data?.total > 0 && <span className="badge badge--warn" style={{ marginLeft: 8 }}>{q.data.total}</span>}</h3>
+        <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Match the UTR with the bank statement, then confirm.</span>
       </div>
-
-      <div className="split">
-        <div className="card">
-          <div className="card__head"><h3>Recent payments</h3></div>
+      <Async state={q}>
+        {(d) => (d.items.length ? (
           <div className="table-wrap">
             <table className="table table--stack">
-              <thead><tr><th>Member</th><th>Plan</th><th>Method</th><th className="right">Amount</th><th>Status</th></tr></thead>
+              <thead><tr><th>Member</th><th>Period</th><th>UTR / reference</th><th className="right">Amount</th><th className="right">Decision</th></tr></thead>
               <tbody>
-                {recent.map((r) => (
-                  <tr key={r.id}>
-                    <td data-label=""><span className="strong">Adv. {r.name}</span><span className="sub mono">{r.date} · {r.enrolment}</span></td>
-                    <td data-label="Plan">{r.plan}</td>
-                    <td data-label="Method">{r.method}</td>
-                    <td data-label="Amount" className="right mono strong">{inr(r.amount)}</td>
-                    <td data-label="Status"><StatusBadge status={r.status} /></td>
+                {d.items.map((p) => (
+                  <tr key={p.paymentId}>
+                    <td data-label=""><span className="strong">{p.member ? <Link to={`/admin/members/${p.member.id}`} className="row-link">{adv(p.member.name)}</Link> : '—'}</span><span className="sub mono">{fmtDate(p.date)} · {p.member?.enrolment}</span></td>
+                    <td data-label="Period">{p.period}</td>
+                    <td data-label="UTR" className="mono">{p.reference || '—'}</td>
+                    <td data-label="Amount" className="right mono strong">{inr(p.amount)}</td>
+                    <td data-label="" className="right" style={{ whiteSpace: 'nowrap' }}>
+                      <button className="btn btn--sm btn--ghost" disabled={busy === p.paymentId} onClick={() => { setRejecting(p); setNote(''); }}><X /> Not received</button>{' '}
+                      <button className="btn btn--sm btn--dark" disabled={busy === p.paymentId} onClick={() => verify(p, true)}><Check /> Confirm</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        ) : <div className="empty"><ShieldCheck /><p>No UPI payments waiting for verification.</p></div>)}
+      </Async>
+      {rejecting && (
+        <Modal title="Payment not received" subtitle={`${adv(rejecting.member?.name ?? '')} · ${inr(rejecting.amount)} · UTR ${rejecting.reference}`} onClose={() => setRejecting(null)}
+          footer={<><button className="btn" onClick={() => setRejecting(null)}>Cancel</button><button className="btn btn--primary" disabled={busy === rejecting.paymentId} onClick={() => verify(rejecting, false, note)}><X /> Mark not received</button></>}>
+          <div className="field"><label htmlFor="vr-n">Note (optional)</label><input id="vr-n" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. UTR not found in bank statement" /></div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function PlanSettings({ plans, canEdit, onSaved }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const changed = plans.filter((p) => Number(f.get(`amt-${p.id}`)) !== p.amount || (f.get(`note-${p.id}`) || '') !== (p.note || '') || Boolean(f.get(`act-${p.id}`)) !== p.active);
+    if (!changed.length) { toast('Nothing to save.'); return; }
+    setBusy(true);
+    try {
+      for (const p of changed) {
+        await api.patch(`/admin/subscriptions/plans/${p.id}`, { amount: Number(f.get(`amt-${p.id}`)), note: f.get(`note-${p.id}`) || null, active: Boolean(f.get(`act-${p.id}`)) });
+      }
+      toast('Fee settings saved.');
+      onSaved();
+    } catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
+  return (
+    <form className="card" onSubmit={save}>
+      <div className="card__head"><h3>Fee settings</h3>{!canEdit && <span className="badge badge--plain badge--ink">View only</span>}</div>
+      <div className="card__pad form-grid">
+        {plans.map((p) => (
+          <div key={p.id} className="span-2 form-grid" style={{ gap: 10 }}>
+            <div className="field"><label htmlFor={`amt-${p.id}`}>Advocate — {p.period === 'month' ? 'monthly' : 'yearly'} (₹)</label><input id={`amt-${p.id}`} name={`amt-${p.id}`} className="input mono" type="number" min="0" defaultValue={p.amount} inputMode="numeric" disabled={!canEdit} required /></div>
+            <div className="field"><label htmlFor={`note-${p.id}`}>Note shown to members</label><input id={`note-${p.id}`} name={`note-${p.id}`} className="input" defaultValue={p.note ?? ''} disabled={!canEdit} /></div>
+            <label className="check span-2"><input type="checkbox" name={`act-${p.id}`} defaultChecked={p.active} disabled={!canEdit} /> {p.name} plan available to members</label>
+          </div>
+        ))}
+        <span className="field__hint span-2">Yearly plans run for the financial year (April–March). Members pay by UPI QR and submit the UTR; the office confirms it above.</span>
+      </div>
+      {canEdit && <div className="drawer__foot" style={{ borderRadius: '0 0 var(--r-lg) var(--r-lg)' }}><button className="btn btn--primary" type="submit" disabled={busy}><Save /> Save settings</button></div>}
+    </form>
+  );
+}
+
+/** Pick a member, then record an office payment for them. */
+function RecordForMember({ plans, onClose, onSaved }) {
+  const [q, setQ] = useState('');
+  const dq = useDebounced(q.trim());
+  const found = useApi(dq.length >= 2 ? `/admin/members${qs({ status: 'APPROVED', q: dq, pageSize: 8 })}` : null);
+  const [member, setMember] = useState(null);
+  if (member) return <RecordPayment m={member} plans={plans} onClose={onClose} onSaved={onSaved} />;
+  return (
+    <Drawer title="Record cash payment" subtitle="Find the member first" onClose={onClose} footer={<button className="btn" onClick={onClose}>Cancel</button>}>
+      <div className="input-icon"><Search /><input className="input" autoFocus placeholder="Name, enrolment no. or mobile" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find member" /></div>
+      <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
+        {dq.length < 2 ? <p className="muted">Type at least 2 letters.</p> : (
+          <Async state={found}>
+            {(d) => (d.items.length ? d.items.map((m) => (
+              <button key={m.id} type="button" className="card quick-action" style={{ textAlign: 'left' }} onClick={() => setMember(m)}>
+                <span><strong>{adv(m.name)}</strong><span>{m.enrolment} · {m.paidUntil ? `paid till ${fmtDate(m.paidUntil)}` : 'never paid'}</span></span>
+              </button>
+            )) : <p className="muted">No approved member matches.</p>)}
+          </Async>
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
+export default function Subscriptions() {
+  const toast = useToast();
+  const { can } = useAuth();
+  const canView = can('subscriptions.view');
+  const summary = useApi(canView ? '/admin/subscriptions/summary' : null);
+  const plans = useApi('/payments/plans');
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const dq = useDebounced(q.trim());
+  const filters = { status, q: dq };
+  const payments = useApi(`/admin/subscriptions/payments${qs({ ...filters, page })}`);
+  const [tab, setTab] = useState('payments');
+  const dues = useApi(canView && tab === 'dues' ? `/admin/subscriptions/dues${qs({ q: dq, page })}` : null);
+  const [recording, setRecording] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => setPage(1), [status, dq, tab]);
+
+  const refresh = () => { summary.reload(); payments.reload(); if (tab === 'dues') dues.reload(); };
+  const exportXlsx = async () => {
+    setExporting(true);
+    try { await download(`/admin/subscriptions/payments/export${qs(filters)}`, 'dba-collections.xlsx'); } catch (err) { toast.error(err); } finally { setExporting(false); }
+  };
+  const s = summary.data;
+  const monthName = new Date().toLocaleString('en-IN', { month: 'short' });
+
+  return (
+    <>
+      <AppHead title="Subscription Fees" sub="Fee settings, collections, UPI verification and pending dues."
+        actions={<>
+          {can('notices.post') && s && <Link to="/admin/announcements" className="btn btn--whatsapp"><MessageCircle /> Remind {s.duesPending} pending</Link>}
+          {canView && <button className="btn" onClick={exportXlsx} disabled={exporting}><Download /> Export Excel</button>}
+          {can('subscriptions.record') && <button className="btn btn--primary" onClick={() => setRecording(true)}><Plus /> Record cash payment</button>}
+        </>} />
+
+      {canView && (
+        <Async state={summary}>
+          {(d) => (
+            <div className="grid grid-4" style={{ marginBottom: 20 }}>
+              <Stat icon={IndianRupee} label={`Collected — ${monthName}`} value={inr(d.collectedThisMonth)} foot={`${d.paymentsThisMonth} payments this month`} />
+              <Stat icon={Users} label="Paid members" value={d.paidUp.toLocaleString('en-IN')} foot={`of ${d.members} registered`} />
+              <Stat icon={ShieldCheck} label="UPI to verify" value={d.awaitingVerification} foot="submitted with a UTR" />
+              <Stat icon={CreditCard} label="Dues pending" value={d.duesPending.toLocaleString('en-IN')} foot="no paid period covering today" />
+            </div>
+          )}
+        </Async>
+      )}
+
+      {can('subscriptions.record') && <VerifyQueue onChange={refresh} />}
+
+      <div className="split">
+        <div className="card">
+          <div className="tabs" style={{ padding: '0 12px' }} role="tablist">
+            <button role="tab" aria-selected={tab === 'payments'} onClick={() => setTab('payments')}>Payments{payments.data && <span className="count">{payments.data.total}</span>}</button>
+            {canView && <button role="tab" aria-selected={tab === 'dues'} onClick={() => setTab('dues')}>Dues pending{s && <span className="count">{s.duesPending}</span>}</button>}
+          </div>
+          <div className="toolbar" style={{ padding: 16, borderBottom: '1px solid var(--line)' }}>
+            <div className="input-icon grow"><Search /><input className="input input--sm" placeholder={tab === 'dues' ? 'Search name or enrolment no.' : 'Search member, receipt or UTR'} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" /></div>
+            {tab === 'payments' && (
+              <select className="select select--sm" style={{ width: 'auto' }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+                <option value="">Paid & awaiting</option><option value="PAID">Paid</option><option value="SUBMITTED">Awaiting verification</option><option value="FAILED">Not received</option>
+              </select>
+            )}
+          </div>
+          {tab === 'payments' ? (
+            <Async state={payments}>
+              {(d) => (
+                <>
+                  <div className="table-wrap">
+                    <table className="table table--stack">
+                      <thead><tr><th>Member</th><th>Period</th><th>Method</th><th className="right">Amount</th><th>Status</th></tr></thead>
+                      <tbody>
+                        {d.items.map((r) => (
+                          <tr key={r.paymentId}>
+                            <td data-label=""><span className="strong">{r.member ? <Link to={`/admin/members/${r.member.id}`} className="row-link">{adv(r.member.name)}</Link> : '—'}</span><span className="sub mono">{r.date} · {r.member?.enrolment}{r.receiptNo ? ` · ${r.receiptNo}` : ''}</span></td>
+                            <td data-label="Period">{r.period}</td>
+                            <td data-label="Method">{r.method || '—'}{r.recordedBy && <span className="sub">by {r.recordedBy}</span>}</td>
+                            <td data-label="Amount" className="right mono strong">{inr(r.amount)}</td>
+                            <td data-label="Status"><StatusBadge status={r.statusCode === 'PAID' ? 'Paid' : r.statusCode === 'FAILED' ? 'Failed' : 'Pending'} /></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!d.items.length && <div className="empty"><CreditCard /><p>No payments match.</p></div>}
+                  </div>
+                  <Pager d={d} setPage={setPage} label="payments" />
+                </>
+              )}
+            </Async>
+          ) : (
+            <Async state={dues}>
+              {(d) => (
+                <>
+                  <div className="table-wrap">
+                    <table className="table table--stack">
+                      <thead><tr><th>Member</th><th>Chamber</th><th>Paid until</th><th /></tr></thead>
+                      <tbody>
+                        {d.items.map((m) => (
+                          <tr key={m.id}>
+                            <td data-label=""><Link to={`/admin/members/${m.id}`} className="row-link strong">{adv(m.name)}</Link><span className="sub mono">{m.enrolment}</span></td>
+                            <td data-label="Chamber">{m.chamber || '—'}</td>
+                            <td data-label="Paid until">{m.paidUntil ? fmtDate(m.paidUntil) : <span className="badge badge--bad">Never paid</span>}</td>
+                            <td data-label="" className="right"><Link to={`/admin/members/${m.id}`} className="btn btn--ghost btn--sm">Open</Link></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!d.items.length && <div className="empty"><Users /><p>No members with dues pending.</p></div>}
+                  </div>
+                  <Pager d={d} setPage={setPage} label="members" />
+                </>
+              )}
+            </Async>
+          )}
         </div>
 
-        <form className="card" onSubmit={(e) => { e.preventDefault(); toast('Fee settings saved.'); }}>
-          <div className="card__head"><h3>Fee settings</h3><span className="badge badge--gold badge--plain">To be finalised</span></div>
-          <div className="card__pad form-grid">
-            <div className="field"><label htmlFor="s-m">Advocate — monthly (₹)</label><input id="s-m" className="input mono" defaultValue="200" inputMode="numeric" /></div>
-            <div className="field"><label htmlFor="s-y">Advocate — yearly (₹)</label><input id="s-y" className="input mono" defaultValue="2000" inputMode="numeric" /></div>
-            <div className="field"><label htmlFor="s-adm">New admission fee (₹)</label><input id="s-adm" className="input mono" defaultValue="2500" inputMode="numeric" /></div>
-            <div className="field"><label htmlFor="s-admin">Admin subscription (₹ / year)</label><input id="s-admin" className="input mono" placeholder="Not set" inputMode="numeric" /></div>
-            <div className="field"><label htmlFor="s-due">Due day of month</label><select id="s-due" className="select"><option>1st</option><option>5th</option><option>10th</option></select></div>
-            <div className="field"><label htmlFor="s-grace">Reminder after</label><select id="s-grace" className="select"><option>7 days</option><option>15 days</option><option>30 days</option></select></div>
-            <div className="field span-2"><label htmlFor="s-gw">Payment gateway</label><select id="s-gw" className="select"><option>Razorpay</option><option>PayU</option><option>CCAvenue</option><option>Not decided</option></select><span className="field__hint">Gateway charges and GST are not included in the running-cost estimate.</span></div>
-          </div>
-          <div className="drawer__foot" style={{ borderRadius: '0 0 var(--r-lg) var(--r-lg)' }}><button className="btn btn--primary" type="submit"><Save /> Save settings</button></div>
-        </form>
+        {canView ? (
+          <Async state={summary}>{(d) => <PlanSettings plans={d.plans} canEdit={can('accounts.manage')} onSaved={() => { summary.reload(); plans.reload(); }} />}</Async>
+        ) : (
+          <Async state={plans}>{(p) => <PlanSettings plans={p.map((x) => ({ ...x, active: true }))} canEdit={false} onSaved={() => {}} />}</Async>
+        )}
       </div>
+
+      {recording && <RecordForMember plans={plans.data} onClose={() => setRecording(false)} onSaved={() => { setRecording(false); refresh(); }} />}
     </>
+  );
+}
+
+function Pager({ d, setPage, label }) {
+  return (
+    <div className="pagination">
+      <span>Showing {d.items.length} of {d.total} {label}</span>
+      {d.pages > 1 && (
+        <div className="pages">
+          {Array.from({ length: d.pages }, (_, i) => i + 1)
+            .filter((n) => n === 1 || n === d.pages || Math.abs(n - d.page) <= 2)
+            .map((n) => <button key={n} aria-current={d.page === n ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>)}
+        </div>
+      )}
+    </div>
   );
 }

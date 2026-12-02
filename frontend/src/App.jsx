@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { ToastProvider } from './components/ui';
+import { AuthProvider } from './lib/auth';
 import PublicLayout from './components/PublicLayout';
 import AppLayout from './components/AppLayout';
 
@@ -60,6 +61,7 @@ function ScrollToTop() {
 
 export default function App() {
   return (
+    <AuthProvider>
     <ToastProvider>
       <ScrollToTop />
       <Suspense fallback={<div className="page-loading" role="status">Loading…</div>}>
@@ -132,5 +134,6 @@ export default function App() {
       </Routes>
       </Suspense>
     </ToastProvider>
+    </AuthProvider>
   );
 }

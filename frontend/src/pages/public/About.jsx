@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import {
-  ArrowRight, BookOpen, Building2, Car, ChevronDown, Coffee, Download, HeartHandshake, Landmark, MonitorSmartphone,
+  ArrowRight, BookOpen, Building2, Car, ChevronDown, Coffee, HeartHandshake, Landmark, MonitorSmartphone,
   Phone, Printer, Search, Users,
 } from 'lucide-react';
 
 const FACILITY_ICONS = { Landmark, BookOpen, Building2, Users, Coffee, Printer, MonitorSmartphone, Car, HeartHandshake };
-import {
-  about, executiveCommittee, facilities, officeBearers, pastOfficeBearers, presidentMessage, rules,
-} from '../../data/association';
-import { PageHero } from '../../components/ui';
+import { useApi } from '../../lib/api';
+import { ErrorState, Loading, PageHero } from '../../components/ui';
 import PersonCard, { PersonPhoto } from '../../components/PersonCard';
 import { site } from '../../config/site';
 
@@ -35,9 +33,46 @@ export function SubNav() {
 }
 
 const crumbs = (label) => [{ label: 'About Us', to: '/about' }, { label }];
-const SampleNote = ({ children }) => <p className="sample-note">{children}</p>;
+
+/**
+ * All "About Us" pages read the page-content blocks edited in Admin → Website Content.
+ * Returns the blocks with safe defaults, or null while loading / on error.
+ */
+function useContent() {
+  const q = useApi('/content');
+  const c = q.data;
+  const blocks = c && {
+    about: { more: [], timeline: [], objectives: [], pillars: [], stats: [], ...(c.about || {}) },
+    presidentMessage: { body: [], ...(c.presidentMessage || {}) },
+    officeBearers: c.officeBearers || [],
+    executiveCommittee: c.executiveCommittee || [],
+    pastOfficeBearers: c.pastOfficeBearers || [],
+    rules: c.rules || [],
+    facilities: c.facilities || [],
+  };
+  return { q, blocks };
+}
+
+/** Shown in place of the page body while the content loads or if it fails. */
+function ContentState({ q, title, crumbsList, sub = true }) {
+  return (
+    <>
+      <PageHero crumbs={crumbsList} eyebrow="About Us" title={title} />
+      {sub && <SubNav />}
+      <section className="section">
+        <div className="wrap">{q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />}</div>
+      </section>
+    </>
+  );
+}
+
+const Empty = ({ children }) => <div className="card empty"><p>{children}</p></div>;
+const pick = (list, role) => list.find((b) => b.role?.toLowerCase() === role.toLowerCase());
 
 export function About() {
+  const { q, blocks } = useContent();
+  if (!blocks) return <ContentState q={q} title="About the Association" crumbsList={[{ label: 'About Us' }]} />;
+  const { about, presidentMessage } = blocks;
   return (
     <>
       <PageHero crumbs={[{ label: 'About Us' }]} eyebrow="About Us" title="About the Association"
@@ -47,55 +82,59 @@ export function About() {
         <div className="wrap about-grid">
           <div className="prose">
             <p className="prose__lead">{about.intro}</p>
-            {about.more.map((p) => <p key={p.slice(0, 20)}>{p}</p>)}
+            {about.more.map((p, i) => <p key={i}>{p}</p>)}
+            {about.timeline.length > 0 && <>
             <h3 style={{ marginTop: 40 }}>Our journey</h3>
             <ol className="timeline timeline--years">
-              {about.timeline.map((t) => <li key={t.year}><time>{t.year}</time><p>{t.text}</p></li>)}
+              {about.timeline.map((t, i) => <li key={i}><time>{t.year}</time><p>{t.text}</p></li>)}
             </ol>
+            </>}
           </div>
           <div className="grid">
-            <div className="card card__pad">
+            {about.objectives.length > 0 && <div className="card card__pad">
               <h3>Aims of the Association</h3>
               <ul className="objective-list">
-                {about.objectives.map((o, i) => <li key={o}><span>{String(i + 1).padStart(2, '0')}</span>{o}</li>)}
+                {about.objectives.map((o, i) => <li key={i}><span>{String(i + 1).padStart(2, '0')}</span>{o}</li>)}
               </ul>
-            </div>
-            <Link to="/presidents-message" className="card president-mini">
+            </div>}
+            {presidentMessage.name && <Link to="/presidents-message" className="card president-mini">
               <PersonPhoto name={presidentMessage.name} photo={presidentMessage.photo} />
               <span>
                 <span className="bearer__role">President {presidentMessage.term}</span>
                 <strong>{presidentMessage.name}</strong>
                 <span className="link-arrow">Read the President's message <ArrowRight /></span>
               </span>
-            </Link>
+            </Link>}
           </div>
         </div>
       </section>
-      <section className="section--tight">
+      {about.pillars.length > 0 && <section className="section--tight">
         <div className="wrap">
           <div className="eyebrow">What we stand for</div>
           <h2 className="h-sub">{about.headline}</h2>
           <div className="pillars">
-            {about.pillars.map((p) => <div key={p.title} className="card card__pad pillar"><h3>{p.title}</h3><p>{p.text}</p></div>)}
+            {about.pillars.map((p, i) => <div key={i} className="card card__pad pillar"><h3>{p.title}</h3><p>{p.text}</p></div>)}
           </div>
         </div>
-      </section>
-      <section className="section--tight section--paper2">
+      </section>}
+      {about.stats.length > 0 && <section className="section--tight section--paper2">
         <div className="wrap">
           <div className="welcome__stats" style={{ margin: 0 }}>
-            {about.stats.map((s) => <div key={s.label}><b>{s.value}</b><span>{s.label}</span></div>)}
+            {about.stats.map((s, i) => <div key={i}><b>{s.value}</b><span>{s.label}</span></div>)}
           </div>
         </div>
-      </section>
+      </section>}
     </>
   );
 }
 
 export function PresidentsMessage() {
-  const m = presidentMessage;
+  const { q, blocks } = useContent();
+  if (!blocks) return <ContentState q={q} title="President's Message" crumbsList={crumbs("President's Message")} />;
+  const m = blocks.presidentMessage;
   return (
     <>
-      <PageHero crumbs={crumbs("President's Message")} eyebrow="About Us" title="President's Message" lede={`${m.role} · ${m.term}`} />
+      <PageHero crumbs={crumbs("President's Message")} eyebrow="About Us" title="President's Message" lede={[m.role, m.term].filter(Boolean).join(' · ')} />
       <SubNav />
       <section className="section">
         <div className="wrap">
@@ -104,7 +143,8 @@ export function PresidentsMessage() {
               <PersonPhoto name={m.name} photo={m.photo} />
               <div><strong className="serif" style={{ fontSize: '1.5rem', display: 'block' }}>{m.name}</strong><span className="muted">{m.role}</span></div>
             </div>
-            {m.body.map((p) => <p key={p.slice(0, 20)}>{p}</p>)}
+            {m.body.length === 0 && <p className="muted">The President's message will be published here.</p>}
+            {m.body.map((p, i) => <p key={i}>{p}</p>)}
             <div className="letter__sign">
               <p style={{ marginBottom: 6 }}>With regards,</p>
               <strong>{m.name}</strong>
@@ -118,25 +158,29 @@ export function PresidentsMessage() {
 }
 
 export function OfficeBearers() {
-  const [lead, ...rest] = officeBearers;
+  const { q, blocks } = useContent();
+  if (!blocks) return <ContentState q={q} title="Office Bearers" crumbsList={crumbs('Office Bearers')} />;
+  const [lead, ...rest] = blocks.officeBearers;
+  const term = blocks.presidentMessage.term;
   return (
     <>
-      <PageHero crumbs={crumbs('Office Bearers')} eyebrow={`About Us · ${presidentMessage.term}`} title="Office Bearers"
+      <PageHero crumbs={crumbs('Office Bearers')} eyebrow={term ? `About Us · ${term}` : 'About Us'} title="Office Bearers"
         lede="Elected by the members of the Association to manage its affairs for the year." />
       <SubNav />
       <section className="section">
         <div className="wrap">
-          <div className="bearers-layout">
-            <PersonCard {...lead} highlight />
-            <div className="bearers bearers--rest">
-              {rest.map((b) => <PersonCard key={b.role} {...b} />)}
+          {lead ? (
+            <div className="bearers-layout">
+              <PersonCard {...lead} highlight />
+              <div className="bearers bearers--rest">
+                {rest.map((b, i) => <PersonCard key={`${b.role}-${i}`} {...b} />)}
+              </div>
             </div>
-          </div>
+          ) : <Empty>The office bearers for this term will be listed here.</Empty>}
           <div className="form-actions" style={{ marginTop: 32 }}>
             <Link to="/executive-committee" className="btn btn--dark">Executive Committee <ArrowRight /></Link>
             <Link to="/past-office-bearers" className="btn">Past Office Bearers</Link>
           </div>
-          <SampleNote>Sample names are shown for office bearers other than the President, Vice President and Secretary. The Bar office adds real names and photos from Admin → Website Content.</SampleNote>
         </div>
       </section>
     </>
@@ -144,29 +188,34 @@ export function OfficeBearers() {
 }
 
 export function ExecutiveCommittee() {
-  const [president, ...bearers] = officeBearers;
+  const { q, blocks } = useContent();
+  if (!blocks) return <ContentState q={q} title="Executive Committee" crumbsList={[{ label: 'Executive Committee' }]} sub={false} />;
+  const [president, ...bearers] = blocks.officeBearers;
+  const { executiveCommittee } = blocks;
+  const term = blocks.presidentMessage.term;
   return (
     <>
-      <PageHero crumbs={[{ label: 'Executive Committee' }]} eyebrow={`District Bar Association, SAS Nagar · ${presidentMessage.term}`} title="Executive Committee"
+      <PageHero crumbs={[{ label: 'Executive Committee' }]} eyebrow={`District Bar Association, SAS Nagar${term ? ` · ${term}` : ''}`} title="Executive Committee"
         lede="Office bearers and elected executive members who meet every month to run the Association." photo="/images/courts-complex-front.webp" />
       <section className="section exec">
         <div className="wrap">
           <div className="exec__title">
-            <span className="exec__eyebrow">Executive Committee ({presidentMessage.term})</span>
+            <span className="exec__eyebrow">Executive Committee{term ? ` (${term})` : ''}</span>
             <h2>District Bar Association, SAS Nagar</h2>
           </div>
 
-          <article className="exec-card exec-card--lead">
+          {!president && <Empty>The executive committee for this term will be listed here.</Empty>}
+          {president && <article className="exec-card exec-card--lead">
             <div className="exec-card__photo"><PersonPhoto name={president.name} photo={president.photo} /></div>
             <div className="exec-card__body">
               <h3>{president.name}</h3>
               <p className="exec-card__role">{president.role}</p>
             </div>
-          </article>
+          </article>}
 
           <div className="exec-grid">
-            {bearers.map((m) => (
-              <article key={m.role} className="exec-card">
+            {bearers.map((m, i) => (
+              <article key={`${m.role}-${i}`} className="exec-card">
                 <div className="exec-card__photo"><PersonPhoto name={m.name} photo={m.photo} /></div>
                 <div className="exec-card__body">
                   <h3>{m.name}</h3>
@@ -176,13 +225,13 @@ export function ExecutiveCommittee() {
             ))}
           </div>
 
-          <div className="exec__title exec__title--sub">
+          {executiveCommittee.length > 0 && <div className="exec__title exec__title--sub">
             <span className="exec__eyebrow">Elected</span>
             <h2>Executive Members</h2>
-          </div>
+          </div>}
           <div className="exec-grid exec-grid--members">
-            {executiveCommittee.map((m) => (
-              <article key={m.name} className="exec-card exec-card--small">
+            {executiveCommittee.map((m, i) => (
+              <article key={`${m.name}-${i}`} className="exec-card exec-card--small">
                 <div className="exec-card__photo"><PersonPhoto name={m.name} photo={m.photo} /></div>
                 <div className="exec-card__body">
                   <h3>{m.name}</h3>
@@ -191,7 +240,6 @@ export function ExecutiveCommittee() {
               </article>
             ))}
           </div>
-          <SampleNote>Names other than the President, Vice President and Secretary are samples — the Bar office adds the elected committee with photos from Admin → Website Content.</SampleNote>
         </div>
       </section>
     </>
@@ -199,6 +247,12 @@ export function ExecutiveCommittee() {
 }
 
 export function PastOfficeBearers() {
+  const { q, blocks } = useContent();
+  if (!blocks) return <ContentState q={q} title="Past Office Bearers" crumbsList={crumbs('Past Office Bearers')} />;
+  const { officeBearers, pastOfficeBearers } = blocks;
+  const term = blocks.presidentMessage.term;
+  const curPresident = pick(officeBearers, 'President') || officeBearers[0];
+  const curSecretary = pick(officeBearers, 'Secretary');
   return (
     <>
       <PageHero crumbs={crumbs('Past Office Bearers')} eyebrow="About Us" title="Past Office Bearers"
@@ -211,13 +265,15 @@ export function PastOfficeBearers() {
               <table className="table table--stack">
                 <thead><tr><th>Term</th><th>President</th><th>Secretary</th></tr></thead>
                 <tbody>
-                  <tr className="row-current">
-                    <td data-label="Term" className="mono strong">{presidentMessage.term} <span className="badge badge--ok" style={{ marginLeft: 6 }}>Current</span></td>
-                    <td data-label="President"><div className="member-cell"><PersonPhoto name={officeBearers[0].name} photo={officeBearers[0].photo} className="mini-portrait" /><span className="strong">{officeBearers[0].name}</span></div></td>
-                    <td data-label="Secretary"><div className="member-cell"><PersonPhoto name={officeBearers[2].name} className="mini-portrait" /><span>{officeBearers[2].name}</span></div></td>
-                  </tr>
-                  {pastOfficeBearers.map((p) => (
-                    <tr key={p.term}>
+                  {curPresident && (
+                    <tr className="row-current">
+                      <td data-label="Term" className="mono strong">{term} <span className="badge badge--ok" style={{ marginLeft: 6 }}>Current</span></td>
+                      <td data-label="President"><div className="member-cell"><PersonPhoto name={curPresident.name} photo={curPresident.photo} className="mini-portrait" /><span className="strong">{curPresident.name}</span></div></td>
+                      <td data-label="Secretary">{curSecretary ? <div className="member-cell"><PersonPhoto name={curSecretary.name} photo={curSecretary.photo} className="mini-portrait" /><span>{curSecretary.name}</span></div> : '—'}</td>
+                    </tr>
+                  )}
+                  {pastOfficeBearers.map((p, i) => (
+                    <tr key={`${p.term}-${i}`}>
                       <td data-label="Term" className="mono strong">{p.term}</td>
                       <td data-label="President"><div className="member-cell"><PersonPhoto name={p.president} className="mini-portrait" /><span>{p.president}</span></div></td>
                       <td data-label="Secretary"><div className="member-cell"><PersonPhoto name={p.secretary} className="mini-portrait" /><span>{p.secretary}</span></div></td>
@@ -227,7 +283,7 @@ export function PastOfficeBearers() {
               </table>
             </div>
           </div>
-          <SampleNote>Sample list for the design — the Bar office will enter the Association’s actual records.</SampleNote>
+          {!curPresident && pastOfficeBearers.length === 0 && <Empty>No records have been added yet.</Empty>}
         </div>
       </section>
     </>
@@ -236,6 +292,9 @@ export function PastOfficeBearers() {
 
 export function Rules() {
   const [q, setQ] = useState('');
+  const { q: res, blocks } = useContent();
+  if (!blocks) return <ContentState q={res} title="Rules & Bye-laws" crumbsList={crumbs('Rules & Bye-laws')} />;
+  const rules = blocks.rules.map((r) => ({ ...r, points: r.points || [] }));
   const list = rules.filter((r) => !q || (r.title + r.points.join(' ')).toLowerCase().includes(q.toLowerCase()));
   return (
     <>
@@ -246,21 +305,21 @@ export function Rules() {
         <div className="wrap" style={{ maxWidth: 900 }}>
           <div className="toolbar" style={{ marginBottom: 20 }}>
             <div className="input-icon grow"><Search /><input className="input" placeholder="Search the rules" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the rules" /></div>
-            <a className="btn" href="/forms/sample-form.pdf" download="DBA-SAS-Nagar-Rules.pdf"><Download /> Download PDF</a>
+            <button className="btn" type="button" onClick={() => window.print()}><Printer /> Print / save as PDF</button>
           </div>
           <div className="help-steps">
             {list.map((r, i) => (
-              <details key={r.title} className="card help-topic" open={i === 0 || !!q}>
+              <details key={`${r.title}-${rules.indexOf(r)}`} className="card help-topic" open={i === 0 || !!q}>
                 <summary>
                   <span className="rule-no">{String(rules.indexOf(r) + 1).padStart(2, '0')}</span>
                   <span><strong>{r.title}</strong><span>{r.points.length} {r.points.length === 1 ? 'clause' : 'clauses'}</span></span>
                   <ChevronDown />
                 </summary>
-                <ol className="rule-points">{r.points.map((p, k) => <li key={p}><span className="mono">{rules.indexOf(r) + 1}.{k + 1}</span>{p}</li>)}</ol>
+                <ol className="rule-points">{r.points.map((p, k) => <li key={k}><span className="mono">{rules.indexOf(r) + 1}.{k + 1}</span>{p}</li>)}</ol>
               </details>
             ))}
           </div>
-          <SampleNote>Sample text for the design. The Association’s approved bye-laws will be published here.</SampleNote>
+          {list.length === 0 && <Empty>{q ? 'No rule matches your search.' : 'The Association’s bye-laws will be published here.'}</Empty>}
         </div>
       </section>
     </>
@@ -268,6 +327,9 @@ export function Rules() {
 }
 
 export function Facilities() {
+  const { q, blocks } = useContent();
+  if (!blocks) return <ContentState q={q} title="Facilities for members" crumbsList={crumbs('Facilities')} />;
+  const { facilities } = blocks;
   return (
     <>
       <PageHero crumbs={crumbs('Facilities')} eyebrow="About Us" title="Facilities for members"
@@ -276,10 +338,11 @@ export function Facilities() {
       <section className="section">
         <div className="wrap">
           <div className="facility-grid">
-            {facilities.map((f) => {
+            {facilities.length === 0 && <Empty>Facilities will be listed here.</Empty>}
+            {facilities.map((f, i) => {
               const I = FACILITY_ICONS[f.icon] || Landmark;
               return (
-                <div key={f.title} className="card facility">
+                <div key={i} className="card facility">
                   <span className="task__icon"><I /></span>
                   <h3>{f.title}</h3>
                   <p>{f.text}</p>

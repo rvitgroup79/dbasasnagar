@@ -1,0 +1,9 @@
+node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Uploaded files (forms, photos, enrolment certificates) — back these up, don't commit them
+uploads/

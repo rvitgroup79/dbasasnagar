@@ -1,8 +1,8 @@
 // ADMIN SAMPLE DATA — activity log, e-ticket sales, judges' leave and the
 // registration approval queue. All of it will come from the Python API later.
-import { addDays, iso, today } from '../lib/dates';
-import { officeBearers } from './association';
-import { officerById } from './judicialOfficers';
+import { addDays, iso, today } from './dates.js';
+import { officeBearers } from './association.js';
+import { officerById } from './judicialOfficers.js';
 
 const pickOfficer = (id) => {
   const o = officerById(id) || {};

@@ -1,47 +1,68 @@
+import { useState } from 'react';
 import { Save } from 'lucide-react';
-import { links, site } from '../../config/site';
-import { AppHead, useToast } from '../../components/ui';
+import { api, useApi } from '../../lib/api';
+import { AppHead, Async, useToast } from '../../components/ui';
+
+const Configured = ({ ok }) => (
+  <span className={`badge badge--${ok ? 'ok' : 'warn'}`}>{ok ? 'Connected' : 'Not configured'}</span>
+);
 
 export default function Settings() {
   const toast = useToast();
+  const q = useApi('/admin/settings');
+  const [busy, setBusy] = useState(false);
+
+  const save = async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    const opt = (v) => (v?.trim() ? v.trim() : undefined);
+    setBusy(true);
+    try {
+      await api.put('/admin/settings/office', { address: f.address, phone: opt(f.phone), whatsapp: opt(f.whatsapp), email: opt(f.email), hours: opt(f.hours) });
+      await api.put('/admin/settings/payment', { upiId: f.upiId.trim(), payeeName: f.payeeName });
+      toast('Settings saved.');
+      q.reload();
+    } catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
+
   return (
     <>
-      <AppHead title="Site Settings" sub="Contact details, links and integrations shown across the website." />
-      <form className="card card__pad" onSubmit={(e) => { e.preventDefault(); toast('Settings saved.'); }}>
-        <div className="settings-section" style={{ paddingTop: 0 }}>
-          <div><h3>Association contact</h3><p>Shown in the header, footer, homepage and contact page.</p></div>
-          <div className="form-grid">
-            <div className="field span-2"><label htmlFor="st-a1">Address line 1</label><input id="st-a1" className="input" defaultValue={site.address.line1} /></div>
-            <div className="field span-2"><label htmlFor="st-a2">Address line 2</label><input id="st-a2" className="input" defaultValue={site.address.line2} /></div>
-            <div className="field"><label htmlFor="st-c">City / PIN</label><input id="st-c" className="input" defaultValue={site.address.city} /></div>
-            <div className="field"><label htmlFor="st-p">Phone</label><input id="st-p" className="input" defaultValue={site.phone} /></div>
-            <div className="field"><label htmlFor="st-e">Email</label><input id="st-e" className="input" defaultValue={site.email} /></div>
-            <div className="field"><label htmlFor="st-w">WhatsApp number</label><input id="st-w" className="input" defaultValue={site.whatsapp} /></div>
-          </div>
-        </div>
-        <div className="settings-section">
-          <div><h3>Map</h3><p>Google Maps location for the contact page. Paste the place name or the “Embed a map” link.</p></div>
-          <div className="form-grid"><div className="field span-2"><label htmlFor="st-map">Map query</label><input id="st-map" className="input" defaultValue="Judicial Courts Complex, Sector 76, Sahibzada Ajit Singh Nagar, Punjab" /></div></div>
-        </div>
-        <div className="settings-section">
-          <div><h3>Homepage links</h3><p>High Court, DBA and other external links.</p></div>
-          <div className="form-grid">
-            {[links.highCourt, links.dbaChd, links.districtCourt, links.courtFee].map((l) => (
-              <div className="field span-2" key={l.href}><label>{l.label}</label><input className="input mono" defaultValue={l.href} /></div>
-            ))}
-          </div>
-        </div>
-        <div className="settings-section">
-          <div><h3>Integrations</h3><p>Keys are stored on the server, never in the browser.</p></div>
-          <div className="form-grid">
-            <div className="field"><label htmlFor="st-wa">WhatsApp provider</label><select id="st-wa" className="select"><option>Meta Cloud API</option><option>Gupshup</option><option>Interakt</option><option>AiSensy</option></select></div>
-            <div className="field"><label htmlFor="st-wak">WhatsApp API token</label><input id="st-wak" className="input mono" type="password" defaultValue="••••••••••••" /></div>
-            <div className="field"><label htmlFor="st-rc">reCAPTCHA site key</label><input id="st-rc" className="input mono" defaultValue={site.recaptchaSiteKey} /></div>
-            <div className="field"><label htmlFor="st-rcs">reCAPTCHA secret key</label><input id="st-rcs" className="input mono" type="password" defaultValue="••••••••••••" /></div>
-          </div>
-        </div>
-        <div className="form-actions" style={{ paddingTop: 24, justifyContent: 'flex-end' }}><button className="btn btn--primary btn--lg" type="submit"><Save /> Save settings</button></div>
-      </form>
+      <AppHead title="Site Settings" sub="Contact details, payment details and integrations used across the website." />
+      <Async state={q}>
+        {(s) => {
+          const office = s.office ?? {};
+          const payment = s.payment ?? {};
+          return (
+            <form className="card card__pad" onSubmit={save}>
+              <div className="settings-section" style={{ paddingTop: 0 }}>
+                <div><h3>Association contact</h3><p>Shown in the header, footer, homepage and contact page.</p></div>
+                <div className="form-grid">
+                  <div className="field span-2"><label htmlFor="st-a">Address</label><textarea id="st-a" name="address" className="input" rows={3} maxLength={300} required defaultValue={office.address ?? ''} /></div>
+                  <div className="field"><label htmlFor="st-p">Phone</label><input id="st-p" name="phone" className="input" maxLength={40} defaultValue={office.phone ?? ''} /></div>
+                  <div className="field"><label htmlFor="st-e">Email</label><input id="st-e" name="email" className="input" type="email" defaultValue={office.email ?? ''} /></div>
+                  <div className="field"><label htmlFor="st-w">WhatsApp number</label><input id="st-w" name="whatsapp" className="input" maxLength={40} defaultValue={office.whatsapp ?? ''} /></div>
+                  <div className="field"><label htmlFor="st-h">Office hours</label><input id="st-h" name="hours" className="input" maxLength={120} placeholder="Mon–Sat, 9:30 am – 4:30 pm" defaultValue={office.hours ?? ''} /></div>
+                </div>
+              </div>
+              <div className="settings-section">
+                <div><h3>Subscription payments</h3><p>Members pay to this UPI ID by QR code, then submit the UTR for the office to verify.</p></div>
+                <div className="form-grid">
+                  <div className="field"><label htmlFor="st-upi">UPI ID</label><input id="st-upi" name="upiId" className="input mono" placeholder="name@bank" pattern="[\w.\-]+@[\w.\-]+" title="UPI ID looks like name@bank" defaultValue={payment.upiId ?? ''} /></div>
+                  <div className="field"><label htmlFor="st-pn">Payee name</label><input id="st-pn" name="payeeName" className="input" maxLength={80} required defaultValue={payment.payeeName ?? ''} /></div>
+                </div>
+              </div>
+              <div className="settings-section">
+                <div><h3>Integrations</h3><p>Keys are stored on the server (environment settings), never in the browser. Ask the website developer to change them.</p></div>
+                <div className="form-grid">
+                  <div className="field"><label>WhatsApp (Meta Cloud API)</label><div><Configured ok={s.integrations?.whatsapp} /></div><span className="field__hint">{s.integrations?.whatsapp ? 'Notices can be sent on WhatsApp.' : 'WhatsApp notices are saved but not sent.'}</span></div>
+                  <div className="field"><label>Razorpay (online payments)</label><div><Configured ok={s.integrations?.razorpay} /></div><span className="field__hint">{s.integrations?.razorpay ? 'Members can pay by card, UPI or netbanking.' : 'Members pay by UPI QR and submit the UTR.'}</span></div>
+                </div>
+              </div>
+              <div className="form-actions" style={{ paddingTop: 24, justifyContent: 'flex-end' }}><button className="btn btn--primary btn--lg" type="submit" disabled={busy}><Save /> Save settings</button></div>
+            </form>
+          );
+        }}
+      </Async>
     </>
   );
 }

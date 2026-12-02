@@ -1,28 +1,68 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { CheckCircle2, ChevronRight, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronRight, Loader2, RotateCcw, X } from 'lucide-react';
 
 /* ── Toasts ───────────────────────────────────────────────── */
 const ToastCtx = createContext(() => {});
+/**
+ * const toast = useToast();
+ * toast('Saved.')                 — success
+ * toast.error(err)                — error (an Error or a message)
+ */
 export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([]);
-  const push = useCallback((msg) => {
+  const push = useCallback((msg, tone = 'ok') => {
     const id = Math.random().toString(36).slice(2);
-    setItems((x) => [...x, { id, msg }]);
-    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 3600);
+    setItems((x) => [...x, { id, msg, tone }]);
+    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), tone === 'error' ? 6000 : 3600);
   }, []);
+  const value = useMemo(() => Object.assign((msg) => push(msg), {
+    error: (err) => push(typeof err === 'string' ? err : err?.message || 'Something went wrong.', 'error'),
+  }), [push]);
   return (
-    <ToastCtx.Provider value={push}>
+    <ToastCtx.Provider value={value}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {items.map((t) => (
-          <div className="toast" key={t.id}><CheckCircle2 /> <span>{t.msg}</span></div>
+          <div className={`toast${t.tone === 'error' ? ' toast--error' : ''}`} key={t.id}>
+            {t.tone === 'error' ? <AlertTriangle /> : <CheckCircle2 />} <span>{t.msg}</span>
+          </div>
         ))}
       </div>
     </ToastCtx.Provider>
   );
+}
+
+/* ── Loading / error states for API data ──────────────────── */
+export function Loading({ label = 'Loading…', inline = false }) {
+  return (
+    <div className={inline ? 'loading loading--inline' : 'loading'} role="status">
+      <Loader2 className="spin" /> <span>{label}</span>
+    </div>
+  );
+}
+
+export function ErrorState({ error, onRetry }) {
+  return (
+    <div className="empty" role="alert">
+      <AlertTriangle />
+      <p style={{ margin: '0 0 12px' }}>{error?.message || 'Could not load this information.'}</p>
+      {onRetry && <button className="btn btn--sm" onClick={onRetry}><RotateCcw /> Try again</button>}
+    </div>
+  );
+}
+
+/**
+ * Wrap a section that depends on useApi():
+ *   <Async state={q}>{(data) => …}</Async>
+ * Shows a spinner on first load and an error with "Try again".
+ */
+export function Async({ state, children, loading }) {
+  if (state.error && state.data === undefined) return <ErrorState error={state.error} onRetry={state.reload} />;
+  if (state.data === undefined) return loading ?? <Loading />;
+  return children(state.data);
 }
 
 /* ── Overlays ─────────────────────────────────────────────── */

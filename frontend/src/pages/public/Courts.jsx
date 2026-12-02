@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { ArrowUpRight, CalendarDays, CheckCircle2, Gavel, Info, LayoutGrid, List, MapPin, Phone, Scale, Search } from 'lucide-react';
-import { lokAdalat } from '../../data/association';
-import { allOfficers, judicialOfficers, officersSource, officersUpdated, stationOf } from '../../data/judicialOfficers';
-import { judgeLeaves, leaveToday } from '../../data/admin';
-import { links } from '../../config/site';
-import { daysFrom, fmtDate, fmtDay, iso, relative, today } from '../../lib/dates';
-import { PageHero } from '../../components/ui';
+import { useApi } from '../../lib/api';
+import { daysFrom, fmtDate, fmtDay, relative } from '../../lib/dates';
+import { Async, PageHero } from '../../components/ui';
 
 const crumbs = (label) => [{ label: 'Legal Resources', to: '/resources' }, { label }];
 
@@ -16,16 +13,18 @@ const STATION_INFO = {
   Kharar: 'Sub-Divisional Courts, Kharar',
 };
 const HEAD_GROUP = 'District and Sessions Judge';
+const DEFAULT_SOURCE = 'https://sasnagar.dcourts.gov.in/list-of-judges/';
 
 // Court label on a card — shown only when it adds something to the designation.
 const courtLabel = (o) => {
+  if (!o.group || !o.designation) return null;
   const g = o.group.replace(/,?\s*SAS Nagar\s*(\(Punjab\))?$/i, '').replace(/^Sub Division,\s*/, '').trim();
   const d = o.designation.toLowerCase();
   if (o.station !== 'SAS Nagar') return null;
   if (d.startsWith(g.toLowerCase().replace(/s$/, '').slice(0, 18))) return null;
   return g;
 };
-const shortLoc = (o) => o.location.replace(/,\s*(SAS Nagar|Dera Bassi)$/i, '').replace(/^Kharar$/, 'Kharar courts');
+const shortLoc = (o) => (o.location || o.station || '').replace(/,\s*(SAS Nagar|Dera Bassi)$/i, '').replace(/^Kharar$/, 'Kharar courts');
 
 function OfficerPhoto({ o, className = 'officer__photo' }) {
   return o.photo
@@ -53,14 +52,22 @@ function OfficerCard({ o, onLeave }) {
 }
 
 export function Judges() {
+  const res = useApi('/judges');
+  const leaves = useApi('/judges/leaves?when=today');
   const [station, setStation] = useState('All');
   const [q, setQ] = useState('');
   const [view, setView] = useState('grid');
-  const leaveNow = new Set(judgeLeaves.filter(leaveToday).map((l) => l.officer));
-  const match = (o) => !q || `${o.name} ${o.designation} ${o.group} ${o.room} ${o.location}`.toLowerCase().includes(q.toLowerCase());
+  const groups = res.data?.groups ?? [];
+  const allOfficers = groups.flatMap((g) => g.officers);
+  const officersSource = res.data?.source?.url || DEFAULT_SOURCE;
+  const officersUpdated = res.data?.source?.updated;
+  const leaveNow = new Set((leaves.data ?? []).filter((l) => l.today).map((l) => l.officer));
+  const match = (o) => !q || `${o.name} ${o.designation} ${o.group} ${o.room ?? ''} ${o.location ?? ''}`.toLowerCase().includes(q.toLowerCase());
   const list = allOfficers.filter((o) => (station === 'All' || o.station === station) && match(o));
   const head = !q && list.find((o) => o.group === HEAD_GROUP);
-  const sections = STATIONS.slice(1)
+  // Stations come from the officers themselves (any new station is listed after the usual three).
+  const stationNames = [...STATIONS.slice(1), ...new Set(allOfficers.map((o) => o.station).filter((s) => s && !STATIONS.includes(s)))];
+  const sections = stationNames
     .map((s) => ({ station: s, officers: list.filter((o) => o.station === s && o !== head) }))
     .filter((s) => s.officers.length);
   const count = (s) => allOfficers.filter((o) => s === 'All' || o.station === s).length;
@@ -74,9 +81,9 @@ export function Judges() {
 
       <div className="officers-band">
         <div className="wrap officers-band__inner">
-          <div><b>{allOfficers.length}</b><span>Judicial officers</span></div>
-          <div><b>{judicialOfficers.length}</b><span>Courts &amp; categories</span></div>
-          <div><b>3</b><span>Court stations</span></div>
+          <div><b>{res.data ? allOfficers.length : '–'}</b><span>Judicial officers</span></div>
+          <div><b>{res.data ? groups.length : '–'}</b><span>Courts &amp; categories</span></div>
+          <div><b>{res.data ? stationNames.length : 3}</b><span>Court stations</span></div>
         </div>
       </div>
 
@@ -97,6 +104,7 @@ export function Judges() {
             </div>
           </div>
 
+          <Async state={res}>{() => (<>
           {q && <p className="officers-found">{list.length} {list.length === 1 ? 'officer' : 'officers'} found for “{q}” <button className="link-btn" onClick={() => setQ('')}>Clear</button></p>}
 
           {head && view === 'grid' && (
@@ -107,8 +115,8 @@ export function Judges() {
                 <h2>Hon'ble {head.name}</h2>
                 <p>{head.designation}, SAS Nagar</p>
                 <div className="head-judge__meta">
-                  <span><Gavel /> Court Room {head.room}</span>
-                  <span><MapPin /> {head.location}</span>
+                  {head.room && <span><Gavel /> Court Room {head.room}</span>}
+                  {head.location && <span><MapPin /> {head.location}</span>}
                 </div>
               </div>
             </article>
@@ -119,7 +127,7 @@ export function Judges() {
               <header className="station-sec__head">
                 <div>
                   <h2>{s.station}</h2>
-                  <span>{STATION_INFO[s.station]}</span>
+                  {STATION_INFO[s.station] && <span>{STATION_INFO[s.station]}</span>}
                 </div>
                 <span className="station-sec__n">{s.officers.length + (head && head.station === s.station ? 1 : 0)} officers</span>
               </header>
@@ -138,7 +146,7 @@ export function Judges() {
                           <td data-label="Name" className="strong">{o.name}<span className="sub">{o.group}</span></td>
                           <td data-label="Designation">{o.designation}</td>
                           <td data-label="Room" className="mono">{o.room || '—'}</td>
-                          <td data-label="Location">{o.location}</td>
+                          <td data-label="Location">{o.location || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -147,9 +155,12 @@ export function Judges() {
               )}
             </section>
           ))}
-          {!list.length && <div className="officers-empty"><Search /><p>No judicial officer matches “{q}”.</p><button className="btn" onClick={() => { setQ(''); setStation('All'); }}>Show all officers</button></div>}
+          {!list.length && (allOfficers.length
+            ? <div className="officers-empty"><Search /><p>No judicial officer matches{q ? ` “${q}”` : ' this station'}.</p><button className="btn" onClick={() => { setQ(''); setStation('All'); }}>Show all officers</button></div>
+            : <div className="officers-empty"><Gavel /><p>The list of judicial officers has not been published yet.</p></div>)}
+          </>)}</Async>
 
-          <p className="officers-source"><Info /> As published on the <a href={officersSource} target="_blank" rel="noreferrer">District Court website</a> — list as on {fmtDate(officersUpdated)}. Updated by the Bar office after every transfer order.</p>
+          <p className="officers-source"><Info /> As published on the <a href={officersSource} target="_blank" rel="noreferrer">District Court website</a>{officersUpdated ? <> — list as on {fmtDate(officersUpdated)}</> : null}. Updated by the Bar office after every transfer order.</p>
         </div>
       </section>
     </>
@@ -157,10 +168,13 @@ export function Judges() {
 }
 
 export function LokAdalat() {
+  const res = useApi('/lok-adalat');
+  const lokAdalat = [...(res.data ?? [])].sort((a, b) => a.date.localeCompare(b.date));
   const next = lokAdalat.find((l) => daysFrom(l.date) >= 0);
+  const year = (next?.date ?? lokAdalat[lokAdalat.length - 1]?.date ?? String(new Date().getFullYear())).slice(0, 4);
   return (
     <>
-      <PageHero crumbs={crumbs('National Lok Adalat')} eyebrow="Legal services" title="National Lok Adalat 2026"
+      <PageHero crumbs={crumbs('National Lok Adalat')} eyebrow="Legal services" title={`National Lok Adalat ${year}`}
         lede="Held on the second Saturday of March, May, September and December under the Legal Services Authorities Act, 1987." photo="/images/gallery/lok-adalat.webp" />
       <section className="section--tight">
         <div className="wrap lok-layout">
@@ -170,18 +184,19 @@ export function LokAdalat() {
                 <div className="card__pad">
                   <div className="muted" style={{ fontSize: 'var(--fs-xs)', textTransform: 'uppercase', letterSpacing: '0.12em', fontWeight: 600 }}>Next National Lok Adalat</div>
                   <h3 style={{ margin: '8px 0 4px', fontSize: 'var(--fs-2xl)' }}>{fmtDate(next.date)}</h3>
-                  <p className="muted" style={{ margin: 0 }}>{fmtDay(next.date)} · {next.no} Lok Adalat of 2026 · {relative(next.date)}</p>
+                  <p className="muted" style={{ margin: 0 }}>{fmtDay(next.date)} · {next.no} Lok Adalat of {next.date.slice(0, 4)} · {relative(next.date)}</p>
                 </div>
               </div>
             )}
             <div className="card">
-              <div className="card__head"><h3>Schedule 2026</h3><span className="muted">NALSA</span></div>
+              <div className="card__head"><h3>Schedule {year}</h3><span className="muted">NALSA</span></div>
+              <Async state={res}>{() => (lokAdalat.length === 0 ? <div className="empty"><CalendarDays /><p>The Lok Adalat schedule has not been published yet.</p></div> : (
               <div className="table-wrap">
                 <table className="table">
                   <thead><tr><th>Sr. no.</th><th>Lok Adalat</th><th>Date</th><th>Status</th></tr></thead>
                   <tbody>
                     {lokAdalat.map((l, i) => (
-                      <tr key={l.date}>
+                      <tr key={l.id}>
                         <td className="mono">{i + 1}.</td>
                         <td className="strong">{l.no} National Lok Adalat</td>
                         <td className="mono">{fmtDate(l.date)} ({fmtDay(l.date)})</td>
@@ -191,6 +206,7 @@ export function LokAdalat() {
                   </tbody>
                 </table>
               </div>
+              ))}</Async>
             </div>
           </div>
           <div className="grid">
@@ -211,7 +227,7 @@ export function LokAdalat() {
             </div>
           </div>
         </div>
-        <div className="wrap"><p className="sample-note"><CalendarDays size={13} style={{ display: 'inline', verticalAlign: -2 }} /> Dates as notified by NALSA for 2026. Confirm with the DLSA, SAS Nagar for any local change.</p></div>
+        <div className="wrap"><p className="sample-note"><CalendarDays size={13} style={{ display: 'inline', verticalAlign: -2 }} /> Dates as notified by NALSA for {year}. Confirm with the DLSA, SAS Nagar for any local change.</p></div>
       </section>
     </>
   );

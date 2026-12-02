@@ -1,24 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
-  History, Ticket,
+  History, Ticket, Lock,
   Bell, BookOpen, HelpCircle, Image, CalendarDays, ChevronRight, CreditCard, ExternalLink, FileText, Globe, LayoutDashboard,
   LogOut, Megaphone, Menu, Settings, ShieldCheck, User, Users, Wallet, CalendarRange, BarChart3, PanelsTopLeft, Newspaper, Gavel, KeyRound,
 } from 'lucide-react';
 import Brand from './Brand';
-import { initials } from '../data/members';
+import { initials, adv } from '../lib/format';
 import { NoPhoto } from './PersonCard';
+import { useAuth } from '../lib/auth';
+import { useApi } from '../lib/api';
+import { Loading } from './ui';
 
+// `perm` hides the item (and blocks the page) for roles without that permission.
 const NAV = {
   advocate: {
     label: 'Advocate',
-    user: { name: 'Adv. Harleen Kaur Gill', meta: 'P/1337/2015 · Chamber 41' },
     groups: [
       {
         label: 'My work',
         items: [
           { to: '/diary', label: 'Home', icon: LayoutDashboard, end: true },
-          { to: '/diary/cases', label: 'My Cases', icon: BookOpen, pill: '10' },
+          { to: '/diary/cases', label: 'My Cases', icon: BookOpen, pill: 'today' },
           { to: '/diary/calendar', label: 'My Calendar', icon: CalendarRange },
         ],
       },
@@ -42,69 +45,113 @@ const NAV = {
   },
   admin: {
     label: 'Administrator',
-    user: { name: 'Bar Office', meta: 'President · Super admin' },
     groups: [
       {
         label: 'Overview',
         items: [
-          { to: '/admin', label: 'Home', icon: LayoutDashboard, end: true },
-          { to: '/admin/reports', label: 'Reports', icon: BarChart3 },
+          { to: '/admin', label: 'Home', icon: LayoutDashboard, end: true, perm: 'dashboard.view' },
+          { to: '/admin/reports', label: 'Reports', icon: BarChart3, perm: 'members.view' },
         ],
       },
       {
         label: 'Members',
         items: [
-          { to: '/admin/members', label: 'Members', icon: Users, pill: '3' },
-          { to: '/admin/announcements', label: 'Send WhatsApp / Notice', icon: Megaphone },
-          { to: '/admin/subscriptions', label: 'Subscription Fees', icon: CreditCard },
+          { to: '/admin/members', label: 'Members', icon: Users, pill: 'queue', perm: 'members.view' },
+          { to: '/admin/announcements', label: 'Send WhatsApp / Notice', icon: Megaphone, perm: 'notices.post' },
+          { to: '/admin/subscriptions', label: 'Subscription Fees', icon: CreditCard, perm: ['subscriptions.view', 'subscriptions.record'] },
         ],
       },
       {
         label: 'Website',
         items: [
-          { to: '/admin/content', label: 'Website Content', icon: PanelsTopLeft },
-          { to: '/admin/events', label: 'News & Events', icon: Newspaper },
-          { to: '/admin/gallery', label: 'Photo Gallery', icon: Image },
-          { to: '/admin/courts', label: 'Judicial Officers & Leave', icon: Gavel },
-          { to: '/admin/holidays', label: 'Court Holidays', icon: CalendarDays },
-          { to: '/admin/forms', label: 'Forms (PDF)', icon: FileText },
+          { to: '/admin/content', label: 'Website Content', icon: PanelsTopLeft, perm: 'content.edit' },
+          { to: '/admin/events', label: 'News & Events', icon: Newspaper, perm: 'calendar.edit' },
+          { to: '/admin/gallery', label: 'Photo Gallery', icon: Image, perm: 'calendar.edit' },
+          { to: '/admin/courts', label: 'Judicial Officers & Leave', icon: Gavel, perm: 'judges.edit' },
+          { to: '/admin/holidays', label: 'Court Holidays', icon: CalendarDays, perm: 'calendar.edit' },
+          { to: '/admin/forms', label: 'Forms (PDF)', icon: FileText, perm: 'calendar.edit' },
         ],
       },
       {
         label: 'Office',
         items: [
-          { to: '/admin/accounts', label: 'Income & Expenses', icon: Wallet },
-          { to: '/admin/etickets', label: 'E-Tickets', icon: Ticket },
-          { to: '/admin/activity', label: 'Activity Log', icon: History },
-          { to: '/admin/users', label: 'Admin Users', icon: KeyRound },
-          { to: '/admin/settings', label: 'Site Settings', icon: Settings },
+          { to: '/admin/accounts', label: 'Income & Expenses', icon: Wallet, perm: 'accounts.view' },
+          { to: '/admin/etickets', label: 'E-Tickets', icon: Ticket, perm: 'etickets.view' },
+          { to: '/admin/activity', label: 'Activity Log', icon: History, perm: 'activity.view' },
+          { to: '/admin/users', label: 'Admin Users', icon: KeyRound, perm: 'users.manage' },
+          { to: '/admin/settings', label: 'Site Settings', icon: Settings, perm: 'settings.edit' },
         ],
       },
     ],
   },
 };
 
+const allowed = (can, perm) => !perm || [].concat(perm).some((p) => can(p));
+
+function NoAccess() {
+  return (
+    <div className="empty" style={{ paddingTop: 96 }}>
+      <Lock />
+      <h2 style={{ margin: '0 0 8px', color: 'var(--ink)' }}>Not available for your role</h2>
+      <p style={{ margin: '0 0 16px' }}>Ask the President if you need access to this page.</p>
+      <Link className="btn btn--sm" to="/admin">Back to admin home</Link>
+    </div>
+  );
+}
+
+/** Small counters next to menu items: today's cases / registrations waiting. */
+function usePills(role, can) {
+  const diary = useApi(role === 'advocate' ? '/diary/overview' : null);
+  const queue = useApi(role === 'admin' && can('members.view') ? '/admin/members?status=queue&pageSize=1' : null);
+  return {
+    today: diary.data?.counts?.today || null,
+    queue: queue.data?.total || null,
+  };
+}
+
 export default function AppLayout({ role }) {
   const cfg = NAV[role];
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  const nav = useNavigate();
+  const { user, loading, can, logout } = useAuth();
   useEffect(() => { setOpen(false); }, [pathname]);
+  const pills = usePills(user ? role : null, can);
 
-  const current = cfg.groups.flatMap((g) => g.items).filter((i) => pathname === i.to || (!i.end && pathname.startsWith(i.to))).pop();
+  if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}${role === 'admin' ? '&as=admin' : ''}`} replace />;
+  // The admin panel is only for Bar-office roles; advocates go to their diary.
+  if (role === 'admin' && !user.isAdmin) return <Navigate to="/diary" replace />;
+
+  const groups = cfg.groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => allowed(can, i.perm)) }))
+    .filter((g) => g.items.length);
+  const allItems = cfg.groups.flatMap((g) => g.items);
+  const current = allItems.filter((i) => pathname === i.to || (!i.end && pathname.startsWith(i.to))).pop();
+  const blocked = current && !allowed(can, current.perm);
+
+  const meta = role === 'admin'
+    ? `${user.roleLabel}${user.role === 'PRESIDENT' ? ' · Super admin' : ''}`
+    : [user.enrolment, user.chamber].filter(Boolean).join(' · ');
+
+  const signOut = async () => {
+    await logout();
+    nav('/login', { replace: true });
+  };
 
   return (
     <div className="app">
       <div className={`sidebar-scrim${open ? ' open' : ''}`} onClick={() => setOpen(false)} />
       <aside className={`sidebar${open ? ' open' : ''}`} aria-label={`${cfg.label} navigation`}>
         <Brand light product={role !== 'admin'} to={role === 'admin' ? '/admin' : '/diary'} />
-        <div className="sidebar__role"><ShieldCheck /> Signed in as {cfg.label.toLowerCase()}</div>
+        <div className="sidebar__role"><ShieldCheck /> Signed in as {role === 'admin' ? user.roleLabel.toLowerCase() : 'advocate'}</div>
         <nav>
-          {cfg.groups.map((g) => (
+          {groups.map((g) => (
             <div className="sidebar__group" key={g.label}>
               <div className="sidebar__label">{g.label}</div>
               {g.items.map(({ to, label, icon: Icon, end, pill }) => (
                 <NavLink key={to} to={to} end={end}>
-                  <Icon /> {label} {pill && <span className="pill">{pill}</span>}
+                  <Icon /> {label} {pill && pills[pill] && <span className="pill">{pills[pill]}</span>}
                 </NavLink>
               ))}
             </div>
@@ -113,13 +160,17 @@ export default function AppLayout({ role }) {
         <div className="sidebar__foot">
           <nav>
             <Link to="/"><ExternalLink /> Public website</Link>
-            <Link to="/login"><LogOut /> Sign out</Link>
+            {role === 'admin' && user.enrolment && <Link to="/diary"><BookOpen /> My e-Diary</Link>}
+            {role === 'advocate' && user.isAdmin && <Link to="/admin"><ShieldCheck /> Admin panel</Link>}
+            <button type="button" className="sidebar__signout" onClick={signOut}><LogOut /> Sign out</button>
           </nav>
           <div className="sidebar__user">
-            {role === 'advocate'
-              ? <NoPhoto name="Harleen Kaur Gill" className="sidebar__photo" />
-              : <span className="avatar">{initials(cfg.user.name)}</span>}
-            <div><strong>{cfg.user.name}</strong><span>{cfg.user.meta}</span></div>
+            {user.photo
+              ? <img src={user.photo} alt="" className="sidebar__photo" />
+              : role === 'advocate'
+                ? <NoPhoto name={user.name} className="sidebar__photo" />
+                : <span className="avatar">{initials(user.name)}</span>}
+            <div><strong>{role === 'advocate' || user.enrolment ? adv(user.name) : user.name}</strong><span>{meta}</span></div>
           </div>
         </div>
       </aside>
@@ -134,10 +185,10 @@ export default function AppLayout({ role }) {
           </div>
           <div className="app-top__right">
             <Link to="/help" className="btn btn--ghost btn--sm hide-sm"><HelpCircle /> Help</Link>
-            <button className="btn btn--ghost btn--icon bell" aria-label="Notifications"><Bell /></button>
+            <Link to="/notices" className="btn btn--ghost btn--icon bell" aria-label="Notices"><Bell /></Link>
           </div>
         </header>
-        <div className="app-content"><Outlet /></div>
+        <div className="app-content">{blocked ? <NoAccess /> : <Outlet />}</div>
       </div>
     </div>
   );
