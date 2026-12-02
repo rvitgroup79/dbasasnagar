@@ -1,30 +1,65 @@
-import { useEffect, useState } from 'react';
-import { Ban, Check, Minus, Plus, RotateCcw, Search, ShieldCheck, UserPlus } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { Ban, Check, Minus, Plus, RotateCcw, Search, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
-import { AppHead, Async, Drawer, StatusBadge, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
 import { TempPasswordModal } from './Members';
 
-const PERMS = [
-  ['Recommend members', 'members.recommend'],
-  ['Final approval', 'members.approve'],
-  ['Judges’ leave', 'judges.edit'],
-  ['Notices & resolutions', 'notices.post'],
-  ['View accounts', 'accounts.view'],
-  ['Manage accounts / Excel', 'accounts.manage'],
-  ['e-Tickets', 'etickets.record'],
-  ['Website content', 'content.edit'],
-  ['Activity log', 'activity.view'],
-  ['Admin users', 'users.manage'],
-];
-const ROLE_NOTE = {
-  PRESIDENT: 'Super admin — everything',
-  SECRETARY: 'Member approval, judges’ leave, resolutions',
-  TREASURER: 'Accounts, subscriptions, e-tickets',
-  OFFICE_STAFF: 'Day-to-day data entry',
-};
+/** "What each role can do": roles, notes and permissions all come from the API (backend/src/config/permissions.js). */
+function PermissionTable({ roles, permissions = [] }) {
+  // An API older than this page sends no permission list: keep the section, say why it is empty.
+  if (!permissions.length) {
+    return (
+      <div className="card">
+        <div className="card__head"><h3>What each role can do</h3></div>
+        <p className="card__pad muted" style={{ margin: 0 }}>The role permissions could not be loaded. Restart the API server (backend) and reload this page.</p>
+      </div>
+    );
+  }
+  // Group the rows by area, keeping the API's order.
+  const groups = [];
+  permissions.forEach((p) => {
+    const g = groups.find((x) => x.name === p.group);
+    if (g) g.items.push(p);
+    else groups.push({ name: p.group, items: [p] });
+  });
+  return (
+    <div className="card">
+      <div className="card__head"><h3>What each role can do</h3></div>
+      <div className="table-wrap">
+        <table className="table perm-table">
+          <thead>
+            <tr>
+              <th>Permission</th>
+              {roles.map((r) => <th key={r.id} className="perm-table__role">{r.label}{r.note && <span className="sub">{r.note}</span>}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g) => (
+              <Fragment key={g.name}>
+                <tr className="perm-table__group"><td colSpan={roles.length + 1}>{g.name}</td></tr>
+                {g.items.map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.label}</td>
+                    {roles.map((r) => (
+                      <td key={r.id} style={{ textAlign: 'center' }}>
+                        {r.permissions.includes(p.id)
+                          ? <Check size={16} color="var(--ok)" aria-label={`${r.label}: allowed`} />
+                          : <Minus size={16} color="var(--faint)" aria-label={`${r.label}: not allowed`} />}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 function useDebounced(value, ms = 300) {
   const [v, setV] = useState(value);
@@ -34,6 +69,7 @@ function useDebounced(value, ms = 300) {
 
 function AddUser({ roles, onClose, onCreated, onPromoted }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [mode, setMode] = useState('member');
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
@@ -52,7 +88,8 @@ function AddUser({ roles, onClose, onCreated, onPromoted }) {
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
   const promote = async (u) => {
-    if (!window.confirm(`Make ${u.name} the ${roles.find((r) => r.id === role)?.label}?`)) return;
+    const label = roles.find((r) => r.id === role)?.label;
+    if (!(await confirm({ title: `Make ${u.name} the ${label}?`, message: `They will get the ${label}'s admin access and keep signing in with their own login.`, confirmLabel: `Make ${label}` }))) return;
     setBusy(true);
     try {
       const r = await api.patch(`/admin/users/${u.id}/role`, { role });
@@ -101,6 +138,7 @@ function AddUser({ roles, onClose, onCreated, onPromoted }) {
 
 export default function Users() {
   const toast = useToast();
+  const confirm = useConfirm();
   const { user: me } = useAuth();
   const q = useApi('/admin/users');
   const [adding, setAdding] = useState(false);
@@ -108,15 +146,32 @@ export default function Users() {
   const [busy, setBusy] = useState(null);
 
   const changeRole = async (u, role) => {
-    const label = role === 'ADVOCATE' ? 'remove the admin role from' : `make ${q.data.roles.find((r) => r.id === role)?.label}`;
-    if (!window.confirm(`Really ${label} ${u.name}?`)) return;
+    const label = q.data.roles.find((r) => r.id === role)?.label;
+    const ok = await confirm(role === 'ADVOCATE'
+      ? { title: `Remove ${u.name} from admin users?`, message: `They lose the ${u.roleLabel}'s admin access and go back to being an advocate. Their member account, e-Diary and payments stay, and they keep signing in with ${u.login}.`, confirmLabel: 'Remove from admin', danger: true }
+      : { title: `Make ${u.name} the ${label}?`, message: `Their admin access changes to what the ${label} can do (see the table below).`, confirmLabel: `Make ${label}` });
+    if (!ok) return;
     setBusy(u.id);
-    try { const r = await api.patch(`/admin/users/${u.id}/role`, { role }); toast(`${r.name}: ${r.roleLabel}.`); q.reload(); } catch (err) { toast.error(err); } finally { setBusy(null); }
+    try { const r = await api.patch(`/admin/users/${u.id}/role`, { role }); toast(role === 'ADVOCATE' ? `${r.name} was removed from admin users.` : `${r.name}: ${r.roleLabel}.`); q.reload(); } catch (err) { toast.error(err); } finally { setBusy(null); }
   };
   const toggle = async (u) => {
-    if (!window.confirm(`${u.status === 'SUSPENDED' ? 'Enable' : 'Disable'} sign-in for ${u.name}?`)) return;
+    const ok = await confirm(u.status === 'SUSPENDED'
+      ? { title: `Enable sign-in for ${u.name}?`, message: 'They can sign in again with their existing password.', confirmLabel: 'Enable' }
+      : { title: `Disable sign-in for ${u.name}?`, message: 'They are signed out at once and cannot sign in until you enable the account again. Nothing is deleted.', confirmLabel: 'Disable', danger: true });
+    if (!ok) return;
     setBusy(u.id);
     try { const r = await api.post(`/admin/users/${u.id}/disable`); toast(r.status === 'SUSPENDED' ? `${r.name} can no longer sign in.` : `${r.name} can sign in again.`); q.reload(); } catch (err) { toast.error(err); } finally { setBusy(null); }
+  };
+  const remove = async (u) => {
+    const ok = await confirm({
+      title: `Delete ${u.name}?`,
+      message: `The login “${u.login}” is removed permanently. This cannot be undone. The activity log keeps their name, and anything they recorded stays. To stop them signing in for now, use Disable instead.`,
+      confirmLabel: 'Delete user',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(u.id);
+    try { const r = await api.del(`/admin/users/${u.id}`); toast(`${r.name} was deleted.`); q.reload(); } catch (err) { toast.error(err); } finally { setBusy(null); }
   };
 
   return (
@@ -124,7 +179,7 @@ export default function Users() {
       <AppHead title="Admin Users" sub="Who can sign in to the admin panel, and what each role can do."
         actions={<button className="btn btn--primary" onClick={() => setAdding(true)} disabled={!q.data}><UserPlus /> Add admin user</button>} />
       <Async state={q}>
-        {({ users, roles }) => (
+        {({ users, roles, permissions }) => (
           <>
             <div className="card" style={{ marginBottom: 20 }}>
               <div className="table-wrap">
@@ -141,14 +196,22 @@ export default function Users() {
                             {self ? <span className="badge badge--info badge--plain"><ShieldCheck size={12} /> {u.role === 'PRESIDENT' ? 'President · Super admin' : u.roleLabel}</span> : (
                               <select className="select select--sm" style={{ width: 'auto' }} value={u.role} disabled={busy === u.id} onChange={(e) => changeRole(u, e.target.value)} aria-label={`Role of ${u.name}`}>
                                 {roles.map((r) => <option key={r.id} value={r.id}>{r.id === 'PRESIDENT' ? 'President · Super admin' : r.label}</option>)}
-                                {/^P\//.test(u.login || '') && <option value="ADVOCATE">Advocate (remove admin role)</option>}
                               </select>
                             )}
                           </td>
                           <td data-label="Last sign-in">{u.last}</td>
                           <td data-label="Status">{u.status === 'SUSPENDED' ? <span className="badge badge--bad">Disabled</span> : <StatusBadge status="Active" />}</td>
                           <td data-label="" className="right">
-                            {!self && <button className="btn btn--ghost btn--sm" disabled={busy === u.id} onClick={() => toggle(u)}>{u.status === 'SUSPENDED' ? <><RotateCcw /> Enable</> : <><Ban /> Disable</>}</button>}
+                            {!self && (
+                              <span style={{ display: 'inline-flex', gap: 4 }}>
+                                <button className="btn btn--ghost btn--sm" disabled={busy === u.id} onClick={() => toggle(u)}>{u.status === 'SUSPENDED' ? <><RotateCcw /> Enable</> : <><Ban /> Disable</>}</button>
+                                {/* A member holding an office goes back to being an advocate (their member account stays);
+                                    an office login with no enrolment no. is deleted. */}
+                                {u.isMember
+                                  ? <button className="btn btn--ghost btn--sm" style={{ color: 'var(--bad)' }} disabled={busy === u.id} onClick={() => changeRole(u, 'ADVOCATE')} title="Remove from admin users; they stay a member"><UserMinus /> Remove</button>
+                                  : u.role !== 'PRESIDENT' && <button className="btn btn--ghost btn--sm" style={{ color: 'var(--bad)' }} disabled={busy === u.id} onClick={() => remove(u)}><Trash2 /> Delete</button>}
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -157,19 +220,7 @@ export default function Users() {
                 </table>
               </div>
             </div>
-            <div className="card">
-              <div className="card__head"><h3>What each role can do</h3></div>
-              <div className="table-wrap">
-                <table className="table perm-table">
-                  <thead><tr><th>Role</th>{PERMS.map(([p]) => <th key={p} style={{ textAlign: 'center' }}>{p}</th>)}</tr></thead>
-                  <tbody>
-                    {roles.map((r) => (
-                      <tr key={r.id}><td className="strong">{r.label}<span className="sub" style={{ fontWeight: 400 }}>{ROLE_NOTE[r.id]}</span></td>{PERMS.map(([label, perm]) => <td key={label} style={{ textAlign: 'center' }}>{r.permissions.includes(perm) ? <Check size={16} color="var(--ok)" /> : <Minus size={16} color="var(--faint)" />}</td>)}</tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <PermissionTable roles={roles} permissions={permissions} />
             {adding && (
               <AddUser roles={roles} onClose={() => setAdding(false)}
                 onCreated={(r) => { setAdding(false); setTemp({ who: `${r.user.name} · login ${r.user.login}`, password: r.temporaryPassword }); q.reload(); }}

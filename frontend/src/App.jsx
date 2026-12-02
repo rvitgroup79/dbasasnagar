@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
-import { ToastProvider } from './components/ui';
+import { ConfirmProvider, ToastProvider } from './components/ui';
 import { AuthProvider } from './lib/auth';
 import PublicLayout from './components/PublicLayout';
 import AppLayout from './components/AppLayout';
@@ -47,6 +47,7 @@ const AdminEvents = lazy(() => import('./pages/admin/EventsAdmin'));
 const AdminGallery = lazy(() => import('./pages/admin/GalleryAdmin'));
 const AdminCourts = lazy(() => import('./pages/admin/CourtsAdmin'));
 const AdminUsers = lazy(() => import('./pages/admin/Users'));
+const MyAccount = lazy(() => import('./pages/admin/MyAccount'));
 const Reports = lazy(() => import('./pages/admin/Reports'));
 const Settings = lazy(() => import('./pages/admin/Settings'));
 const Content = lazy(() => import('./pages/admin/Content'));
@@ -63,6 +64,7 @@ export default function App() {
   return (
     <AuthProvider>
     <ToastProvider>
+    <ConfirmProvider>
       <ScrollToTop />
       <Suspense fallback={<div className="page-loading" role="status">Loading…</div>}>
       <Routes>
@@ -130,9 +132,11 @@ export default function App() {
           <Route path="activity" element={<ActivityLog />} />
           <Route path="reports" element={<Reports />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="account" element={<MyAccount />} />
         </Route>
       </Routes>
       </Suspense>
+    </ConfirmProvider>
     </ToastProvider>
     </AuthProvider>
   );

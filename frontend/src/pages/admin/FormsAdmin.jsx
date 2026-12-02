@@ -2,17 +2,18 @@ import { useState } from 'react';
 import { Pencil, Trash2, Upload } from 'lucide-react';
 import { api, formData, useApi } from '../../lib/api';
 import { fmtDate } from '../../lib/dates';
-import { AppHead, Async, Drawer, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, useConfirm, useToast } from '../../components/ui';
 
 export default function FormsAdmin() {
   const toast = useToast();
+  const confirm = useConfirm();
   const q = useApi('/forms');
   const [form, setForm] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const cats = [...new Set((q.data ?? []).map((f) => f.category))];
 
   const remove = async (f) => {
-    if (!window.confirm(`Delete “${f.name}”? The PDF will be removed from the website.`)) return;
+    if (!(await confirm({ message: `Delete “${f.name}”? The PDF will be removed from the website.`, confirmLabel: 'Delete', danger: true }))) return;
     setBusyId(f.id);
     try {
       await api.del(`/forms/${f.id}`);

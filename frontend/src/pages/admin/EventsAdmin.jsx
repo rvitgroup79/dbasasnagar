@@ -3,18 +3,19 @@ import { Link } from 'react-router';
 import { Eye, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api, formData, useApi } from '../../lib/api';
 import { daysFrom, fmtDate } from '../../lib/dates';
-import { AppHead, Async, Drawer, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, useConfirm, useToast } from '../../components/ui';
 
 const KINDS = ['Meeting', 'Event', 'Lecture', 'Welfare', 'Court'];
 
 export default function EventsAdmin() {
   const toast = useToast();
+  const confirm = useConfirm();
   const q = useApi('/events?all=1');
   const [form, setForm] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
   const remove = async (e) => {
-    if (!window.confirm(`Delete “${e.title}”? It will be removed from the website.`)) return;
+    if (!(await confirm({ message: `Delete “${e.title}”? It will be removed from the website.`, confirmLabel: 'Delete', danger: true }))) return;
     setBusyId(e.id);
     try {
       await api.del(`/events/${encodeURIComponent(e.id)}`);

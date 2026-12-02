@@ -180,6 +180,10 @@
 .admin-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .admin-photos__bar { display: flex; gap: 6px; padding: 10px; }
 .perm-table th { white-space: normal; min-width: 90px; }
+.perm-table th.perm-table__role { text-align: center; min-width: 140px; }
+.perm-table th.perm-table__role .sub { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.perm-table td svg { margin-inline: auto; } /* icons are display:block (base.css), so centre them by margin */
+.perm-table__group td { background: var(--paper); font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); padding-top: 10px; padding-bottom: 10px; }
 .report-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .report { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
 .report strong { font-weight: 600; font-size: 1.05rem; }

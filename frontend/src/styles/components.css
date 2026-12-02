@@ -22,6 +22,8 @@
 .btn--light:hover { --bg: rgba(255,255,255,0.16); }
 .btn--whatsapp { --bg: #1F7A4D; --fg: #fff; --bd: #1F7A4D; }
 .btn--whatsapp:hover { --bg: #17633E; --bd: #17633E; }
+.btn--danger { --bg: var(--bad); --fg: #fff; --bd: var(--bad); }
+.btn--danger:hover { --bg: #8A3125; --bd: #8A3125; }
 .btn--sm { height: 34px; padding: 0 12px; font-size: var(--fs-xs); }
 .btn--lg { height: 50px; padding: 0 24px; font-size: var(--fs-base); }
 .btn--block { width: 100%; }
@@ -104,6 +106,13 @@
   outline: none; border-color: var(--glass); box-shadow: 0 0 0 3px rgba(62, 103, 136, 0.16);
 }
 .input--sm, .select--sm { height: 36px; font-size: var(--fs-sm); }
+
+/* A field the server (or the form) rejected: red border + message under it. */
+.input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--bad); }
+.input[aria-invalid="true"]:focus, .select[aria-invalid="true"]:focus, .textarea[aria-invalid="true"]:focus {
+  border-color: var(--bad); box-shadow: 0 0 0 3px rgba(162, 59, 44, 0.16);
+}
+.field__error { font-size: var(--fs-xs); font-weight: 500; color: var(--bad); }
 
 .input-icon { position: relative; }
 .input-icon > svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--muted); pointer-events: none; }

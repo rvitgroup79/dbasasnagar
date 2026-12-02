@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ArrowLeft, Info, LogIn, ShieldCheck, Upload, User } from 'lucide-react';
 import Brand from '../../components/Brand';
@@ -46,9 +46,9 @@ export function Login() {
     setBusy(true);
     setError('');
     try {
-      const res = await login({ identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: token === 'unavailable' ? undefined : token });
+      // The server refuses an account that doesn't belong to the chosen tab.
+      const res = await login({ identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: token === 'unavailable' ? undefined : token, as: role });
       toast(`Welcome, ${res.user.name}.`);
-      // Admin pages for admins; an advocate who picked "admin" still lands in the diary.
       nav(next && (!next.startsWith('/admin') || res.user.isAdmin) ? next : res.redirect, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -69,8 +69,8 @@ export function Login() {
           <p>Use the enrolment number, mobile number or email registered with the Bar office.</p>
 
           <div className="segmented" role="group" aria-label="Account type" style={{ marginBottom: 24, width: '100%' }}>
-            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'advocate'} onClick={() => setRole('advocate')}><User /> Advocate</button>
-            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'admin'} onClick={() => setRole('admin')}><ShieldCheck /> Bar office (admin)</button>
+            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'advocate'} onClick={() => { setRole('advocate'); setError(''); }}><User /> Advocate</button>
+            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'admin'} onClick={() => { setRole('admin'); setError(''); }}><ShieldCheck /> Bar office (admin)</button>
           </div>
 
           <form onSubmit={submit} className="grid" style={{ gap: 18 }}>
@@ -108,6 +108,9 @@ export function Login() {
   );
 }
 
+// Registration fields in form order (names match the API, plus the repeat password).
+const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'memberSince', 'mobile', 'email', 'password', 'password2', 'chamber', 'practiceArea'];
+
 export function Register() {
   const nav = useNavigate();
   const toast = useToast();
@@ -119,16 +122,41 @@ export function Register() {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({}); // { chamber: 'Use at most 20 characters.' }
+  const formRef = useRef(null);
 
   useEffect(() => {
     if (plans.length && !plans.some((p) => p.id === plan)) setPlan(plans.find((p) => p.featured)?.id ?? plans[0].id);
   }, [plans, plan]);
 
+  // Mark the rejected fields, say so above the button, and put the cursor in the first one.
+  const showFieldErrors = (errs) => {
+    const count = Object.keys(errs).length;
+    setFieldErrors(errs);
+    setError(count === 1 ? 'Please correct the highlighted field.' : 'Please correct the highlighted fields.');
+    const first = REGISTER_FIELDS.find((k) => errs[k]);
+    requestAnimationFrame(() => formRef.current?.elements.namedItem(first)?.focus());
+  };
+  // Editing a field clears its message (both password fields clear together).
+  const clearFieldError = (e) => {
+    const n = e.target.name;
+    const names = n === 'password' || n === 'password2' ? ['password', 'password2'] : [n];
+    if (!names.some((k) => fieldErrors[k])) return;
+    setFieldErrors((errs) => {
+      const next = { ...errs };
+      names.forEach((k) => delete next[k]);
+      return next;
+    });
+  };
+  const invalid = (name) => (fieldErrors[name] ? { 'aria-invalid': true, 'aria-describedby': `r-err-${name}` } : {});
+  const errorFor = (name) => fieldErrors[name] && <span id={`r-err-${name}`} className="field__error">{fieldErrors[name]}</span>;
+
   const submit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    setFieldErrors({});
     if (f.get('password') !== f.get('password2')) {
-      setError('The two passwords do not match.');
+      showFieldErrors({ password2: 'The two passwords do not match.' });
       return;
     }
     if (!file) {
@@ -158,7 +186,15 @@ export function Register() {
       toast(res.message);
       nav('/login');
     } catch (err) {
-      setError(err.message);
+      // Field problems go under their fields; anything else (duplicate enrolment no., captcha) above the button.
+      const details = err.details ?? [];
+      if (details.length && details.every((d) => REGISTER_FIELDS.includes(d?.field))) {
+        const errs = {};
+        details.forEach((d) => { errs[d.field] ??= d.message; });
+        showFieldErrors(errs);
+      } else {
+        setError(err.message);
+      }
       setResetKey((k) => k + 1);
     } finally {
       setBusy(false);
@@ -175,19 +211,21 @@ export function Register() {
           <h1>Register as a member</h1>
           <p>The Secretary checks every registration, and the President gives the final approval. You can sign in once it is approved.</p>
 
-          <form onSubmit={submit}>
+          {/* maxLength values match the API's limits (backend/src/routes/auth.js registerSchema). */}
+          <form ref={formRef} onSubmit={submit} onInput={clearFieldError}>
             <div className="form-grid">
-              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required autoComplete="name" /></div>
-              <div className="field"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required placeholder="P/1234/2015" /></div>
-              <div className="field"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="2015" /></div>
-              <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><input id="r-since" name="memberSince" className="input" required type="date" max={new Date().toISOString().slice(0, 10)} /><span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
-              <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required type="tel" placeholder="+91" autoComplete="tel" /></div>
-              <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required type="email" autoComplete="email" /></div>
-              <div className="field"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} autoComplete="new-password" /><span className="field__hint">At least 8 characters.</span></div>
-              <div className="field"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} autoComplete="new-password" /></div>
-              <div className="field"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" placeholder="e.g. 41" /></div>
+              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name')}</div>
+              <div className="field"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/1234/2015" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
+              <div className="field"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+              <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><input id="r-since" name="memberSince" className="input" required type="date" max={new Date().toISOString().slice(0, 10)} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
+              <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
+              <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
+              <div className="field"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
+              <div className="field"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
+              <div className="field"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber') || <span className="field__hint">Up to 20 characters.</span>}</div>
               <div className="field"><label htmlFor="r-area">Main practice area</label>
-                <select id="r-area" name="practiceArea" className="select">{PRACTICE_AREAS.map((a) => <option key={a}>{a}</option>)}</select>
+                <select id="r-area" name="practiceArea" className="select" {...invalid('practiceArea')}>{PRACTICE_AREAS.map((a) => <option key={a}>{a}</option>)}</select>
+                {errorFor('practiceArea')}
               </div>
               <div className="field span-2">
                 <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>

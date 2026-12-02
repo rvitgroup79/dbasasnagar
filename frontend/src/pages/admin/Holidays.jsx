@@ -3,10 +3,11 @@ import { CalendarPlus, Pencil, Trash2, Upload } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { HOLIDAY_TYPES } from '../../config/constants';
 import { fmtDate, fmtDay } from '../../lib/dates';
-import { AppHead, Async, Drawer, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, useConfirm, useToast } from '../../components/ui';
 
 export default function Holidays() {
   const toast = useToast();
+  const confirm = useConfirm();
   const q = useApi('/holidays');
   const thisYear = String(new Date().getFullYear());
   const [year, setYear] = useState(thisYear);
@@ -14,7 +15,7 @@ export default function Holidays() {
   const [busyId, setBusyId] = useState(null);
 
   const remove = async (h) => {
-    if (!window.confirm(`Delete “${h.name}” (${fmtDate(h.date)}) from the calendar?`)) return;
+    if (!(await confirm({ message: `Delete “${h.name}” (${fmtDate(h.date)}) from the calendar?`, confirmLabel: 'Delete', danger: true }))) return;
     setBusyId(h.id);
     try {
       await api.del(`/holidays/${h.id}`);

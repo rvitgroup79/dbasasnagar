@@ -3,13 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, CalendarCheck, Pencil, Trash2, X } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { fmtDate, relative } from '../../lib/dates';
-import { ErrorState, Loading, StatusBadge, useToast } from '../../components/ui';
+import { ErrorState, Loading, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import CaseForm from './CaseForm';
 
 export default function CaseDetail() {
   const { id } = useParams();
   const nav = useNavigate();
   const toast = useToast();
+  const confirm = useConfirm();
   const q = useApi(`/diary/cases/${id}`);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -21,7 +22,7 @@ export default function CaseDetail() {
   const history = c.history || [];
 
   const remove = async () => {
-    if (!window.confirm(`Delete ${c.caseNo} — ${c.title} and its hearing history from your diary?`)) return;
+    if (!(await confirm({ message: `Delete ${c.caseNo} — ${c.title} and its hearing history from your diary?`, confirmLabel: 'Delete', danger: true }))) return;
     setBusy(true);
     try {
       await api.del(`/diary/cases/${c.id}`);
@@ -34,7 +35,7 @@ export default function CaseDetail() {
   };
 
   const removeHearing = async (h) => {
-    if (!window.confirm(`Remove the hearing of ${fmtDate(h.date)} from the history? The case dates are not changed.`)) return;
+    if (!(await confirm({ message: `Remove the hearing of ${fmtDate(h.date)} from the history? The case dates are not changed.`, confirmLabel: 'Remove', danger: true }))) return;
     try {
       await api.del(`/diary/cases/${c.id}/hearings/${h.id}`);
       toast('Hearing removed from history.');

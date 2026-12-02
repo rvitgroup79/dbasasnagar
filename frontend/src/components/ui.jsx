@@ -107,6 +107,58 @@ export function Modal({ title, subtitle, onClose, children, footer }) {
   );
 }
 
+/* ── Confirm dialog (instead of the browser's window.confirm / prompt) ── */
+const ConfirmCtx = createContext(async () => false);
+/**
+ * const confirm = useConfirm();
+ * if (!(await confirm('Delete this photo?'))) return;
+ * await confirm({ title: 'Disable sign-in?', message: '…', confirmLabel: 'Disable', danger: true });
+ * const reason = await confirm({ title, message, input: { label: 'Reason (optional)' } }); // text, or null if cancelled
+ */
+export const useConfirm = () => useContext(ConfirmCtx);
+
+export function ConfirmProvider({ children }) {
+  const [dialog, setDialog] = useState(null);
+  const confirm = useCallback((opts) => new Promise((resolve) => {
+    setDialog({ ...(typeof opts === 'string' ? { message: opts } : opts), resolve });
+  }), []);
+  const done = (value) => {
+    dialog?.resolve(value);
+    setDialog(null);
+  };
+  return (
+    <ConfirmCtx.Provider value={confirm}>
+      {children}
+      {dialog && <ConfirmDialog {...dialog} onDone={done} />}
+    </ConfirmCtx.Provider>
+  );
+}
+
+function ConfirmDialog({ title = 'Please confirm', message, confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false, input, onDone }) {
+  const [text, setText] = useState(input?.defaultValue ?? '');
+  const cancel = () => onDone(input ? null : false);
+  return (
+    <Modal title={title} onClose={cancel}
+      footer={(
+        <>
+          {/* Destructive actions start on Cancel, so a stray Enter doesn't delete anything. */}
+          <button type="button" className="btn" onClick={cancel} autoFocus={danger && !input}>{cancelLabel}</button>
+          <button type="submit" form="confirm-dialog" className={`btn ${danger ? 'btn--danger' : 'btn--primary'}`} autoFocus={!danger && !input}>{confirmLabel}</button>
+        </>
+      )}>
+      <form id="confirm-dialog" onSubmit={(e) => { e.preventDefault(); onDone(input ? text.trim() : true); }}>
+        {message && <p style={{ margin: 0 }}>{message}</p>}
+        {input && (
+          <div className="field" style={{ marginTop: message ? 16 : 0 }}>
+            <label htmlFor="confirm-input">{input.label}</label>
+            <input id="confirm-input" className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={input.placeholder} maxLength={input.maxLength ?? 300} autoFocus />
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
 /* ── Small pieces ─────────────────────────────────────────── */
 const STATUS_TONE = {
   Active: 'ok', Adjourned: 'warn', Reserved: 'info', Disposed: 'ink',

@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Filter, Pencil,
 import { fmtDate, inr, iso, today } from '../../lib/dates';
 import { api, download, formData, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { AppHead, Async, Drawer, Modal, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, Modal, useConfirm, useToast } from '../../components/ui';
 import { Legend, MonthBars } from './Dashboard';
 
 const TEMPLATE_COLS = ['Date (DD-MM-YYYY)', 'Head', 'Particulars', 'Amount', 'Mode', 'Voucher No.'];
@@ -128,10 +128,11 @@ function EntryDrawer({ entry, heads, onClose, onSaved }) {
 
 function Uploads({ canManage, onChange }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const q = useApi('/admin/accounts/imports');
   const [busy, setBusy] = useState(null);
   const undo = async (u) => {
-    if (!window.confirm(`Remove all ${u.rows} entries added by “${u.fileName}”?`)) return;
+    if (!(await confirm({ message: `Remove all ${u.rows} entries added by “${u.fileName}”?`, confirmLabel: 'Remove', danger: true }))) return;
     setBusy(u.id);
     try { await api.del(`/admin/accounts/imports/${u.id}`); toast(`Upload removed — ${u.rows} entries deleted.`); q.reload(); onChange(); } catch (err) { toast.error(err); } finally { setBusy(null); }
   };
@@ -164,6 +165,7 @@ function Uploads({ canManage, onChange }) {
 
 export default function Accounts() {
   const toast = useToast();
+  const confirm = useConfirm();
   const { can } = useAuth();
   const canManage = can('accounts.manage');
   const fys = fyOptions();
@@ -200,7 +202,7 @@ export default function Accounts() {
     try { await download(`/admin/accounts/export${qs(filters)}`, 'dba-accounts.xlsx'); } catch (err) { toast.error(err); } finally { setExporting(false); }
   };
   const remove = async (r) => {
-    if (!window.confirm(`Delete ${r.head} ${inr(r.amount)} on ${fmtDate(r.date)}?`)) return;
+    if (!(await confirm({ message: `Delete ${r.head} ${inr(r.amount)} on ${fmtDate(r.date)}?`, confirmLabel: 'Delete', danger: true }))) return;
     setBusy(r.id);
     try { await api.del(`/admin/accounts/${r.id}`); toast('Entry deleted.'); refresh(); } catch (err) { toast.error(err); } finally { setBusy(null); }
   };

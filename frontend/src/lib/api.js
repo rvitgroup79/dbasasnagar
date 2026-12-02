@@ -1,7 +1,7 @@
 // Talks to the Node.js API. Every path is relative to /api, which Vite (dev)
 // or Nginx / Vercel rewrites (production) forward to the backend.
 // The session is an httpOnly cookie, so nothing is stored in the browser.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export class ApiError extends Error {
   constructor(message, status, details) {
@@ -21,6 +21,17 @@ export function qs(params = {}) {
   return s ? `?${s}` : '';
 }
 
+/** API field name → words for messages: "practiceArea" → "Practice area", "rows.2.amount" → "Amount (row 3)". */
+export function fieldLabel(path) {
+  const parts = String(path).split('.');
+  const name = [...parts].reverse().find((p) => !/^\d+$/.test(p)) ?? String(path);
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  const row = parts.find((p) => /^\d+$/.test(p));
+  return words.charAt(0).toUpperCase() + words.slice(1) + (row === undefined ? '' : ` (row ${Number(row) + 1})`);
+}
+
+const sentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
+
 async function request(method, path, body, { signal } = {}) {
   const opts = { method, credentials: 'same-origin', headers: { Accept: 'application/json' }, signal };
   if (body instanceof FormData) opts.body = body;
@@ -39,8 +50,11 @@ async function request(method, path, body, { signal } = {}) {
   const data = isJson ? await res.json().catch(() => null) : null;
   if (!res.ok) {
     if (res.status === 401) window.dispatchEvent(new Event('dba:unauthorized'));
-    const detail = data?.details?.length && data.details[0]?.message ? ` (${data.details.map((d) => (d.field ? `${d.field}: ${d.message}` : d.message)).slice(0, 3).join('; ')})` : '';
-    throw new ApiError((data?.error || `Request failed (${res.status})`) + (res.status === 400 ? detail : ''), res.status, data?.details);
+    // "Please correct the details below. Chamber: Use at most 20 characters."
+    const detail = res.status === 400 && data?.details?.length && data.details[0]?.message
+      ? ` ${data.details.slice(0, 3).map((d) => (d.field ? `${fieldLabel(d.field)}: ${sentence(d.message)}` : sentence(d.message))).join(' ')}`
+      : '';
+    throw new ApiError((data?.error || `Request failed (${res.status})`) + detail, res.status, data?.details);
   }
   return data;
 }
@@ -98,20 +112,21 @@ export async function openFile(path) {
 export function useApi(path, { keepPrevious = true } = {}) {
   const [state, setState] = useState({ data: undefined, loading: Boolean(path), error: null });
   const [tick, setTick] = useState(0);
-  const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
 
   useEffect(() => {
     if (!path) {
       setState({ data: undefined, loading: false, error: null });
       return undefined;
     }
-    const ctrl = new AbortController();
+    // When the screen closes or the path changes, the old request is left to finish and its
+    // result is ignored (not aborted). Aborting made React StrictMode's dev-only double mount
+    // show up in DevTools as a red "canceled" copy of every request.
+    let current = true;
     setState((s) => ({ data: keepPrevious ? s.data : undefined, loading: true, error: null }));
-    api.get(path, { signal: ctrl.signal })
-      .then((data) => { if (mounted.current) setState({ data, loading: false, error: null }); })
-      .catch((error) => { if (error.name !== 'AbortError' && mounted.current) setState((s) => ({ ...s, loading: false, error })); });
-    return () => ctrl.abort();
+    api.get(path)
+      .then((data) => { if (current) setState({ data, loading: false, error: null }); })
+      .catch((error) => { if (current) setState((s) => ({ ...s, loading: false, error })); });
+    return () => { current = false; };
   }, [path, tick, keepPrevious]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);

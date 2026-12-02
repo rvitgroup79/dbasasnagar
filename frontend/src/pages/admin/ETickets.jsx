@@ -3,7 +3,7 @@ import { CalendarDays, Download, IndianRupee, Pencil, Plus, Save, Ticket, Trash2
 import { fmtDate, inr, iso, today } from '../../lib/dates';
 import { api, download, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { AppHead, Async, Drawer, Stat, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, Stat, useConfirm, useToast } from '../../components/ui';
 
 const rowTotal = (types, r) => types.reduce((s, t) => s + (r[t.id] ?? 0), 0);
 
@@ -39,11 +39,12 @@ function PricesDrawer({ types, onClose, onSaved }) {
 
 function RecentEntries({ canDelete, version, onChange }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const from = iso(new Date(today().getTime() - 6 * 86400000));
   const q = useApi(`/admin/etickets/sales?from=${from}&v=${version}`);
   const [busy, setBusy] = useState(null);
   const remove = async (s) => {
-    if (!window.confirm(`Delete ${s.quantity} ${s.typeName} on ${fmtDate(s.date)}?`)) return;
+    if (!(await confirm({ message: `Delete ${s.quantity} ${s.typeName} on ${fmtDate(s.date)}?`, confirmLabel: 'Delete', danger: true }))) return;
     setBusy(s.id);
     try { await api.del(`/admin/etickets/sales/${s.id}`); toast('Entry deleted.'); onChange(); } catch (err) { toast.error(err); } finally { setBusy(null); }
   };

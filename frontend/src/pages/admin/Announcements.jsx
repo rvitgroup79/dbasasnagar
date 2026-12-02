@@ -4,7 +4,7 @@ import { api, formData, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { fmtDate, iso, today } from '../../lib/dates';
 import { NOTICE_TAGS } from '../../config/constants';
-import { AppHead, Async, Drawer, Loading, Modal, StatusBadge, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, Loading, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
 
 const DRAFT_KEY = 'dba:notice-draft';
 const BLANK = { tag: 'General', title: '', body: '', date: '' };
@@ -223,6 +223,7 @@ export default function Announcements() {
 
 function NoticeDrawer({ id, audiences, live, canRes, canWa, onClose, onChanged, onDeleted }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const q = useApi(`/notices/${encodeURIComponent(id)}`);
   const [edit, setEdit] = useState(null);
   const [file, setFile] = useState(null);
@@ -253,8 +254,8 @@ function NoticeDrawer({ id, audiences, live, canRes, canWa, onClose, onChanged, 
     onChanged();
   });
 
-  const remove = () => {
-    if (!window.confirm(`Delete ${n.no}? It will be removed from the website notice board.`)) return;
+  const remove = async () => {
+    if (!(await confirm({ message: `Delete ${n.no}? It will be removed from the website notice board.`, confirmLabel: 'Delete', danger: true }))) return;
     run('del', async () => {
       await api.del(`/notices/${n.id}`);
       toast('Notice deleted.');

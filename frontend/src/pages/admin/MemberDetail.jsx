@@ -7,7 +7,7 @@ import { api, openFile, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
 import { BLOOD_GROUPS, PRACTICE_AREAS } from '../../config/constants';
-import { Drawer, ErrorState, Loading, StatusBadge, useToast } from '../../components/ui';
+import { Drawer, ErrorState, Loading, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import { NoPhoto } from '../../components/PersonCard';
 
 const MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
@@ -152,6 +152,7 @@ export function RecordPayment({ m, plans, onClose, onSaved }) {
 export default function MemberDetail() {
   const { id } = useParams();
   const toast = useToast();
+  const confirm = useConfirm();
   const { can } = useAuth();
   const q = useApi(`/admin/members/${id}`);
   const plans = useApi('/payments/plans');
@@ -168,7 +169,7 @@ export default function MemberDetail() {
   const m = q.data;
 
   const resetPassword = async () => {
-    if (!window.confirm(`Set a new temporary password for ${adv(m.name)}? Their current password will stop working.`)) return;
+    if (!(await confirm({ message: `Set a new temporary password for ${adv(m.name)}? Their current password will stop working.`, confirmLabel: 'Set new password', danger: true }))) return;
     setBusy(true);
     try {
       const res = await api.post(`/admin/members/${m.id}/reset-password`);
@@ -177,7 +178,15 @@ export default function MemberDetail() {
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
   const setStatus = async (status) => {
-    const reason = status === 'SUSPENDED' ? window.prompt('Reason for suspending (optional):', '') : '';
+    const reason = status === 'SUSPENDED'
+      ? await confirm({
+        title: `Suspend ${adv(m.name)}?`,
+        message: 'They are signed out at once and cannot sign in until the membership is reactivated.',
+        input: { label: 'Reason for suspending (optional)', placeholder: 'e.g. Dues unpaid', maxLength: 300 },
+        confirmLabel: 'Suspend',
+        danger: true,
+      })
+      : '';
     if (reason === null) return;
     setBusy(true);
     try {

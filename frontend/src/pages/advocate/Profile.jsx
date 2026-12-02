@@ -128,7 +128,8 @@ function ProfileForm({ m, onSaved }) {
   );
 }
 
-function ChangePassword({ value: v, setValue, onClose }) {
+/** Also used by the Bar office's My Account page (pages/admin/MyAccount.jsx). */
+export function ChangePassword({ value: v, setValue, onClose }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setValue((x) => ({ ...x, [k]: e.target.value }));

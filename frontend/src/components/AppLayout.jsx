@@ -82,6 +82,13 @@ const NAV = {
           { to: '/admin/settings', label: 'Site Settings', icon: Settings, perm: 'settings.edit' },
         ],
       },
+      {
+        label: 'My account',
+        items: [
+          // Every Bar office role: own contact details, photo and password.
+          { to: '/admin/account', label: 'My Account', icon: User },
+        ],
+      },
     ],
   },
 };
@@ -164,14 +171,14 @@ export default function AppLayout({ role }) {
             {role === 'advocate' && user.isAdmin && <Link to="/admin"><ShieldCheck /> Admin panel</Link>}
             <button type="button" className="sidebar__signout" onClick={signOut}><LogOut /> Sign out</button>
           </nav>
-          <div className="sidebar__user">
+          <Link to={role === 'admin' ? '/admin/account' : '/diary/profile'} className="sidebar__user" title="My account">
             {user.photo
               ? <img src={user.photo} alt="" className="sidebar__photo" />
               : role === 'advocate'
                 ? <NoPhoto name={user.name} className="sidebar__photo" />
                 : <span className="avatar">{initials(user.name)}</span>}
             <div><strong>{role === 'advocate' || user.enrolment ? adv(user.name) : user.name}</strong><span>{meta}</span></div>
-          </div>
+          </Link>
         </div>
       </aside>
 

@@ -27,8 +27,8 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('dba:unauthorized', onUnauthorized);
   }, []);
 
-  const login = useCallback(async ({ identifier, password, recaptchaToken }) => {
-    const res = await api.post('/auth/login', { identifier, password, recaptchaToken });
+  const login = useCallback(async ({ identifier, password, recaptchaToken, as }) => {
+    const res = await api.post('/auth/login', { identifier, password, recaptchaToken, as });
     setUser(res.user);
     return res;
   }, []);

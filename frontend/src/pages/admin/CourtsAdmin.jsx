@@ -3,7 +3,7 @@ import { Camera, Plus, Save, Trash2 } from 'lucide-react';
 import { api, formData, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { daysFrom, fmtDate, iso, today } from '../../lib/dates';
-import { AppHead, Async, Drawer, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, useConfirm, useToast } from '../../components/ui';
 
 const STATIONS = ['SAS Nagar', 'Kharar', 'Dera Bassi'];
 const FIELDS = ['name', 'designation', 'room', 'location'];
@@ -72,6 +72,7 @@ export default function CourtsAdmin() {
 
 function OfficersTab({ groups, source, edits, setEdits, canEdit, reload }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(null);
   const [adding, setAdding] = useState(false);
   const val = (o, k) => (edits[o.id] && k in edits[o.id] ? edits[o.id][k] : o[k]) ?? '';
@@ -94,7 +95,7 @@ function OfficersTab({ groups, source, edits, setEdits, canEdit, reload }) {
   };
 
   const remove = async (o) => {
-    if (!window.confirm(`Remove ${o.name} from the list (e.g. after a transfer)? Past leave records are kept.`)) return;
+    if (!(await confirm({ message: `Remove ${o.name} from the list (e.g. after a transfer)? Past leave records are kept.`, confirmLabel: 'Remove', danger: true }))) return;
     setBusy(o.id);
     try {
       await api.del(`/judges/${encodeURIComponent(o.id)}`);
@@ -190,6 +191,7 @@ function OfficerForm({ groups, onClose, onSaved }) {
 
 function LeaveTab({ q, officers, canEdit }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState(null);
 
@@ -212,7 +214,7 @@ function LeaveTab({ q, officers, canEdit }) {
   };
 
   const remove = async (l) => {
-    if (!window.confirm(`Remove the leave entry for ${l.name}?`)) return;
+    if (!(await confirm({ message: `Remove the leave entry for ${l.name}?`, confirmLabel: 'Remove', danger: true }))) return;
     setBusyId(l.id);
     try {
       await api.del(`/judges/leaves/${l.id}`);
@@ -265,6 +267,7 @@ function LeaveTab({ q, officers, canEdit }) {
 
 function LokTab({ q, canEdit }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [busyId, setBusyId] = useState(null);
   const [adding, setAdding] = useState(false);
 
@@ -277,8 +280,8 @@ function LokTab({ q, canEdit }) {
     if (!date || date === l.date) return;
     run(l.id, () => api.patch(`/lok-adalat/${l.id}`, { date }), `${l.no} Lok Adalat moved to ${fmtDate(date)}.`);
   };
-  const remove = (l) => {
-    if (!window.confirm(`Remove the ${l.no} Lok Adalat (${fmtDate(l.date)})?`)) return;
+  const remove = async (l) => {
+    if (!(await confirm({ message: `Remove the ${l.no} Lok Adalat (${fmtDate(l.date)})?`, confirmLabel: 'Remove', danger: true }))) return;
     run(l.id, () => api.del(`/lok-adalat/${l.id}`), 'Lok Adalat date removed.');
   };
   const add = async (e) => {

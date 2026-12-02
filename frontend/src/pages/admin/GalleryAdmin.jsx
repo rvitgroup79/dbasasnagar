@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, Check, Eye, FolderPlus, ImagePlus, Pencil, Trash2 } from 'lucide-react';
 import { api, formData, useApi } from '../../lib/api';
-import { AppHead, Async, Drawer, useToast } from '../../components/ui';
+import { AppHead, Async, Drawer, useConfirm, useToast } from '../../components/ui';
 
 const MAX_PER_UPLOAD = 20;
 
@@ -58,6 +58,7 @@ export default function GalleryAdmin() {
 
 function AlbumView({ album, onBack, onEdit, onChange, reload, onDeleted }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(null);
 
@@ -78,7 +79,7 @@ function AlbumView({ album, onBack, onEdit, onChange, reload, onDeleted }) {
   };
 
   const delPhoto = async (p) => {
-    if (!window.confirm('Delete this photo from the gallery?')) return;
+    if (!(await confirm({ message: 'Delete this photo from the gallery?', confirmLabel: 'Delete', danger: true }))) return;
     setBusy(p.id);
     try {
       await api.del(`/gallery/${encodeURIComponent(album.id)}/photos/${p.id}`);
@@ -92,7 +93,7 @@ function AlbumView({ album, onBack, onEdit, onChange, reload, onDeleted }) {
   };
 
   const delAlbum = async () => {
-    if (!window.confirm(`Delete the album “${album.title}” and all ${album.count} photos? This cannot be undone.`)) return;
+    if (!(await confirm({ message: `Delete the album “${album.title}” and all ${album.count} photos? This cannot be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     setBusy('album');
     try {
       await api.del(`/gallery/${encodeURIComponent(album.id)}`);
