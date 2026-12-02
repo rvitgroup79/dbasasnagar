@@ -1,11 +1,13 @@
 // The signed-in member's own profile (e-Diary → My Profile).
 import { Router } from 'express';
 import { z } from 'zod';
-import { HttpError, parse, zBool, zOptText } from '../lib/http.js';
+import { isAdminRole } from '../config/permissions.js';
+import { HttpError, parse, zBool, zOptText, zText } from '../lib/http.js';
 import { adminMember, normaliseMobile } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
+import { logActivity } from '../services/activity.js';
 import { paidUntil } from '../services/payments.js';
 
 const router = Router();
@@ -16,6 +18,7 @@ router.get('/', async (req, res) => {
 });
 
 const profileSchema = z.object({
+  name: zText(120), // Bar office users only — see below
   mobile: z.string().optional().transform((v) => (v === undefined ? undefined : normaliseMobile(v))),
   email: z.email().max(120).optional().transform((s) => s?.toLowerCase()),
   chamber: zOptText(20),
@@ -31,8 +34,14 @@ const profileSchema = z.object({
 router.patch('/', async (req, res) => {
   const data = parse(profileSchema, req.body);
   if ('mobile' in req.body && !data.mobile) throw new HttpError(400, 'Enter a 10-digit mobile number');
-  // Name, enrolment no. and "member since" are changed only by the Bar office.
+  // An advocate's name must match the enrolment certificate, so only the Bar office changes it
+  // (Members page). Bar office users may correct their own name here. Enrolment no. and
+  // "member since" are never changed here.
+  if (data.name !== undefined && !isAdminRole(req.user.role)) throw new HttpError(403, 'Contact the Bar office to change your name.');
   const user = await prisma.user.update({ where: { id: req.user.id }, data });
+  if (data.name !== undefined && data.name !== req.user.name) {
+    await logActivity(req, { user, module: 'Admin users', action: 'Changed own name', detail: `${req.user.name} → ${user.name}` });
+  }
   res.json(adminMember(user));
 });
 

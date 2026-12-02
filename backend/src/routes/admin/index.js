@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
-import { ADMIN_ROLES, PERMISSIONS, ROLE_LABEL, can, permissionsFor } from '../../config/permissions.js';
+import { ADMIN_ROLES, PERMISSIONS, PERMISSION_INFO, ROLE_LABEL, ROLE_NOTE, can, permissionsFor } from '../../config/permissions.js';
 import { HttpError, ilike, notFound, paging, parse, zText } from '../../lib/http.js';
 import { addDays, financialYear, istDateTime, monthEnd, monthStart, toDate, today, ymd } from '../../lib/dates.js';
 import { membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
@@ -189,6 +189,7 @@ router.get('/activity', requirePermission('activity.view'), async (req, res) => 
 
 const userOut = (u) => ({
   id: u.id, name: u.name, photo: u.photoUrl, role: u.role, roleLabel: ROLE_LABEL[u.role], login: u.username ?? u.enrolmentNo ?? u.mobile,
+  isMember: Boolean(u.enrolmentNo), // an advocate holding an office (vs. an office-only login)
   status: u.status, last: u.lastLoginAt ? istDateTime(u.lastLoginAt) : 'Never',
 });
 
@@ -196,7 +197,9 @@ router.get('/users', requirePermission('users.manage'), async (_req, res) => {
   const rows = await prisma.user.findMany({ where: { role: { in: ADMIN_ROLES } }, orderBy: [{ role: 'desc' }, { name: 'asc' }] });
   res.json({
     users: rows.map(userOut),
-    roles: ADMIN_ROLES.map((r) => ({ id: r, label: ROLE_LABEL[r], permissions: Object.keys(PERMISSIONS).filter((p) => can(r, p)) })),
+    roles: ADMIN_ROLES.map((r) => ({ id: r, label: ROLE_LABEL[r], note: ROLE_NOTE[r], permissions: Object.keys(PERMISSIONS).filter((p) => can(r, p)) })),
+    // Every permission, in config order, for the "What each role can do" table.
+    permissions: Object.keys(PERMISSIONS).map((id) => ({ id, ...PERMISSION_INFO[id] })),
   });
 });
 
@@ -235,6 +238,23 @@ router.post('/users/:id/disable', requirePermission('users.manage'), async (req,
   const updated = await prisma.user.update({ where: { id: u.id }, data: { status: u.status === 'SUSPENDED' ? 'APPROVED' : 'SUSPENDED' } });
   await logActivity(req, { module: 'Admin users', action: updated.status === 'SUSPENDED' ? 'Disabled user' : 'Enabled user', detail: u.name });
   res.json(userOut(updated));
+});
+
+/**
+ * Delete an office login for good. Bar members who hold an office are not deleted
+ * here (that would erase their member record and diary): change their role to Advocate.
+ * The activity log keeps the person's name; notices, payments etc. they recorded stay.
+ */
+router.delete('/users/:id', requirePermission('users.manage'), async (req, res) => {
+  const u = await prisma.user.findUnique({ where: { id: req.params.id }, include: { _count: { select: { payments: true } } } });
+  if (!u || !ADMIN_ROLES.includes(u.role)) throw notFound('Admin user');
+  if (u.id === req.user.id) throw new HttpError(400, 'You cannot delete your own account.');
+  if (u.role === 'PRESIDENT') throw new HttpError(400, 'The President’s account cannot be deleted.');
+  if (u.enrolmentNo) throw new HttpError(400, `${u.name} is a member of the Bar. To take away admin access, change their role to Advocate. Their member account stays.`);
+  if (u._count.payments) throw new HttpError(409, `${u.name} has subscription payments on record, so the account cannot be deleted. Disable it instead.`);
+  await prisma.user.delete({ where: { id: u.id } });
+  await logActivity(req, { module: 'Admin users', action: 'Deleted user', detail: `${u.name} (${u.username ?? u.mobile ?? u.id}) — ${ROLE_LABEL[u.role]}` });
+  res.json({ ok: true, name: u.name });
 });
 
 /** Find members to promote to a role. */

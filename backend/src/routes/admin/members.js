@@ -8,6 +8,7 @@ import { HttpError, ilike, notFound, paging, parse, zBool, zDate, zInt, zOptDate
 import { adminMember, membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
 import { istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
+import { can } from '../../config/permissions.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { upload } from '../../middleware/upload.js';
 import { logActivity } from '../../services/activity.js';
@@ -102,8 +103,19 @@ router.get('/import/template', requirePermission('members.import'), async (_req,
   res.send(Buffer.from(await wb.xlsx.writeBuffer()));
 });
 
+/**
+ * The member a /:id route acts on. Only advocates: Bar office accounts (President,
+ * Secretary, Treasurer, office staff) are managed by the President on Admin Users, so
+ * other roles cannot open, edit, suspend or reset them through the Members pages.
+ */
+async function findMember(req, query = {}) {
+  const u = await prisma.user.findUnique({ where: { id: req.params.id }, ...query });
+  if (!u || (u.role !== 'ADVOCATE' && !can(req.user.role, 'users.manage'))) throw notFound('Member');
+  return u;
+}
+
 router.get('/:id', requirePermission('members.view'), async (req, res) => {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id }, include: withPeople });
+  const u = await findMember(req, { include: withPeople });
   if (!u) throw notFound('Member');
   const [payments, until, cases] = await Promise.all([
     prisma.payment.findMany({ where: { userId: u.id, status: { in: ['PAID', 'SUBMITTED'] } }, orderBy: { createdAt: 'desc' }, take: 24, include: { recordedBy: { select: { name: true } } } }),
@@ -123,14 +135,14 @@ router.get('/:id', requirePermission('members.view'), async (req, res) => {
 
 /** The uploaded enrolment certificate — private, admins only. */
 router.get('/:id/document', requirePermission('members.view'), async (req, res) => {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id }, select: { enrolmentDoc: true } });
+  const u = await findMember(req, { select: { role: true, enrolmentDoc: true } });
   if (!u?.enrolmentDoc) throw notFound('Document');
   res.sendFile(u.enrolmentDoc, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing on server' }); });
 });
 
 /** Step 1 — Secretary recommends. */
 router.post('/:id/recommend', requirePermission('members.recommend'), async (req, res) => {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  const u = await findMember(req);
   if (!u) throw notFound('Member');
   if (u.status !== 'PENDING') throw new HttpError(400, 'Only new registrations waiting for the Secretary can be recommended.');
   const updated = await prisma.user.update({
@@ -144,7 +156,7 @@ router.post('/:id/recommend', requirePermission('members.recommend'), async (req
 
 /** Step 2 — President gives final approval. */
 router.post('/:id/approve', requirePermission('members.approve'), async (req, res) => {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  const u = await findMember(req);
   if (!u) throw notFound('Member');
   if (u.status !== 'RECOMMENDED') {
     throw new HttpError(400, u.status === 'PENDING' ? 'The Secretary must recommend this registration first.' : 'This registration is not waiting for approval.');
@@ -161,7 +173,7 @@ router.post('/:id/approve', requirePermission('members.approve'), async (req, re
 
 router.post('/:id/reject', requirePermission('members.recommend'), async (req, res) => {
   const { reason } = parse(z.object({ reason: zText(300) }), req.body);
-  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  const u = await findMember(req);
   if (!u) throw notFound('Member');
   if (!['PENDING', 'RECOMMENDED'].includes(u.status)) throw new HttpError(400, 'Only registrations in the approval queue can be rejected.');
   const updated = await prisma.user.update({ where: { id: u.id }, data: { status: 'REJECTED', rejectionReason: reason }, include: withPeople });
@@ -172,7 +184,7 @@ router.post('/:id/reject', requirePermission('members.recommend'), async (req, r
 /** Suspend / reactivate an approved member (President). */
 router.post('/:id/status', requirePermission('members.approve'), async (req, res) => {
   const { status, reason } = parse(z.object({ status: z.enum(['APPROVED', 'SUSPENDED']), reason: zOptText(300) }), req.body);
-  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  const u = await findMember(req);
   if (!u) throw notFound('Member');
   if (!['APPROVED', 'SUSPENDED'].includes(u.status)) throw new HttpError(400, 'Use approve / reject for registrations in the queue.');
   const updated = await prisma.user.update({ where: { id: u.id }, data: { status }, include: withPeople });
@@ -200,6 +212,7 @@ const editSchema = z.object({
 router.patch('/:id', requirePermission('members.edit'), async (req, res) => {
   const b = parse(editSchema, req.body);
   const data = { ...b, memberSince: b.memberSince === undefined ? undefined : toDate(b.memberSince) };
+  await findMember(req);
   const u = await prisma.user.update({ where: { id: req.params.id }, data, include: withPeople });
   await logActivity(req, { module: 'Members', action: 'Edited member', detail: `${label(u)} — ${Object.keys(b).join(', ')}` });
   res.json(adminMember(u));
@@ -207,7 +220,7 @@ router.patch('/:id', requirePermission('members.edit'), async (req, res) => {
 
 /** Sets a one-time password the office gives to the member (shown once). */
 router.post('/:id/reset-password', requirePermission('members.edit'), async (req, res) => {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  const u = await findMember(req);
   if (!u) throw notFound('Member');
   if (u.role === 'PRESIDENT' && req.user.role !== 'PRESIDENT') throw new HttpError(403, 'Only the President can reset this password.');
   const temp = crypto.randomBytes(6).toString('base64url');

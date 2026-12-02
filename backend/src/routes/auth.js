@@ -46,12 +46,25 @@ router.post('/login', limiter, async (req, res) => {
     identifier: zText(120),
     password: z.string().min(1).max(200),
     recaptchaToken: z.string().optional(),
+    // The sign-in page's tab: "Bar office (admin)" or "Advocate".
+    as: z.enum(['admin', 'advocate']).optional(),
   }), req.body);
   await verifyRecaptcha(body.recaptchaToken, req.ip);
 
   const user = await findByIdentifier(body.identifier);
   const ok = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !ok) throw new HttpError(401, 'Wrong enrolment number / mobile or password.');
+
+  // Each tab is for its own kind of account (checked only after the password, so it
+  // reveals nothing to someone who doesn't have it). Office-bearers who are also
+  // members (they have an enrolment no.) may use the Advocate tab to open their diary.
+  const admin = isAdminRole(user.role);
+  if (body.as === 'admin' && !admin) {
+    throw new HttpError(403, 'This is an advocate account. Please sign in on the Advocate tab.');
+  }
+  if (body.as === 'advocate' && admin && !user.enrolmentNo) {
+    throw new HttpError(403, 'This is a Bar office account. Please sign in on the Bar office (admin) tab.');
+  }
 
   const blocked = {
     PENDING: 'Your registration is waiting for the Secretary’s approval.',
@@ -64,7 +77,7 @@ router.post('/login', limiter, async (req, res) => {
   const updated = await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   setSession(res, updated);
   await logActivity(req, { user: updated, module: 'Sign-in', action: 'Signed in', detail: req.get('user-agent')?.slice(0, 120) ?? null });
-  res.json({ user: sessionUser(updated), redirect: isAdminRole(updated.role) ? '/admin' : '/diary' });
+  res.json({ user: sessionUser(updated), redirect: admin && body.as !== 'advocate' ? '/admin' : '/diary' });
 });
 
 router.post('/logout', (req, res) => {

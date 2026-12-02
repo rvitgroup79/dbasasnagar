@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { HttpError, notFound, parse, zBool, zDate, zInt, zOptDate, zOptText, zText } from '../lib/http.js';
 import { istDateTime, toDate, today, ymd } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
+import { can } from '../config/permissions.js';
 import { requirePermission } from '../middleware/auth.js';
 import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
@@ -28,7 +29,8 @@ const eventOut = (e) => ({
 });
 
 router.get('/events', async (req, res) => {
-  const where = req.query.all && req.user ? {} : { published: true };
+  // Drafts (published: false) only for people who edit events.
+  const where = req.query.all && req.user && can(req.user.role, 'calendar.edit') ? {} : { published: true };
   if (req.query.when === 'upcoming') where.date = { gte: toDate(today()) };
   if (req.query.when === 'past') where.date = { lt: toDate(today()) };
   const rows = await prisma.event.findMany({ where, orderBy: { date: req.query.when === 'upcoming' ? 'asc' : 'desc' } });
@@ -37,7 +39,7 @@ router.get('/events', async (req, res) => {
 
 router.get('/events/:id', async (req, res) => {
   const e = await prisma.event.findUnique({ where: { id: req.params.id } });
-  if (!e || (!e.published && !req.user)) throw notFound('Event');
+  if (!e || (!e.published && !(req.user && can(req.user.role, 'calendar.edit')))) throw notFound('Event');
   res.json(eventOut(e));
 });
 

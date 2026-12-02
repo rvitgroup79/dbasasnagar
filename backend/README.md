@@ -22,7 +22,7 @@ npm run db:seed               # load the frontend's sample data (wipes all table
 npm run dev                   # http://localhost:8000  (restarts on file changes)
 ```
 
-Then run the frontend (`cd ../frontend && npm run dev`; add `-- --host` to open it from other devices on the network). Vite forwards `/api` and `/uploads` to port 8000.
+Then run the frontend (`cd ../frontend && npm run dev`; add `-- --host` to open it from other devices on the network). Vite forwards `/api` and `/uploads` to `VITE_API_URL` in `frontend/.env` (default `http://localhost:8000`; keep it in step with `PORT` here).
 
 **Demo logins** (password `Demo@1234`, or `SEED_PASSWORD`):
 

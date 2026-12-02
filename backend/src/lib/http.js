@@ -11,13 +11,30 @@ export class HttpError extends Error {
 
 export const notFound = (what = 'Record') => new HttpError(404, `${what} not found`);
 
+// Plain-English validation messages for every schema. A message written in a
+// schema itself (e.g. 'Use at least 8 characters') still takes priority.
+const units = { string: 'characters', array: 'items', set: 'items', file: 'bytes' };
+z.config({
+  customError: (iss) => {
+    const unit = units[iss.origin];
+    if (iss.code === 'too_big') return unit ? `Use at most ${iss.maximum} ${unit}.` : `Must be ${iss.maximum} or less.`;
+    if (iss.code === 'too_small') {
+      if (iss.origin === 'string' && iss.minimum === 1) return 'This field is required.';
+      return unit ? `Use at least ${iss.minimum} ${unit}.` : `Must be ${iss.minimum} or more.`;
+    }
+    if (iss.code === 'invalid_type') return iss.input === undefined || iss.input === null ? 'This field is required.' : iss.expected === 'number' ? 'Enter a number.' : undefined;
+    if (iss.code === 'invalid_format' && iss.format === 'email') return 'Enter a valid email address.';
+    return undefined; // zod's default message
+  },
+});
+
 /** Validate input with a zod schema; throws a 400 listing each bad field. */
 export function parse(schema, data) {
   const r = schema.safeParse(data);
   if (r.success) return r.data;
   throw new HttpError(
     400,
-    'Please check the highlighted fields.',
+    'Please correct the details below.',
     r.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })),
   );
 }
