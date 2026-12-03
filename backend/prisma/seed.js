@@ -1,14 +1,24 @@
 // Demo data — the SAMPLE records from the original design (prisma/seed-data/),
 // loaded into the database for the demo.
-//   npm run db:seed        (wipes and refills every table — development only)
+//   npm run db:seed        (replaces all data with the demo — development only)
+// Kept, so the seed can run after `npm run db:seed:admin`:
+//   - President logins that are not members (the super admin), with their own password
+//   - the roles & permissions tables, including grants changed in the database
+//   - the practice areas table
+//   - the subscription plans table (amounts changed in the admin panel stay)
 // Logins (password: SEED_PASSWORD, default Demo@1234):
-//   president / secretary / treasurer / office      → admin panel
+//   president / secretary / treasurer / office      → admin panel (a kept super admin replaces "president")
 //   P/1337/2015 (Adv. Harleen Kaur Gill)            → Advocate e-Diary
 import bcrypt from 'bcryptjs';
 import { config } from '../src/config/env.js';
 import { prisma } from '../src/lib/prisma.js';
 import { normaliseMobile } from '../src/lib/members.js';
 import { financialYear, toDate, today } from '../src/lib/dates.js';
+import { syncRolesAndPermissions } from '../src/services/permissions.js';
+import { syncPracticeAreas } from '../src/services/practiceAreas.js';
+import { syncPlans } from '../src/services/plans.js';
+import { syncCourts } from '../src/services/courts.js';
+import { syncFormCategories } from '../src/services/formCategories.js';
 
 // SAMPLE data (copied from the original frontend design files).
 import * as association from './seed-data/association.js';
@@ -17,7 +27,7 @@ import { cases } from './seed-data/cases.js';
 import { holidays } from './seed-data/holidays.js';
 import { judicialOfficers, officersSource, officersUpdated, stationOf } from './seed-data/judicialOfficers.js';
 import { members } from './seed-data/members.js';
-import { forms, ledger, myPayments, notices, plans } from './seed-data/misc.js';
+import { forms, ledger, myPayments, notices } from './seed-data/misc.js';
 
 // Same SAMPLE contact/UPI values as frontend/src/config/site.js (which needs Vite to load).
 const site = {
@@ -28,7 +38,7 @@ const site = {
 };
 
 if (config.isProd && process.env.SEED_FORCE !== 'true') {
-  console.error('Refusing to seed a production database (it wipes every table). Set SEED_FORCE=true if you really mean it.');
+  console.error('Refusing to seed a production database (it replaces all data with the demo). Set SEED_FORCE=true if you really mean it.');
   process.exit(1);
 }
 
@@ -36,14 +46,33 @@ const PASSWORD = process.env.SEED_PASSWORD || 'Demo@1234';
 const d = (s) => (s ? toDate(s) : null);
 const stripAdv = (n) => n.replace(/^Adv\.\s*/, '');
 
+// What survives a re-seed (see the top of this file). Everything else is demo data.
+const KEEP_TABLES = ['_prisma_migrations', 'User', 'RoleDefinition', 'Permission', 'RolePermission', 'PracticeArea', 'SubscriptionPlan', 'Court', 'FormCategory'];
+const KEEP_USERS = { role: 'PRESIDENT', enrolmentNo: null }; // super admin logins (not members)
+
+/** Empty every table except KEEP_TABLES, and remove every user except KEEP_USERS. Returns the kept users. */
 async function wipe() {
-  const tables = await prisma.$queryRaw`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  const tables = (await prisma.$queryRaw`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`)
+    .map((t) => t.tablename)
+    .filter((t) => !KEEP_TABLES.includes(t));
+  await prisma.$transaction([
+    prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY CASCADE`),
+    prisma.user.updateMany({ where: KEEP_USERS, data: { recommendedById: null, approvedById: null } }), // may point at users about to go
+    prisma.user.deleteMany({ where: { NOT: KEEP_USERS } }),
+  ]);
+  return prisma.user.findMany({ where: KEEP_USERS, orderBy: { createdAt: 'asc' } });
 }
 
 async function main() {
-  console.log('Wiping tables…');
-  await wipe();
+  console.log('Removing the old data…');
+  const kept = await wipe();
+  console.log(kept.length ? `Kept super admin login: ${kept.map((u) => `${u.name} (${u.username ?? u.email ?? u.mobile})`).join(', ')}` : 'No super admin login to keep — creating the demo "president".');
+  // Roles & permissions: adds any that are missing; grants already in the database are kept.
+  await syncRolesAndPermissions(prisma);
+  await syncPracticeAreas(prisma); // the demo members use these areas
+  await syncPlans(prisma); // the demo payments use the "monthly" and "yearly" plans
+  await syncCourts(prisma); // the demo cases use these courts
+  await syncFormCategories(prisma); // the demo forms use these categories
   const hash = await bcrypt.hash(PASSWORD, 10);
 
   // ── Settings & plans ──
@@ -53,9 +82,6 @@ async function main() {
       { key: 'office', value: { address: 'Bar Room, Judicial Courts Complex, Sector 76, SAS Nagar (Mohali)', phone: site.phone, whatsapp: site.whatsapp, email: site.email } },
       { key: 'judgesSource', value: { url: officersSource, updated: officersUpdated } },
     ],
-  });
-  await prisma.subscriptionPlan.createMany({
-    data: plans.map((p) => ({ id: p.id, name: p.name, amount: p.amount, period: p.period === 'month' ? 'MONTHLY' : 'YEARLY', note: p.note, featured: Boolean(p.featured) })),
   });
 
   // ── Bar office logins ──
@@ -67,7 +93,9 @@ async function main() {
     { username: 'office', name: 'Bar office clerk', role: 'OFFICE_STAFF' },
   ];
   const admins = {};
+  if (kept.length) admins.PRESIDENT = kept.find((u) => u.username === 'president') ?? kept[0]; // instead of the demo "president"
   for (const s of staff) {
+    if (admins[s.role]) continue;
     admins[s.role] = await prisma.user.create({
       data: { ...s, passwordHash: hash, status: 'APPROVED', showInDirectory: false, memberSince: d('2010-04-01'), lastLoginAt: new Date() },
     });
@@ -75,18 +103,20 @@ async function main() {
 
   // ── e-Directory members ──
   console.log(`Members: ${members.length}`);
-  const emails = new Set();
+  const emails = new Set(kept.map((u) => u.email).filter(Boolean)); // a kept login's email/mobile is never reused
+  const mobiles = new Set(kept.map((u) => u.mobile).filter(Boolean));
   const memberIds = {};
   for (const m of members) {
     let email = m.email;
     if (emails.has(email)) email = email.replace('@', `.${m.id}@`);
     emails.add(email);
+    const mobile = normaliseMobile(m.phone);
     const u = await prisma.user.create({
       data: {
         name: m.name,
         enrolmentNo: m.enrolment,
         enrolmentYear: m.enrolledYear,
-        mobile: normaliseMobile(m.phone),
+        mobile: mobiles.has(mobile) ? null : mobile,
         email,
         passwordHash: hash,
         role: 'ADVOCATE',
@@ -188,8 +218,13 @@ async function main() {
   }
   await prisma.holiday.createMany({ data: holidays.map((h) => ({ date: d(h.date), endDate: d(h.end), name: h.name, type: h.type })) });
   await prisma.lokAdalat.createMany({ data: association.lokAdalat.map((l) => ({ no: l.no, date: d(l.date) })) });
+  const formCategoryIds = new Map((await prisma.formCategory.findMany({ select: { id: true, name: true } })).map((c) => [c.name, c.id]));
   await prisma.form.createMany({
-    data: forms.map((f) => ({ name: f.name, category: f.category, fileUrl: '/forms/sample-form.pdf', sizeBytes: Number.parseInt(f.size, 10) * 1024, pages: f.pages })),
+    data: forms.map((f) => {
+      const categoryId = formCategoryIds.get(f.category);
+      if (!categoryId) throw new Error(`Sample form "${f.name}": category "${f.category}" is not in the FormCategory table (add it to src/config/formCategories.js).`);
+      return { name: f.name, categoryId, fileUrl: '/forms/sample-form.pdf', sizeBytes: Number.parseInt(f.size, 10) * 1024, pages: f.pages };
+    }),
   });
 
   // ── Judicial officers & leave ──
@@ -222,8 +257,10 @@ async function main() {
   // ── Accounts ──
   const imports = {};
   for (const kind of ['income', 'expense']) {
+    const rows = ledger.filter((l) => l.kind === kind).length;
+    if (!rows) continue; // no sample entries of this kind: no import record either
     imports[kind] = await prisma.ledgerImport.create({
-      data: { kind, fileName: `${kind === 'income' ? 'income' : 'expenditure'}-2026-27.xlsx`, rows: ledger.filter((l) => l.kind === kind).length, uploadedById: admins.TREASURER.id },
+      data: { kind, fileName: `${kind === 'income' ? 'income' : 'expenditure'}-${fy.start.slice(0, 4)}-${fy.end.slice(2, 4)}.xlsx`, rows, uploadedById: admins.TREASURER.id },
     });
   }
   await prisma.ledgerEntry.createMany({
@@ -251,8 +288,9 @@ async function main() {
     })),
   });
 
+  const keptPresident = kept.includes(admins.PRESIDENT);
   console.log(`Done. Password for every demo login: ${PASSWORD}`);
-  console.log('  Admin: president / secretary / treasurer / office');
+  console.log(`  Admin: ${admins.PRESIDENT.username ?? admins.PRESIDENT.email}${keptPresident ? ' (kept — its own password)' : ''} / secretary / treasurer / office`);
   console.log('  Advocate: P/1337/2015 (Adv. Harleen Kaur Gill)');
 }
 

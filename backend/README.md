@@ -18,7 +18,8 @@ cp .env.example .env          # set DATABASE_URL and JWT_SECRET
 npm install                   # also generates the Prisma client
 createdb dbasasnagar          # or create the database any other way
 npm run db:migrate            # create the tables
-npm run db:seed               # load the frontend's sample data (wipes all tables)
+npm run db:seed               # load the frontend's sample data (replaces all data; keeps the super admin and roles & permissions)
+#   …or, for an empty database: npm run db:seed:admin   (roles, permissions, practice areas, subscription plans and the President login only)
 npm run dev                   # http://localhost:8000  (restarts on file changes)
 ```
 
@@ -41,7 +42,13 @@ Advocates can sign in with their enrolment no., mobile or email.
 | `npm run dev` / `npm start` | Start the API (dev with auto-restart / production) |
 | `npm run db:migrate` | Create a migration after editing `prisma/schema.prisma` and apply it |
 | `npm run db:deploy` | Apply migrations on the server (no prompts) |
-| `npm run db:seed` | Wipe and reload sample data — **refuses in production** |
+| `npm run db:seed` | Replace all data with the sample data — **refuses in production**. Keeps the super admin login(s) (President logins that are not members, e.g. from `db:seed:admin`, with their own password) and the roles & permissions, practice areas, subscription plans, courts and form categories tables, so it can run after `db:seed:admin`; the kept super admin is used as the demo President |
+| `npm run db:seed:roles` | Fill the roles & permissions tables (`RoleDefinition`, `Permission`, `RolePermission`) from the defaults in `src/config/permissions.js` and print who can do what. Touches only those three tables. Re-running adds new permissions with their default roles and keeps grants already changed in the database; add `-- --reset` to set every role back to the defaults |
+| `npm run db:seed:practice-areas` | Fill the `PracticeArea` table (the practice areas offered in the sign-up, profile and member forms, served by `GET /api/practice-areas`) from the defaults in `src/config/practiceAreas.js`. Touches only that table. Re-running adds missing areas and keeps the ones in the database, including changes made there (order, `active = false` to stop offering one, extra areas). While the table is empty the API uses the defaults |
+| `npm run db:seed:plans` | Fill the `SubscriptionPlan` table (Monthly and Yearly — what members pay on the Register and Payments pages) from the defaults in `src/config/plans.js`. Touches only that table. Re-running adds missing plans and keeps the ones in the database, including amounts and notes changed in the admin panel (Subscriptions). The admin panel can edit plans but not add them, so a new database needs this once |
+| `npm run db:seed:courts` | Fill the `Court` table (the courts offered in the e-Diary case form and the My Cases filter, served by `GET /api/courts`) from the defaults in `src/config/courts.js`. Touches only that table. Re-running adds missing courts and keeps the ones in the database, including changes made there (order, `active = false` to stop offering one, extra courts). A case stores the court's name, so renaming or hiding a court never changes existing cases. While the table is empty the API uses the defaults |
+| `npm run db:seed:form-categories` | Fill the `FormCategory` table (the categories offered when uploading a form in Admin → Forms, served by `GET /api/form-categories`) from the defaults in `src/config/formCategories.js`. Touches only that table. Re-running adds missing categories and keeps the ones in the database, including changes made there (order, `active = false` to stop offering one, extra categories). Every form links to its category (`Form.categoryId`): renaming a category renames it on all its forms, and a category that forms use can't be deleted (hide it with `active = false`). If the table is empty it is filled with the defaults the first time it is needed |
+| `npm run db:seed:admin` | Run `db:seed:roles`, `db:seed:practice-areas`, `db:seed:plans`, `db:seed:courts` and `db:seed:form-categories`, then create only the super admin (President) login and print the roles & permissions table. Wipes nothing, safe to re-run and safe in production. Settings: `SUPER_ADMIN_*` in `.env`; password defaults to `Demo@1234` in development (production requires `SUPER_ADMIN_PASSWORD`). Add `-- --reset-password` to set an existing account's password again |
 | `npm run db:reset` | Drop everything, re-run migrations and the seed |
 | `npm run db:studio` | Browse the database in the browser |
 
@@ -54,10 +61,14 @@ prisma/seed.js           ← demo data (sample records in prisma/seed-data/)
 src/server.js            ← starts the HTTP server
 src/app.js               ← middleware and route mounting
 src/config/env.js        ← all environment variables
-src/config/permissions.js← who can do what (one table — edit here)
+src/config/permissions.js← roles & permissions: the defaults, copied to the database by db:seed:roles
+src/config/practiceAreas.js← practice areas: the defaults, copied to the database by db:seed:practice-areas
+src/config/plans.js      ← subscription plans: the defaults, copied to the database by db:seed:plans
+src/config/courts.js     ← courts for the case form: the defaults, copied to the database by db:seed:courts
+src/config/formCategories.js ← form categories (Admin → Forms): the defaults, copied to the database by db:seed:form-categories
 src/routes/              ← auth, me, directory, diary, notices, judges, payments, site
 src/routes/admin/        ← dashboard, users, activity, settings, members, subscriptions, accounts, etickets
-src/services/            ← activity log, WhatsApp, payments (Razorpay/UPI), Excel, reCAPTCHA
+src/services/            ← permissions (database → can()), practice areas, subscription plans, courts, form categories, activity log, WhatsApp, payments (Razorpay/UPI), Excel, reCAPTCHA
 src/lib/                 ← Prisma client, dates (IST), membership rules, validation helpers
 uploads/public|private   ← uploaded files (git-ignored; back them up)
 ```
@@ -68,13 +79,13 @@ uploads/public|private   ← uploaded files (git-ignored; back them up)
 |---|---|
 | **Member since → Provisional / Regular** | `membershipType()` in `src/lib/members.js`: Provisional for 2 years from `memberSince`, then Regular. Worked out on every read, so it changes on its own. Returned only to signed-in users and admins. `/api/directory` never includes it for visitors. |
 | **Approval: Secretary → President** | `POST /api/admin/members/:id/recommend` (Secretary) moves `PENDING → RECOMMENDED`. `…/approve` (President only) moves `RECOMMENDED → APPROVED`. Members can't sign in until approved. |
-| **Roles** | `src/config/permissions.js`. President = everything. Secretary: recommend members, judges' leave, resolutions, WhatsApp, view accounts, activity log. Treasurer: manage accounts, Excel upload, e-tickets, subscriptions. Office staff: notices, holidays, forms, content, cash entries, ticket sales. |
+| **Roles** | Tables `RoleDefinition`, `Permission`, `RolePermission`, filled by `npm run db:seed:roles` from the defaults in `src/config/permissions.js`. The API loads them at start-up and again every minute, so a change in the database applies without a restart; if the tables are empty it uses the defaults. The President always has every permission and Advocates never get admin permissions, whatever the tables say. A new permission needs code (`PERMISSIONS` and `PERMISSION_INFO`) and then `db:seed:roles`. Defaults: President = everything. Secretary: recommend members, judges' leave, resolutions, WhatsApp, view accounts, activity log. Treasurer: manage accounts, Excel upload, e-tickets, subscriptions. Office staff: notices, holidays, forms, content, cash entries, ticket sales. |
 | **Advocate e-Diary** | `/api/diary/*`. Each advocate sees only their own cases. Columns Pr. Date · Court · Case Title · Case Status · Next Date. "Update next date" records the hearing in the case history and moves the dates on. |
 | **Subscription (monthly / yearly) + UPI QR** | `/api/payments/*`. Razorpay checkout when keys are set. Otherwise a UPI QR link → the member submits the UTR → the Treasurer/office verifies it. The office can also record cash/cheque payments. Yearly = Indian financial year (April–March). |
 | **Notifications (website + WhatsApp)** | `POST /api/notices` with `viaWhatsApp: true` and an audience (all / regular / provisional / dues-pending / office). Sent through Meta's WhatsApp Cloud API with an approved template. Without keys it is stored as `DRY_RUN`. |
 | **Resolutions, notices, news & events, holidays** | `/api/notices` (tag `Resolution` = Secretary/President only), `/api/events`, `/api/holidays`, `/api/lok-adalat` |
 | **Accounts + Excel upload + filters** | `/api/admin/accounts`. Upload Income or Expenditure `.xlsx`/`.csv` (with a preview first), filter by type/head/date/financial year, export to Excel, undo an upload. Column names are matched loosely ("Amount (Rs)", "Narration", "Voucher No" all work). |
-| **Important forms (PDF)** | `/api/forms` — upload/replace/delete PDFs |
+| **Important forms (PDF)** | `/api/forms` — upload/replace/delete PDFs; categories from `/api/form-categories` |
 | **Judicial officers + judges' leave** | `/api/judges`, `/api/judges/leaves` (Secretary) |
 | **Activity log** | `logActivity()` is called by every admin action and every sign-in. `GET /api/admin/activity` filters by type/user/date. |
 | **E-Tickets** | `/api/admin/etickets`: ticket types and prices, daily sales entry, totals today / this month / all time |
@@ -94,14 +105,14 @@ Field names match the frontend's sample data (`enrolment`, `caseNo`, `prDate`, `
 | e-Diary | `GET /diary/overview` · `GET/POST /diary/cases` · `GET/PATCH/DELETE /diary/cases/:id` · `POST /diary/cases/:id/next-date` · `GET /diary/calendar?month=2026-12` · `GET /diary/courts` |
 | Payments | `GET /payments/plans` · `GET /payments/mine` · `POST /payments/order` `{planId, method: upi\|razorpay}` · `POST /payments/:id/utr` · `POST /payments/verify` · `POST /payments/webhook` (Razorpay) |
 | Notices | `GET /notices?tag&q&year` · `GET /notices/:id` · `GET /notices/audiences` · `POST/PATCH/DELETE /notices` · `POST /notices/:id/whatsapp` |
-| Website | `/events`, `/gallery` (+ `/gallery/:id/photos`), `/holidays`, `/lok-adalat`, `/forms`, `/judges`, `/judges/leaves`, `GET /content`, `PUT /content/:key`, `POST /content-images`, `GET /settings/public`, `POST /contact` |
+| Website | `/events`, `/gallery` (+ `/gallery/:id/photos`), `/holidays`, `/lok-adalat`, `/forms`, `/form-categories`, `/judges`, `/judges/leaves`, `GET /content`, `PUT /content/:key`, `POST /content-images`, `GET /settings/public`, `POST /contact` |
 | Admin | `GET /admin/dashboard` · `/admin/members` (+ `recommend`, `approve`, `reject`, `status`, `reset-password`, `document`, `import`) · `/admin/subscriptions` (`summary`, `payments`, `dues`, `record`, `payments/:id/verify`, `plans/:id`) · `/admin/accounts` (`summary`, `heads`, `template`, `import`, `imports`, `export`) · `/admin/etickets` (`types`, `summary`, `sales`) · `/admin/activity` · `/admin/users` · `/admin/settings/:key` · `GET /contact` |
 
 ## Production
 
 1. **Server:** one small VPS (Mumbai region) with Node 22 and PostgreSQL 14+, or a managed Postgres.
-2. Set `NODE_ENV=production`, a strong `JWT_SECRET`, `TRUST_PROXY=true`, `SITE_URL=https://dbasasnagar.com`, the `RECAPTCHA_SECRET` and (when ready) the Razorpay and WhatsApp keys.
-3. `npm ci && npm run db:deploy && npm start`. Keep it running with PM2 or systemd.
+2. Set `NODE_ENV=production`, a strong `JWT_SECRET`, `TRUST_PROXY=true`, `SITE_URL=https://dbasasnagar.com`, the `RECAPTCHA_SECRET`, the `MAIL_*` email settings (used to email a new member their sign-in details from Admin → Members → Add member; leave `MAIL_HOST` empty to turn email off) and (when ready) the Razorpay and WhatsApp keys.
+3. `npm ci && npm run db:deploy && npm run db:seed:admin && npm start`. Keep it running with PM2 or systemd. `db:seed:admin` fills the roles & permissions, practice areas and subscription plans tables and creates the first login (the President); check the plan amounts in the admin panel (Subscriptions). Run `npm run db:seed:roles` again after a deploy that adds permissions.
 4. **Same domain for site and API (recommended):** Nginx serves the frontend build (`frontend/dist`), proxies `/api` and `/uploads` to port 8000, and adds SSL (Let's Encrypt). If the frontend stays on Vercel, add a rewrite there from `/api/*` and `/uploads/*` to the API server, so the session cookie remains first-party.
 5. **Back up** the database (`pg_dump` nightly) and the `uploads/` folder.
 6. **Razorpay:** add a webhook to `https://dbasasnagar.com/api/payments/webhook` for `payment.captured` and `order.paid`, using `RAZORPAY_WEBHOOK_SECRET`.

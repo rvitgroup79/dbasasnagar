@@ -25,6 +25,35 @@ export const addDays = (d, n) => {
   return x;
 };
 
+/** 'YYYY-MM-DD HH:MM' (local time), `minutes` before now. */
+export const minutesAgo = (minutes) => {
+  const t = new Date(Date.now() - minutes * 60_000);
+  return `${iso(t)} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+};
+
+/** The 1st of the month `n` months from the month of `s` (an ISO date). */
+export const addMonths = (s, n) => {
+  const x = parse(s);
+  return iso(new Date(x.getFullYear(), x.getMonth() + n, 1));
+};
+
+/** The most recent day/month (month 1–12) before today, e.g. lastOn(8, 15) = last Independence Day. */
+export const lastOn = (month, day) => {
+  const t = today();
+  const thisYear = new Date(t.getFullYear(), month - 1, day);
+  return iso(thisYear < t ? thisYear : new Date(t.getFullYear() - 1, month - 1, day));
+};
+
+/** The second Saturday of a month (month 1–12). */
+export const secondSaturday = (year, month) => {
+  const firstDay = new Date(year, month - 1, 1).getDay(); // 0 = Sunday … 6 = Saturday
+  return iso(new Date(year, month - 1, 1 + ((6 - firstDay + 7) % 7) + 7));
+};
+
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** 'nov-2026' — as in a sheet name like income-nov-2026.xlsx. */
+export const monYear = (s) => `${MON[Number(s.slice(5, 7)) - 1]}-${s.slice(0, 4)}`;
+
 /** Days from today to an ISO date (negative = past). */
 export const daysFrom = (s) => Math.round((parse(s) - today()) / 86400000);
 
@@ -34,6 +63,9 @@ export const fmtShort = (s) => fmt({ day: '2-digit', month: 'short' }).format(pa
 export const fmtDay = (s) => fmt({ weekday: 'short' }).format(parse(s));
 export const fmtLong = (d) => fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
 export const monthName = (y, m) => fmt({ month: 'long', year: 'numeric' }).format(new Date(y, m, 1));
+export const dayMonth = (s) => fmt({ day: 'numeric', month: 'long' }).format(parse(s)); // '19 December'
+export const monthOnly = (s) => fmt({ month: 'long' }).format(parse(s)); // 'December'
+export const monthYear = (s) => fmt({ month: 'long', year: 'numeric' }).format(parse(s)); // 'December 2026'
 
 export const relative = (s) => {
   const n = daysFrom(s);

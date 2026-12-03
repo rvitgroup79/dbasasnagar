@@ -1,6 +1,8 @@
 // INDICATIVE holiday list for design. The official list for district courts
 // is notified by the Punjab & Haryana High Court; admin will publish it here.
 // Lunar festivals can shift by a day once officially notified.
+import { AGM_DATE, nextLokAdalat } from './association.js';
+import { today } from './dates.js';
 
 export const HOLIDAY_TYPES = {
   gazetted: { label: 'Gazetted holiday', tone: 'sandstone' },
@@ -9,33 +11,64 @@ export const HOLIDAY_TYPES = {
   association: { label: 'Association', tone: 'green' },
 };
 
-export const holidays = [
-  { date: '2026-01-01', name: "New Year's Day", type: 'court' },
-  { date: '2026-01-26', name: 'Republic Day', type: 'gazetted' },
-  { date: '2026-02-01', name: 'Guru Ravidas Jayanti', type: 'gazetted' },
-  { date: '2026-02-15', name: 'Maha Shivratri', type: 'gazetted' },
-  { date: '2026-03-04', name: 'Holi', type: 'gazetted' },
-  { date: '2026-03-21', name: 'Id-ul-Fitr', type: 'gazetted' },
-  { date: '2026-03-26', name: 'Ram Navami', type: 'gazetted' },
-  { date: '2026-03-31', name: 'Mahavir Jayanti', type: 'gazetted' },
-  { date: '2026-04-03', name: 'Good Friday', type: 'gazetted' },
-  { date: '2026-04-14', name: 'Baisakhi & Dr. B. R. Ambedkar Jayanti', type: 'gazetted' },
-  { date: '2026-05-01', name: 'Buddha Purnima / May Day', type: 'gazetted' },
-  { date: '2026-05-27', name: 'Id-ul-Zuha (Bakrid)', type: 'gazetted' },
-  { date: '2026-06-01', end: '2026-06-30', name: 'Summer vacation (civil courts)', type: 'vacation' },
-  { date: '2026-06-26', name: 'Muharram', type: 'gazetted' },
-  { date: '2026-08-15', name: 'Independence Day', type: 'gazetted' },
-  { date: '2026-09-04', name: 'Janmashtami', type: 'gazetted' },
-  { date: '2026-10-02', name: 'Gandhi Jayanti', type: 'gazetted' },
-  { date: '2026-10-20', name: 'Dussehra', type: 'gazetted' },
-  { date: '2026-11-08', name: 'Diwali', type: 'gazetted' },
-  { date: '2026-11-09', name: 'Vishwakarma Day', type: 'court' },
-  { date: '2026-11-24', name: 'Guru Nanak Dev Ji Gurpurab', type: 'gazetted' },
-  { date: '2026-12-12', name: 'National Lok Adalat (courts working)', type: 'association' },
-  { date: '2026-12-19', name: 'Annual General Meeting, DBA', type: 'association' },
-  { date: '2026-12-25', name: 'Christmas Day', type: 'gazetted' },
-  { date: '2026-12-26', end: '2026-12-31', name: 'Winter break (civil courts)', type: 'vacation' },
-  { date: '2027-01-01', name: "New Year's Day", type: 'court' },
-  { date: '2027-01-13', name: 'Lohri', type: 'court' },
+// The 2026 list (and January 2027).
+
+const LIST_YEAR = 2027;
+
+const list = [
+  { date: '2027-01-15', name: 'Parkash Gurpurab of Sri Guru Gobind Singh Ji', type: 'gazetted' },
   { date: '2027-01-26', name: 'Republic Day', type: 'gazetted' },
+
+  { date: '2027-02-20', name: 'Guru Ravidas Jayanti', type: 'gazetted' },
+
+  { date: '2027-03-06', name: 'Maha Shivratri', type: 'gazetted' },
+  { date: '2027-03-10', name: 'Id-ul-Fitr', type: 'gazetted' },
+  { date: '2027-03-23', name: 'Holi', type: 'gazetted' },
+  { date: '2027-03-23', name: 'Shaheedi Diwas of Bhagat Singh, Sukhdev and Rajguru Ji', type: 'gazetted' },
+  { date: '2027-03-26', name: 'Good Friday', type: 'gazetted' },
+
+  { date: '2027-04-08', name: 'Guru Nabha Dass Ji Jayanti', type: 'gazetted' },
+  { date: '2027-04-14', name: 'Baisakhi & Dr. B. R. Ambedkar Jayanti', type: 'gazetted' },
+  { date: '2027-04-15', name: 'Ram Navami', type: 'gazetted' },
+  { date: '2027-04-19', name: 'Mahavir Jayanti', type: 'gazetted' },
+
+  { date: '2027-05-01', name: 'May Day', type: 'gazetted' },
+  { date: '2027-05-08', name: 'Bhagwan Parshuram Jayanti', type: 'gazetted' },
+  { date: '2027-05-17', name: 'Id-ul-Zuha (Bakrid)', type: 'gazetted' },
+
+  { date: '2027-06-08', name: 'Martyrdom Day of Sri Guru Arjun Dev Ji', type: 'gazetted' },
+  { date: '2027-06-18', name: 'Kabir Jayanti', type: 'gazetted' },
+
+  { date: '2027-07-31', name: 'Martyrdom Day of Shaheed Udham Singh Ji', type: 'gazetted' },
+
+  { date: '2027-08-15', name: 'Independence Day', type: 'gazetted' },
+  { date: '2027-08-25', name: 'Janmashtami', type: 'gazetted' },
+
+  { date: '2027-09-30', name: 'Birthday of Prophet Muhammad (Id-e-Milad)', type: 'gazetted' },
+
+  { date: '2027-10-02', name: 'Gandhi Jayanti', type: 'gazetted' },
+  { date: '2027-10-09', name: 'Dussehra', type: 'gazetted' },
+  { date: '2027-10-15', name: 'Maharishi Valmiki Jayanti', type: 'gazetted' },
+  { date: '2027-10-29', name: 'Diwali', type: 'gazetted' },
+  { date: '2027-10-30', name: 'Vishwakarma Day', type: 'gazetted' },
+
+  { date: '2027-11-14', name: 'Guru Nanak Dev Ji Gurpurab', type: 'gazetted' },
+  { date: '2027-11-16', name: 'Martyrdom Day of Sardar Kartar Singh Sarabha', type: 'gazetted' },
+
+  { date: '2027-12-03', name: 'Martyrdom Day of Sri Guru Tegh Bahadur Ji', type: 'gazetted' },
+  { date: '2027-12-25', name: 'Christmas Day', type: 'gazetted' },
+  { date: '2027-12-28', name: 'Shaheedi Sabha, Sri Fatehgarh Sahib', type: 'gazetted' },
 ];
+
+// The demo moves the list to the year the seed is run, so the calendar is never
+// empty. Fixed-date holidays stay right; festivals that follow the lunar calendar
+// will be some days off in other years — the real list is published from the admin panel.
+const years = today().getFullYear() - LIST_YEAR;
+const moveYear = (s) => s && `${Number(s.slice(0, 4)) + years}${s.slice(4)}`;
+
+export const holidays = [
+  ...list.map((h) => ({ ...h, date: moveYear(h.date), end: moveYear(h.end) })),
+  // Association days, from the demo calendar in association.js
+  { date: nextLokAdalat.date, name: 'National Lok Adalat (courts working)', type: 'association' },
+  { date: AGM_DATE, name: 'Annual General Meeting, DBA', type: 'association' },
+].sort((a, b) => a.date.localeCompare(b.date));

@@ -235,3 +235,102 @@ export function parseMemberRows(rows) {
   }
   return { members, errors };
 }
+
+// ── Court holidays (the High Court's yearly list) ────────────
+
+const HOLIDAY_SPEC = {
+  date: ['date', 'dates', 'fromdate', 'from', 'startdate', 'holidaydate', 'dateofholiday', 'dated'],
+  end: ['enddate', 'todate', 'to', 'till', 'upto', 'until', 'lastdate'],
+  name: ['holiday', 'holidays', 'name', 'holidayname', 'nameofholiday', 'nameoftheholiday', 'occasion', 'festival', 'festivaloccasion', 'description', 'particulars'],
+  type: ['type', 'holidaytype', 'kind', 'category'],
+};
+export const HOLIDAY_TYPE_NAMES = ['Gazetted', 'Court', 'Vacation', 'Association'];
+
+/** "Gazetted holiday" / "court" / "Vacation" … → the HolidayType; undefined when empty; null when not recognised. */
+function holidayType(v) {
+  const s = norm(v);
+  if (!s) return undefined;
+  if (s.startsWith('gaz')) return 'gazetted';
+  if (s.startsWith('court') || s.startsWith('local')) return 'court';
+  if (s.startsWith('vacation') || s.endsWith('break')) return 'vacation';
+  if (s.startsWith('assoc') || s === 'dba') return 'association';
+  return null;
+}
+
+// "01-06-2027 to 30-06-2027" in the Date cell, with no End date column.
+const DATE_RANGE = /^(.+?)\s+(?:to|till|upto|until|-|–|—)\s+(.+)$/i;
+
+/**
+ * Rows of the holiday sheet → { holidays: [{ row, date, end, name, type }], errors: [{ row, message }] }.
+ * thisYear limits the years accepted (last year to two years ahead), to catch typing mistakes.
+ */
+export function parseHolidayRows(rows, thisYear) {
+  const { map, headerRow } = mapColumns(rows, HOLIDAY_SPEC, ['date', 'name']);
+  const holidays = [];
+  const errors = [];
+  for (const { rowNumber, values } of rows) {
+    if (rowNumber <= headerRow || values.every((v) => v == null || v === '')) continue;
+    const get = (k) => (k in map ? values[map[k]] : null);
+    const name = text(get('name'));
+    let rawDate = get('date');
+    let rawEnd = get('end');
+    const range = typeof rawDate === 'string' && rawEnd == null ? DATE_RANGE.exec(rawDate) : null;
+    if (range && parseDateCell(range[1]) && parseDateCell(range[2])) [rawDate, rawEnd] = [range[1], range[2]];
+    const date = parseDateCell(rawDate);
+    const end = rawEnd == null ? null : parseDateCell(rawEnd);
+    const type = holidayType(get('type'));
+
+    const problems = [];
+    if (!name) problems.push('the holiday name is empty');
+    else if (name.length > 160) problems.push('the holiday name is longer than 160 characters');
+    if (rawDate == null) problems.push('the date is empty');
+    else if (!date) problems.push(`“${text(rawDate)}” is not a real date (use DD-MM-YYYY)`);
+    if (rawEnd != null && !end) problems.push(`end date “${text(rawEnd)}” is not a real date (use DD-MM-YYYY)`);
+    if (date && end && end < date) problems.push('the end date is before the date');
+    const year = date ? Number(date.slice(0, 4)) : null;
+    if (year && (year < thisYear - 1 || year > thisYear + 2)) problems.push(`the year ${year} looks wrong`);
+    if (type === null) problems.push(`type “${text(get('type'))}” is not one of: ${HOLIDAY_TYPE_NAMES.join(', ')}`);
+    if (problems.length) {
+      errors.push({ row: rowNumber, message: `${problems.join('; ')}.` });
+      continue;
+    }
+    const until = end && end !== date ? end : null; // an end date on the same day is a one-day holiday
+    holidays.push({ row: rowNumber, date, end: until, name, type: type ?? (until ? 'vacation' : 'gazetted') });
+  }
+  return { holidays, errors };
+}
+
+/** Blank sheet for the High Court's list: Holidays (imported) + How to fill (never imported). */
+export async function holidayTemplate(year) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Holidays');
+  ws.columns = [
+    { header: 'Date', key: 'date', width: 14, style: { numFmt: 'dd-mm-yyyy' } },
+    { header: 'End date', key: 'end', width: 14, style: { numFmt: 'dd-mm-yyyy' } },
+    { header: 'Holiday', key: 'name', width: 46 },
+    { header: 'Type', key: 'type', width: 16 },
+  ];
+  styleHeader(ws);
+  ws.dataValidations.add('D2:D500', {
+    type: 'list', allowBlank: true, formulae: [`"${HOLIDAY_TYPE_NAMES.join(',')}"`],
+    showErrorMessage: true, errorTitle: 'Type', error: `Choose ${HOLIDAY_TYPE_NAMES.join(', ')}.`,
+  });
+
+  const help = wb.addWorksheet('How to fill');
+  help.columns = [{ header: 'How to fill the Holidays sheet (this sheet is not imported)', key: 'a', width: 110 }];
+  styleHeader(help);
+  [
+    'Copy the High Court’s holiday notification into the Holidays sheet: one row per holiday.',
+    `Date — the day of the holiday, as DD-MM-YYYY (e.g. 26-01-${year}).`,
+    'End date — only for vacations and breaks that run over several days (e.g. Date 01-06, End date 30-06). Leave it empty otherwise.',
+    'Holiday — the name as in the notification (e.g. Republic Day).',
+    'Type — Gazetted, Court (court / local holidays), Vacation or Association. If empty: Vacation when there is an end date, otherwise Gazetted.',
+    'Holidays already in the calendar (same date and name) are skipped, so the same sheet can be uploaded again.',
+    'Admin → Court Holidays → Import High Court list → Check sheet shows every row, and any problem, before anything is added.',
+    '',
+    'Examples:',
+    `26-01-${year}  |  (empty)  |  Republic Day  |  Gazetted`,
+    `01-06-${year}  |  30-06-${year}  |  Summer vacation (civil courts)  |  Vacation`,
+  ].forEach((a) => help.addRow({ a }));
+  return wb.xlsx.writeBuffer();
+}

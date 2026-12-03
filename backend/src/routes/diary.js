@@ -2,10 +2,11 @@
 // Columns: Pr. Date · Court · Case Title · Case Status · Next Date, plus case history.
 import { Router } from 'express';
 import { z } from 'zod';
-import { HttpError, ilike, notFound, parse, zDate, zOptDate, zOptText, zText } from '../lib/http.js';
-import { addDays, monthEnd, monthStart, toDate, today, ymd } from '../lib/dates.js';
+import { HttpError, ilike, notFound, parse, zDate, zOptDate, zOptText } from '../lib/http.js';
+import { addDays, addYears, isDateString, monthEnd, monthStart, toDate, today, ymd } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
+import { listCourts } from '../services/courts.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -111,18 +112,83 @@ router.get('/calendar', async (req, res) => {
   });
 });
 
+// ── Case form rules ── the e-Diary form (frontend pages/advocate/CaseForm.jsx) checks the same.
+// Case numbers as courts write them: CS/1182/2024, CRM-M-1234-2024, Crl. A. 45/2023.
+const CASE_NO_CHARS = /^[A-Za-z0-9][A-Za-z0-9 ./()-]*$/;
+const EARLIEST = '1950-01-01';
+const NEXT_DATE_YEARS = 5; // a next date further away than this is almost always a typo
+const dmy = (s) => s.split('-').reverse().join('/');
+
+const zRequired = (message, max) => z.string({ error: message }).trim().min(1, { message, abort: true }).max(max);
+const zDay = (message) => z.string({ error: message }).trim()
+  .refine((s) => s !== '', { message, abort: true })
+  .refine(isDateString, 'Enter a real date.');
+
+/** Field problems found after parse() → the same 400 as parse(), one message per field. */
+function fieldErrors(errs) {
+  const list = Object.entries(errs).map(([field, message]) => ({ field, message }));
+  if (list.length) throw new HttpError(400, 'Please correct the details below.', list);
+}
+
+/** The court must be one offered in the form — or the court the case is already in. */
+async function courtProblem(court, current) {
+  if (court === undefined || court === null || court === current) return null;
+  return (await listCourts()).includes(court) ? null : 'Choose a court from the list.';
+}
+
+/** The same case number in the same court twice is the same case added again. */
+async function rejectDuplicate(userId, caseNo, court, exceptId) {
+  const dup = await prisma.case.findFirst({
+    where: { userId, court, caseNo: { equals: caseNo, mode: 'insensitive' }, ...(exceptId && { id: { not: exceptId } }) },
+    select: { title: true },
+  });
+  if (dup) throw new HttpError(409, 'This case is already in your diary.', [{ field: 'caseNo', message: `Already in your diary for this court: “${dup.title}”.` }]);
+}
+
 const caseSchema = z.object({
-  caseNo: zText(60),
+  caseNo: zRequired('Enter the case number, e.g. CS/1182/2024.', 60)
+    .transform((s) => s.replace(/\s+/g, ' '))
+    .pipe(z.string().regex(CASE_NO_CHARS, 'Use only letters, numbers, spaces and / - . ( )').regex(/\d/, 'Include the number, e.g. CS/1182/2024.')),
   type: zOptText(80),
-  title: zText(250),
+  title: zRequired('Enter the case title, e.g. Party A vs. Party B.', 250),
   client: zOptText(60),
-  court: zText(120),
-  prDate: zOptDate,
+  court: zRequired('Choose the court.', 120),
+  prDate: zDay('Enter the Pr. (previous) date.'),
   nextDate: zOptDate,
   stage: zOptText(160),
   status: zStatus.optional(),
   notes: zOptText(4000),
 });
+
+/**
+ * Add / edit: the rules that need today's date, the Court table or the case as it was.
+ * b = the parsed body (PATCH: only the fields sent); was = the case before the change.
+ * Dates are checked only when they change, so an old case can always be edited.
+ */
+async function checkCase(userId, b, was) {
+  if ((b.status ?? was?.status) === 'DISPOSED') b.nextDate = null; // a disposed case has no next date
+  const errs = {};
+  const pr = b.prDate !== undefined ? b.prDate : ymd(was?.prDate);
+  const next = b.nextDate !== undefined ? b.nextDate : ymd(was?.nextDate);
+  const prChanged = b.prDate !== undefined && b.prDate !== ymd(was?.prDate);
+  const nextChanged = b.nextDate !== undefined && b.nextDate !== ymd(was?.nextDate);
+
+  if (prChanged && b.prDate > today()) errs.prDate = 'The Pr. date can’t be in the future.';
+  else if (prChanged && b.prDate < EARLIEST) errs.prDate = `Enter a date from ${dmy(EARLIEST)} onwards.`;
+  if (next && (prChanged || nextChanged)) {
+    if (pr && next <= pr) errs.nextDate = `Must be after the Pr. date (${dmy(pr)}).`;
+    else if (next > addYears(today(), NEXT_DATE_YEARS)) errs.nextDate = `Enter a date within the next ${NEXT_DATE_YEARS} years.`;
+  }
+  const courtErr = await courtProblem(b.court, was?.court);
+  if (courtErr) errs.court = courtErr;
+  fieldErrors(errs);
+
+  const caseNo = b.caseNo ?? was?.caseNo;
+  const court = b.court ?? was?.court;
+  if (!was || caseNo.toLowerCase() !== was.caseNo.toLowerCase() || court !== was.court) {
+    await rejectDuplicate(userId, caseNo, court, was?.id);
+  }
+}
 
 const caseData = (b) => ({
   caseNo: b.caseNo, caseType: b.type, title: b.title, client: b.client, court: b.court,
@@ -133,6 +199,7 @@ const caseData = (b) => ({
 
 router.post('/cases', async (req, res) => {
   const b = parse(caseSchema, req.body);
+  await checkCase(req.user.id, b);
   const c = await prisma.case.create({ data: { ...caseData(b), userId: req.user.id }, include: { hearings: true } });
   res.status(201).json(caseOut(c));
 });
@@ -142,8 +209,9 @@ router.get('/cases/:id', async (req, res) => {
 });
 
 router.patch('/cases/:id', async (req, res) => {
-  await ownCase(req);
+  const was = await ownCase(req);
   const b = parse(caseSchema.partial(), req.body);
+  await checkCase(req.user.id, b, was);
   const c = await prisma.case.update({
     where: { id: req.params.id },
     data: caseData(b),
@@ -174,10 +242,21 @@ router.post('/cases/:id/next-date', async (req, res) => {
     status: zStatus.optional(),
   }), req.body);
 
-  const hearingDate = b.hearingDate ?? ymd(c.nextDate) ?? today();
+  const t = today();
+  const hearingDate = b.hearingDate ?? ymd(c.nextDate) ?? t;
   const status = b.status ?? (b.nextDate ? 'ADJOURNED' : c.status);
-  if (b.nextDate && b.nextDate <= hearingDate) throw new HttpError(400, 'The next date must be after the hearing date.');
-  if (!b.nextDate && status !== 'DISPOSED' && status !== 'RESERVED') throw new HttpError(400, 'Enter the next date, or mark the case Reserved or Disposed.');
+  if (status === 'DISPOSED') b.nextDate = null; // a disposed case has no next date
+  const prev = ymd(c.prDate);
+  const errs = {};
+  if (hearingDate > t) errs.hearingDate = 'The hearing date can’t be in the future.';
+  else if (prev && hearingDate < prev) errs.hearingDate = `Can’t be before the previous date (${dmy(prev)}).`;
+  if (b.nextDate && b.nextDate <= hearingDate) errs.nextDate = 'Must be after the hearing date.';
+  else if (b.nextDate && b.nextDate > addYears(t, NEXT_DATE_YEARS)) errs.nextDate = `Enter a date within the next ${NEXT_DATE_YEARS} years.`;
+  else if (!b.nextDate && status !== 'DISPOSED' && status !== 'RESERVED') errs.nextDate = 'Enter the next date, or set the status to Reserved or Disposed.';
+  const courtErr = await courtProblem(b.court, c.court);
+  if (courtErr) errs.court = courtErr;
+  fieldErrors(errs);
+  if (b.court && b.court !== c.court) await rejectDuplicate(req.user.id, c.caseNo, b.court, c.id);
 
   const updated = await prisma.$transaction(async (tx) => {
     await tx.hearing.create({

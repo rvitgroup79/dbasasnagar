@@ -45,7 +45,8 @@ router.get('/mine', async (req, res) => {
   ]);
   res.json({
     paidUntil: until,
-    duesPending: !until || until < today(),
+    lifeMember: req.user.lifeMember, // life members pay no monthly subscription
+    duesPending: !req.user.lifeMember && (!until || until < today()),
     payments: rows.map(paymentOut),
     methods: { razorpay: razorpayConfigured(), upi: Boolean(upi.upiId) },
     upi,

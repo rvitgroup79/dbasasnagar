@@ -54,6 +54,7 @@ const STATUS_LABEL = {
   APPROVED: 'Active',
   REJECTED: 'Rejected',
   SUSPENDED: 'Suspended',
+  ARCHIVED: 'Deleted', // archived: kept for the records, can be restored
 };
 
 /**
@@ -110,6 +111,10 @@ export function adminMember(u) {
     approvedBy: u.approvedBy?.name ?? null,
     approvedAt: istDateTime(u.approvedAt),
     rejectionReason: u.rejectionReason,
+    // A deleted (archived) member: when, by whom, why, and what restoring brings back.
+    archived: u.status === 'ARCHIVED'
+      ? { at: istDateTime(u.archivedAt), by: u.archivedBy?.name ?? null, reason: u.archiveReason, restoresAs: STATUS_LABEL[u.statusBeforeArchive ?? 'SUSPENDED'] }
+      : null,
     submitted: istDateTime(u.createdAt),
     lastLogin: istDateTime(u.lastLoginAt),
   };

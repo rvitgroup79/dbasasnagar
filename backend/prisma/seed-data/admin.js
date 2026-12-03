@@ -1,6 +1,6 @@
 // ADMIN SAMPLE DATA — activity log, e-ticket sales, judges' leave and the
 // registration approval queue. All of it will come from the Python API later.
-import { addDays, iso, today } from './dates.js';
+import { addDays, addMonths, dayMonth, iso, minutesAgo, monYear, today } from './dates.js';
 import { officeBearers } from './association.js';
 import { officerById } from './judicialOfficers.js';
 
@@ -70,16 +70,19 @@ export const ticketSales = Array.from({ length: 30 }, (_, i) => {
 }).filter(Boolean);
 
 // ── Activity log ─────────────────────────────────────────────
+// Today's entries count back from the time the seed is run, so none is later
+// than now; earlier days keep fixed times.
 const at = (n, time) => `${d(n)} ${time}`;
+const lastMonth = monYear(addMonths(d(0), -1)); // the Excel sheets uploaded yesterday are last month's
 export const activityLog = [
-  { at: at(0, '11:42'), user: officeBearers[0].name, role: 'President', type: 'Members', action: 'Final approval', detail: 'Approved Adv. Harsimran Kaur (P/2212/2026) — membership Provisional' },
-  { at: at(0, '11:05'), user: 'Bar office clerk', role: 'Office staff', type: 'e-Tickets', action: 'Recorded sale', detail: '146 vakalatnama tickets, 52 welfare stamps' },
-  { at: at(0, '10:31'), user: officeBearers[2].name, role: 'Secretary', type: 'Courts', action: 'Posted judge’s leave', detail: 'Sh. Tejpartap Singh Randhawa, ASJ, Court Room 13 — today' },
-  { at: at(0, '10:15'), user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Recommended', detail: 'Adv. Nitin Saini (P/1980/2024) sent for President’s approval' },
-  { at: at(0, '09:58'), user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Posted resolution', detail: 'Resolution DBA/RES/2026/014 — abstain from work on 4 December' },
-  { at: at(0, '09:42'), user: officeBearers[0].name, role: 'President', type: 'Sign-in', action: 'Signed in', detail: 'OTP verified · Chrome on Android' },
-  { at: at(-1, '17:20'), user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: 'expenditure-nov-2026.xlsx — 38 entries imported' },
-  { at: at(-1, '17:12'), user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: 'income-nov-2026.xlsx — 214 entries imported' },
+  { at: minutesAgo(8), user: officeBearers[0].name, role: 'President', type: 'Members', action: 'Final approval', detail: 'Approved Adv. Harsimran Kaur (P/2212/2026) — membership Provisional' },
+  { at: minutesAgo(45), user: 'Bar office clerk', role: 'Office staff', type: 'e-Tickets', action: 'Recorded sale', detail: '146 vakalatnama tickets, 52 welfare stamps' },
+  { at: minutesAgo(79), user: officeBearers[2].name, role: 'Secretary', type: 'Courts', action: 'Posted judge’s leave', detail: 'Sh. Tejpartap Singh Randhawa, ASJ, Court Room 13 — today' },
+  { at: minutesAgo(95), user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Recommended', detail: 'Adv. Nitin Saini (P/1980/2024) sent for President’s approval' },
+  { at: minutesAgo(112), user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Posted resolution', detail: `Resolution DBA/RES/2026/014 — abstain from work on ${dayMonth(d(1))}` },
+  { at: minutesAgo(128), user: officeBearers[0].name, role: 'President', type: 'Sign-in', action: 'Signed in', detail: 'OTP verified · Chrome on Android' },
+  { at: at(-1, '17:20'), user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: `expenditure-${lastMonth}.xlsx — 38 entries imported` },
+  { at: at(-1, '17:12'), user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: `income-${lastMonth}.xlsx — 214 entries imported` },
   { at: at(-1, '15:03'), user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Sent WhatsApp', detail: 'Notice DBA/SAS/2026/048 (AGM) to 648 members' },
   { at: at(-1, '12:47'), user: 'Bar office clerk', role: 'Office staff', type: 'Holidays', action: 'Edited holiday', detail: 'Guru Tegh Bahadur Martyrdom Day — date confirmed' },
   { at: at(-2, '16:30'), user: officeBearers[0].name, role: 'President', type: 'Admin users', action: 'Changed role', detail: 'Bar office clerk → Office staff' },

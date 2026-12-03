@@ -4,18 +4,7 @@ import { addDays, iso, today } from './dates.js';
 
 const d = (n) => iso(addDays(today(), n));
 
-export const COURTS = [
-  'District & Sessions Judge',
-  'Addl. Sessions Judge – I',
-  'Addl. Sessions Judge – II',
-  'Civil Judge (Sr. Div.)',
-  'Chief Judicial Magistrate',
-  'JMIC – Court No. 3',
-  'Civil Judge (Jr. Div.) – Court No. 7',
-  'Principal Judge, Family Court',
-  'Motor Accident Claims Tribunal',
-  'District Consumer Commission',
-];
+// Courts: the Court table, filled from src/config/courts.js (the `court` of each case below is one of them).
 
 export const STATUSES = ['Active', 'Adjourned', 'Reserved', 'Disposed'];
 

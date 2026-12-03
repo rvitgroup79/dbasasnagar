@@ -37,6 +37,18 @@ export const config = {
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || '',
   },
 
+  /** Outgoing email (SMTP), e.g. a Gmail account with an app password. Off while MAIL_HOST is empty. */
+  mail: {
+    host: env.MAIL_HOST || '',
+    port: Number(env.MAIL_PORT || 587),
+    /** tls = STARTTLS (port 587), ssl = TLS from the start (port 465). */
+    encryption: (env.MAIL_ENCRYPTION || 'tls').toLowerCase(),
+    user: env.MAIL_USERNAME || '',
+    password: env.MAIL_PASSWORD || '',
+    fromAddress: env.MAIL_FROM_ADDRESS || env.MAIL_USERNAME || '',
+    fromName: env.MAIL_FROM_NAME || 'District Bar Association, SAS Nagar',
+  },
+
   whatsapp: {
     token: env.WHATSAPP_TOKEN || '',
     phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || '',

@@ -277,7 +277,15 @@ router.get('/settings', requirePermission('settings.edit'), async (_req, res) =>
 
 const SETTINGS = {
   payment: z.object({ upiId: z.string().trim().regex(/^[\w.-]+@[\w.-]+$/, 'UPI ID looks like name@bank').or(z.literal('')), payeeName: zText(80) }),
-  office: z.object({ address: zText(300), phone: z.string().max(40).optional(), whatsapp: z.string().max(40).optional(), email: z.email().optional(), hours: z.string().max(120).optional() }),
+  // Shown on the public website. A blank field ("") is saved, so the website hides it;
+  // hours: one line per row, "Days: time".
+  office: z.object({
+    address: zText(300),
+    phone: z.string().trim().max(40).optional(),
+    whatsapp: z.string().trim().max(40).optional(),
+    email: z.string().trim().max(120).refine((s) => s === '' || z.email().safeParse(s).success, 'Enter a valid email address.').optional(),
+    hours: z.string().trim().max(300).optional(),
+  }),
 };
 
 router.put('/settings/:key', requirePermission('settings.edit'), async (req, res) => {

@@ -4,6 +4,12 @@
 //   Treasurer  — view/manage accounts, Excel upload, e-tickets
 //   Office staff — day-to-day data entry
 // The President is allowed everything, so is not listed below.
+//
+// The lists below are the DEFAULTS. `npm run db:seed:roles` copies them into the
+// database (RoleDefinition, Permission, RolePermission), and from then on the
+// database decides: services/permissions.js loads it into can() at start-up and
+// every minute. A new permission added here keeps its default until the seeder
+// is run again.
 
 export const ROLE_LABEL = {
   PRESIDENT: 'President',
@@ -26,6 +32,8 @@ export const PERMISSIONS = {
   'members.recommend': [S],
   'members.approve': [], // President only — final approval
   'members.import': [],
+  'members.delete': [], // President only by default — delete (archive) members and restore them
+  'cases.view': [], // President only by default — members' e-Diary cases (never the private notes)
   'notices.post': [S, O],
   'notices.resolution': [S],
   'whatsapp.send': [S],
@@ -52,6 +60,7 @@ export const ROLE_NOTE = {
   SECRETARY: 'Member approval, judges’ leave, resolutions',
   TREASURER: 'Accounts, subscriptions, e-tickets',
   OFFICE_STAFF: 'Day-to-day data entry',
+  ADVOCATE: 'Member — own e-Diary, profile and subscription; no admin panel',
 };
 
 export const PERMISSION_INFO = {
@@ -61,6 +70,8 @@ export const PERMISSION_INFO = {
   'members.recommend': { group: 'Members', label: 'Recommend new members' },
   'members.approve': { group: 'Members', label: 'Final approval of new members' },
   'members.import': { group: 'Members', label: 'Import members from Excel' },
+  'members.delete': { group: 'Members', label: 'Delete members (archived, can be restored)' },
+  'cases.view': { group: 'Members', label: 'View members’ e-Diary cases (not their private notes)' },
   'notices.post': { group: 'Notices', label: 'Post notices' },
   'notices.resolution': { group: 'Notices', label: 'Post resolutions' },
   'whatsapp.send': { group: 'Notices', label: 'Send notices on WhatsApp' },
@@ -83,9 +94,25 @@ export const PERMISSION_INFO = {
 const undescribed = Object.keys(PERMISSIONS).filter((p) => !PERMISSION_INFO[p]);
 if (undescribed.length) throw new Error(`Add PERMISSION_INFO for: ${undescribed.join(', ')} (config/permissions.js)`);
 
-export function can(role, permission) {
+/** The default rule from PERMISSIONS above, ignoring the database (used by the seeder). */
+export function defaultCan(role, permission) {
   if (!PERMISSIONS[permission]) throw new Error(`Unknown permission ${permission}`);
   return role === 'PRESIDENT' || PERMISSIONS[permission].includes(role);
+}
+
+// Live grants from the database: Map(permission → Set(role)), set by
+// services/permissions.js. null = not loaded (tables empty or unreadable) → defaults.
+let liveGrants = null;
+export function setLiveGrants(map) {
+  liveGrants = map;
+}
+
+export function can(role, permission) {
+  if (!PERMISSIONS[permission]) throw new Error(`Unknown permission ${permission}`);
+  if (role === 'PRESIDENT') return true; // super admin — can never be locked out
+  if (!ADMIN_ROLES.includes(role)) return false; // members (Advocate) never get admin permissions
+  const roles = liveGrants?.get(permission);
+  return roles ? roles.has(role) : PERMISSIONS[permission].includes(role);
 }
 
 export const permissionsFor = (role) => Object.keys(PERMISSIONS).filter((p) => can(role, p));

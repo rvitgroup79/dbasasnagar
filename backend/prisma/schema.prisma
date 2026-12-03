@@ -21,6 +21,64 @@ enum Role {
   PRESIDENT
 }
 
+// ── Roles & permissions ──────────────────────────────────────
+// Which role may do what. Filled by `npm run db:seed:roles` from the defaults in
+// src/config/permissions.js; the API reads these tables at start-up and every
+// minute after. The President (super admin) is always allowed everything.
+
+/// One row per Role value above: name and description shown in the admin panel.
+model RoleDefinition {
+  role        Role             @id
+  label       String
+  description String?
+  sortOrder   Int              @default(0)
+  updatedAt   DateTime         @updatedAt
+  permissions RolePermission[]
+}
+
+/// One row per permission the API checks, e.g. "accounts.manage".
+model Permission {
+  key       String           @id
+  group     String           // Members, Notices, Accounts… (for display)
+  label     String
+  sortOrder Int              @default(0)
+  roles     RolePermission[]
+}
+
+/// Which role has which permission.
+model RolePermission {
+  role          Role
+  permissionKey String
+  definition    RoleDefinition @relation(fields: [role], references: [role], onDelete: Cascade)
+  permission    Permission     @relation(fields: [permissionKey], references: [key], onDelete: Cascade)
+  createdAt     DateTime       @default(now())
+
+  @@id([role, permissionKey])
+}
+
+/// The practice areas offered in the sign-up, profile and member forms. Filled by
+/// `npm run db:seed:practice-areas` (defaults: src/config/practiceAreas.js).
+/// A member's own area is kept as text on User.practiceArea.
+model PracticeArea {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true) // false = no longer offered in the forms; members keep it
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Courts offered in the e-Diary case form (Add a case / Update next date).
+/// A case stores the court's name, so renaming or hiding a court never changes existing cases.
+model Court {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true) // false = no longer offered in the form; cases already in it keep it
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 /// Registration workflow: Secretary recommends → President approves.
 enum MemberStatus {
   PENDING      // submitted, waiting for the Secretary
@@ -28,6 +86,7 @@ enum MemberStatus {
   APPROVED     // active member — can sign in
   REJECTED
   SUSPENDED
+  ARCHIVED     // "deleted" by the President: hidden everywhere and can't sign in; kept for the records, can be restored
 }
 
 /// One table for advocates and Bar-office staff. Office bearers are advocates
@@ -66,6 +125,12 @@ model User {
   approvedBy      User?        @relation("Approved", fields: [approvedById], references: [id])
   approvedAt      DateTime?
   rejectionReason String?
+  /// Archived ("deleted") members: who, when, why, and the status to go back to on restore.
+  archivedById        String?
+  archivedBy          User?         @relation("Archived", fields: [archivedById], references: [id])
+  archivedAt          DateTime?
+  archiveReason       String?
+  statusBeforeArchive MemberStatus?
 
   lastLoginAt     DateTime?
   createdAt       DateTime     @default(now())
@@ -73,6 +138,7 @@ model User {
 
   recommended     User[]       @relation("Recommended")
   approved        User[]       @relation("Approved")
+  archived        User[]       @relation("Archived")
   cases           Case[]
   payments        Payment[]    @relation("PaymentMember")
   recordedPayments Payment[]   @relation("PaymentRecorder")
@@ -235,14 +301,30 @@ model Holiday {
 }
 
 model Form {
-  id        String   @id @default(cuid())
-  name      String
-  category  String
-  fileUrl   String
-  sizeBytes Int?
-  pages     Int?
-  updatedAt DateTime @updatedAt
+  id         String       @id @default(cuid())
+  name       String
+  categoryId Int
+  category   FormCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict) // a category in use can't be deleted
+  fileUrl    String
+  sizeBytes  Int?
+  pages      Int?
+  updatedAt  DateTime     @updatedAt
+  createdAt  DateTime     @default(now())
+
+  @@index([categoryId])
+}
+
+/// The categories of the Forms (PDF) page; every form belongs to one. Filled by
+/// `npm run db:seed:form-categories` from src/config/formCategories.js. Renaming a
+/// category renames it on all its forms; hide one with active = false.
+model FormCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true) // false = no longer offered when uploading; forms already in it keep it
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  forms     Form[]
 }
 
 /// Hon'ble Judges list (from sasnagar.dcourts.gov.in) — edited by the Secretary.

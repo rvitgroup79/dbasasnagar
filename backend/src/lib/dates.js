@@ -45,4 +45,9 @@ export function financialYear(s) {
   return { start: `${start}-04-01`, end: `${start + 1}-03-31`, label: `${start}–${String(start + 1).slice(-2)}` };
 }
 
-export const isDateString = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(toDate(s).getTime());
+/** A real calendar date "YYYY-MM-DD". The round trip rejects days that don't exist: JS turns "2027-02-31" into 3 March. */
+export const isDateString = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = toDate(s);
+  return !Number.isNaN(d.getTime()) && ymd(d) === s;
+};

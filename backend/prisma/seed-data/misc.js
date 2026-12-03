@@ -1,24 +1,25 @@
 // SAMPLE DATA — notices, forms, payments and accounts for the design.
-import { addDays, iso, today } from './dates.js';
+import { AGM_DATE, nextLokAdalat } from './association.js';
+import { addDays, addMonths, dayMonth, iso, monthYear, today } from './dates.js';
 
 const d = (n) => iso(addDays(today(), n));
 
 export const notices = [
   {
     id: 'r14', no: 'DBA/RES/2026/014', date: d(0), tag: 'Resolution',
-    title: 'Resolution: members to abstain from work on 4 December',
-    body: 'The Executive Committee, in its meeting held today, resolved that members shall abstain from court work on 4 December in solidarity with the demand for additional court rooms. Urgent bail and remand matters are exempted.',
+    title: `Resolution: members to abstain from work on ${dayMonth(d(1))}`,
+    body: `The Executive Committee, in its meeting held today, resolved that members shall abstain from court work on ${dayMonth(d(1))} in solidarity with the demand for additional court rooms. Urgent bail and remand matters are exempted.`,
     sentVia: 'WhatsApp + Website', reach: 646,
   },
   {
     id: 'r13', no: 'DBA/RES/2026/013', date: d(-12), tag: 'Resolution',
     title: 'Resolution: welfare fund contribution revised',
-    body: 'The General House resolved that the annual welfare fund contribution be revised to ₹500 from 1 January 2027. Members above 70 years of age are exempt.',
+    body: `The General House resolved that the annual welfare fund contribution be revised to ₹500 from 1 January ${Number(d(-12).slice(0, 4)) + 1}. Members above 70 years of age are exempt.`,
     sentVia: 'WhatsApp + Website', reach: 630,
   },
   {
     id: 'n1', no: 'DBA/SAS/2026/048', date: d(-1), tag: 'General Body',
-    title: 'Annual General Meeting on 19 December',
+    title: `Annual General Meeting on ${dayMonth(AGM_DATE)}`,
     body: 'The AGM of the Association will be held in the Bar Room at 2:00 pm. Members are requested to clear pending subscription before the meeting to be eligible to vote.',
     sentVia: 'WhatsApp + Website', reach: 642,
   },
@@ -49,8 +50,8 @@ export const notices = [
   },
   {
     id: 'n6', no: 'DBA/SAS/2026/043', date: d(-31), tag: 'Courts',
-    title: 'National Lok Adalat on 12 December',
-    body: 'The fourth National Lok Adalat of 2026 will be held on Saturday, 12 December. Members may refer matters for settlement to the DLSA, SAS Nagar.',
+    title: `National Lok Adalat on ${dayMonth(nextLokAdalat.date)}`,
+    body: `The ${nextLokAdalat.word} National Lok Adalat of ${nextLokAdalat.year} will be held on Saturday, ${dayMonth(nextLokAdalat.date)}. Members may refer matters for settlement to the DLSA, SAS Nagar.`,
     sentVia: 'WhatsApp + Website', reach: 597,
   },
   {
@@ -61,6 +62,8 @@ export const notices = [
   },
 ];
 
+// Each form's category must be a name in the FormCategory table (src/config/formCategories.js):
+// the demo seed links the form to that row (Form.categoryId).
 export const forms = [
   { id: 'f1', name: 'Vakalatnama', category: 'Court filing', size: '84 KB', pages: 1, updated: '2026-07-14' },
   { id: 'f2', name: 'Bail bond & surety bond', category: 'Criminal', size: '112 KB', pages: 2, updated: '2026-07-14' },
@@ -76,23 +79,36 @@ export const forms = [
   { id: 'f12', name: 'Complaint u/s 138 NI Act (format)', category: 'Criminal', size: '118 KB', pages: 3, updated: '2026-06-10' },
 ];
 
-// Subscription plans — AMOUNTS ARE ILLUSTRATIVE, to be finalised by the association.
-export const plans = [
-  { id: 'monthly', name: 'Monthly', amount: 200, period: 'month', note: 'Billed on the 1st of every month' },
-  { id: 'yearly', name: 'Yearly', amount: 2000, period: 'year', note: 'Two months free · valid April to March', featured: true },
-];
+// Subscription plans are not sample data: src/config/plans.js, seeded by `npm run db:seed:plans`.
 
-export const myPayments = [
-  { id: 'TXN-26-04417', date: '2026-11-03', period: 'November 2026', amount: 200, method: 'UPI', status: 'Paid' },
-  { id: 'TXN-26-03982', date: '2026-10-02', period: 'October 2026', amount: 200, method: 'UPI', status: 'Paid' },
-  { id: 'TXN-26-03510', date: '2026-09-04', period: 'September 2026', amount: 200, method: 'Card', status: 'Paid' },
-  { id: 'TXN-26-03047', date: '2026-08-01', period: 'August 2026', amount: 200, method: 'UPI', status: 'Paid' },
-  { id: 'TXN-26-02611', date: '2026-07-06', period: 'July 2026', amount: 200, method: 'Cash (office)', status: 'Paid' },
-  { id: 'TXN-26-02198', date: '2026-06-02', period: 'June 2026', amount: 200, method: 'UPI', status: 'Paid' },
+// The demo advocate pays monthly: the last six months, up to this month (newest first).
+const MONTHLY = [
+  { no: '04417', day: 3, method: 'UPI' },
+  { no: '03982', day: 2, method: 'UPI' },
+  { no: '03510', day: 4, method: 'Card' },
+  { no: '03047', day: 1, method: 'UPI' },
+  { no: '02611', day: 6, method: 'Cash (office)' },
+  { no: '02198', day: 2, method: 'UPI' },
 ];
+export const myPayments = MONTHLY.map((p, k) => {
+  const month = addMonths(iso(today()), -k); // 1st of the month
+  const day = k === 0 ? Math.min(p.day, today().getDate()) : p.day; // this month's payment: not after today
+  return {
+    id: `TXN-${month.slice(2, 4)}-${p.no}`, date: `${month.slice(0, 8)}${String(day).padStart(2, '0')}`,
+    period: monthYear(month), amount: 200, method: p.method, status: 'Paid',
+  };
+});
 
 export const INCOME_HEADS = ['Member subscriptions', 'New admission fee', 'Canteen licence fee', 'Photocopy stall licence', 'Welfare fund contribution', 'Donations'];
 export const EXPENSE_HEADS = ['Staff salaries', 'Electricity & water', 'Library & journals', 'Repairs & maintenance', 'Events & meetings', 'Stationery & printing', 'Website, hosting & WhatsApp API'];
+
+// The entries keep their day and month, in the most recent year that is not after
+// today, so the accounts always cover the last twelve months.
+const notAfterToday = (s) => {
+  const t = iso(today());
+  const sameYear = `${t.slice(0, 4)}${s.slice(4)}`;
+  return sameYear <= t ? sameYear : `${Number(t.slice(0, 4)) - 1}${s.slice(4)}`;
+};
 
 export const ledger = [
   ['2026-04-05', 'income', 'Member subscriptions', 'April collections (UPI + office)', 98400, 'UPI/Cash'],
@@ -124,7 +140,10 @@ export const ledger = [
   ['2026-11-10', 'expense', 'Staff salaries', 'Staff salaries — November', 46500, 'Bank transfer'],
   ['2026-11-18', 'expense', 'Stationery & printing', 'Voter list & AGM notices', 8900, 'Cash'],
   ['2026-11-21', 'income', 'Donations', 'Library donation by senior member', 25000, 'Cheque'],
-].map(([date, kind, head, particulars, amount, mode], i) => ({
-  id: `L${String(i + 1).padStart(3, '0')}`, date, kind, head, particulars, amount, mode,
-  voucher: `${kind === 'income' ? 'R' : 'V'}-${String(100 + i)}`,
-}));
+]
+  .map(([date, ...rest]) => [notAfterToday(date), ...rest])
+  .sort((a, b) => a[0].localeCompare(b[0]))
+  .map(([date, kind, head, particulars, amount, mode], i) => ({
+    id: `L${String(i + 1).padStart(3, '0')}`, date, kind, head, particulars, amount, mode,
+    voucher: `${kind === 'income' ? 'R' : 'V'}-${String(100 + i)}`,
+  }));

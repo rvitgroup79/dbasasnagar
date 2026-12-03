@@ -4,9 +4,9 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
-import { HttpError, parse, zDate, zInt, zOptText, zText } from '../lib/http.js';
+import { HttpError, parse, zOptText, zText } from '../lib/http.js';
 import { adminMember, normaliseMobile } from '../lib/members.js';
-import { toDate, today } from '../lib/dates.js';
+import { isDateString, toDate, today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
@@ -71,6 +71,7 @@ router.post('/login', limiter, async (req, res) => {
     RECOMMENDED: 'Your registration is waiting for the President’s final approval.',
     REJECTED: `Your registration was not approved${user.rejectionReason ? `: ${user.rejectionReason}` : '.'} Please contact the Bar office.`,
     SUSPENDED: 'Your account is suspended. Please contact the Bar office.',
+    ARCHIVED: 'This account has been removed. Please contact the Bar office.',
   }[user.status];
   if (blocked) throw new HttpError(403, blocked);
 
@@ -89,32 +90,63 @@ router.get('/me', (req, res) => {
   res.json({ user: req.user ? sessionUser(req.user) : null });
 });
 
+// Sign-up rules. The Register page checks the same rules first (frontend Auth.jsx,
+// checkRegistration) so people see every message at once; these are the final word.
+const required = (s) => s.trim().min(1, { error: 'This field is required.', abort: true }); // one message for an empty field
+const YEAR_RE = /^\d{4}$/;
+const yearInNumber = (enrolmentNo) => enrolmentNo.match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → '2015'
+const stripAdvTitle = (s) => s.replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim(); // the site adds "Adv." itself
+
 const registerSchema = z.object({
-  name: zText(120),
-  enrolmentNo: zText(40).transform((s) => s.toUpperCase()),
-  enrolmentYear: zInt.min(1950).max(Number(today().slice(0, 4))),
-  memberSince: zDate.refine((d) => d <= today(), 'Cannot be in the future'),
-  mobile: zText(20).transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number'),
-  email: z.email().max(120).transform((s) => s.toLowerCase()),
-  password: z.string().min(8, 'Use at least 8 characters').max(200),
+  name: required(z.string()).max(120).transform(stripAdvTitle).refine(Boolean, 'Enter your name without “Adv.”'),
+  enrolmentNo: required(z.string()).max(40).transform((s) => s.toUpperCase()),
+  enrolmentYear: required(z.string()).regex(YEAR_RE, 'Enter the year as 4 digits, e.g. 2015.').transform(Number),
+  memberSince: required(z.string()).refine(isDateString, 'Enter a valid date.'),
+  mobile: required(z.string()).max(20).transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
+  email: required(z.string()).max(120).pipe(z.email()).transform((s) => s.toLowerCase()),
+  password: z.string().min(1, { error: 'This field is required.', abort: true }).min(8, 'Use at least 8 characters.').max(200),
   chamber: zOptText(20),
   practiceArea: zOptText(60),
   recaptchaToken: z.string().optional(),
+}).superRefine((b, ctx) => {
+  // Checks across fields — each only when the fields it uses are valid on their own.
+  const issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
+  const thisYear = Number(today().slice(0, 4));
+  const year = Number.isInteger(b.enrolmentYear) ? b.enrolmentYear : null;
+  const yearOk = year !== null && year >= 1950 && year <= thisYear;
+  if (year !== null && !yearOk) issue('enrolmentYear', `Enter a year between 1950 and ${thisYear}.`);
+  const inNumber = typeof b.enrolmentNo === 'string' ? yearInNumber(b.enrolmentNo) : undefined;
+  if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn't match the year in your enrolment number (${inNumber}).`);
+  if (typeof b.memberSince === 'string' && isDateString(b.memberSince)) {
+    if (b.memberSince > today()) issue('memberSince', 'Can’t be in the future.');
+    else if (yearOk && b.memberSince < `${year}-01-01`) issue('memberSince', `Can’t be before your year of enrolment (${year}).`);
+  }
 });
 
 /** Multipart: fields above + "document" (enrolment certificate / Bar Council ID). */
 router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document', isPrivate: true }).single('document'), async (req, res) => {
   const body = parse(registerSchema, req.body);
   await verifyRecaptcha(body.recaptchaToken, req.ip);
-  if (!req.file) throw new HttpError(400, 'Please upload your enrolment certificate or Bar Council ID.');
+  if (!req.file) {
+    throw new HttpError(400, 'Please upload your enrolment certificate or Bar Council ID.', [{ field: 'document', message: 'Upload your enrolment certificate or Bar Council ID.' }]);
+  }
 
-  const clash = await prisma.user.findFirst({
+  // Already registered? Say which field(s), so the form can mark them.
+  const clashes = await prisma.user.findMany({
     where: { OR: [{ enrolmentNo: body.enrolmentNo }, { mobile: body.mobile }, { email: body.email }] },
     select: { enrolmentNo: true, mobile: true, email: true },
   });
-  if (clash) {
-    const what = clash.enrolmentNo === body.enrolmentNo ? 'enrolment number' : clash.mobile === body.mobile ? 'mobile number' : 'email';
-    throw new HttpError(409, `This ${what} is already registered. Please sign in, or contact the Bar office.`);
+  const taken = [
+    ['enrolmentNo', 'enrolment number', clashes.some((u) => u.enrolmentNo === body.enrolmentNo)],
+    ['mobile', 'mobile number', clashes.some((u) => u.mobile === body.mobile)],
+    ['email', 'email', clashes.some((u) => u.email === body.email)],
+  ].filter(([, , hit]) => hit);
+  if (taken.length) {
+    throw new HttpError(
+      409,
+      `This ${taken[0][1]} is already registered. Please sign in, or contact the Bar office.`,
+      taken.map(([field, what]) => ({ field, message: `This ${what} is already registered. Please sign in, or contact the Bar office.` })),
+    );
   }
 
   const user = await prisma.user.create({

@@ -4,19 +4,21 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
-import { HttpError, ilike, notFound, paging, parse, zBool, zDate, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
+import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
 import { adminMember, membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
-import { istDateTime, toDate, today, ymd } from '../../lib/dates.js';
+import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { upload } from '../../middleware/upload.js';
 import { logActivity } from '../../services/activity.js';
+import { mailEnabled, sendMail } from '../../services/mail.js';
+import { memberSignInEmail } from '../../services/emailTemplates.js';
 import { readSheet, parseMemberRows } from '../../services/excel.js';
 import { paidUntil, paymentOut } from '../../services/payments.js';
 
 const router = Router();
-const withPeople = { recommendedBy: { select: { name: true } }, approvedBy: { select: { name: true } } };
+const withPeople = { recommendedBy: { select: { name: true } }, approvedBy: { select: { name: true } }, archivedBy: { select: { name: true } } };
 const label = (u) => `Adv. ${u.name.replace(/^Adv\.\s*/, '')}${u.enrolmentNo ? ` (${u.enrolmentNo})` : ''}`;
 
 /** Filters shared by the list and the Excel export.
@@ -27,6 +29,8 @@ function memberWhere(query) {
   const and = [{ role: 'ADVOCATE' }];
   if (status === 'queue') and.push({ status: { in: ['PENDING', 'RECOMMENDED'] } });
   else if (status === 'current') and.push({ status: { in: ['APPROVED', 'SUSPENDED'] } });
+  else if (status === 'archived') and.push({ status: 'ARCHIVED' }); // deleted members: only on their own tab
+  else if (!status) and.push({ status: { not: 'ARCHIVED' } });
   else if (status) and.push({ status: parse(z.enum(['PENDING', 'RECOMMENDED', 'APPROVED', 'REJECTED', 'SUSPENDED']), status) });
   if (type) and.push(membershipFilter(parse(z.enum(['Regular', 'Provisional']), type)));
   if (dues === 'paid') and.push(paidUpFilter());
@@ -44,7 +48,13 @@ async function paidUntilMap(ids) {
 
 const withDues = (m, until) => ({ ...m, paidUntil: until ?? null, duesPending: m.status === 'APPROVED' && !m.lifeMember ? !until || until < today() : false });
 
+/** Deleted (archived) members are listed only for those who can delete and restore them. */
+function checkArchivedTab(req) {
+  if (req.query.status === 'archived' && !can(req.user.role, 'members.delete')) throw new HttpError(403, 'You don’t have permission to see deleted members.');
+}
+
 router.get('/', requirePermission('members.view'), async (req, res) => {
+  checkArchivedTab(req);
   const where = memberWhere(req.query);
   const { skip, take, wrap } = paging(req.query);
   const current = { role: 'ADVOCATE', status: { in: ['APPROVED', 'SUSPENDED'] } };
@@ -66,6 +76,7 @@ router.get('/', requirePermission('members.view'), async (req, res) => {
 
 /** Members register as Excel — same filters as the list. */
 router.get('/export', requirePermission('members.view'), async (req, res) => {
+  checkArchivedTab(req);
   const rows = await prisma.user.findMany({ where: memberWhere(req.query), orderBy: { name: 'asc' }, include: withPeople });
   const until = await paidUntilMap(rows.map((r) => r.id));
   const { default: ExcelJS } = await import('exceljs');
@@ -81,7 +92,7 @@ router.get('/export', requirePermission('members.view'), async (req, res) => {
     const m = withDues(adminMember(u), until.get(u.id));
     ws.addRow({
       name: `Adv. ${m.name}`, enrolment: m.enrolment, year: m.enrolledYear, since: m.memberSinceDate, type: m.membership.type, mobile: m.phone, email: m.email,
-      chamber: m.chamberNo, area: m.area, blood: m.bloodGroup, status: m.statusLabel, paidUntil: m.paidUntil, dues: m.duesPending ? 'Pending' : m.status === 'APPROVED' ? 'Paid' : '',
+      chamber: m.chamberNo, area: m.area, blood: m.bloodGroup, status: m.statusLabel, paidUntil: m.paidUntil, dues: m.lifeMember ? 'Life member' : m.duesPending ? 'Pending' : m.status === 'APPROVED' ? 'Paid' : '',
     });
   }
   await logActivity(req, { module: 'Members', action: 'Exported Excel', detail: `${rows.length} members` });
@@ -108,15 +119,20 @@ router.get('/import/template', requirePermission('members.import'), async (_req,
  * Secretary, Treasurer, office staff) are managed by the President on Admin Users, so
  * other roles cannot open, edit, suspend or reset them through the Members pages.
  */
-async function findMember(req, query = {}) {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id }, ...query });
+async function findMember(req, query = {}, { archived = false } = {}) {
+  const q = query.select ? { ...query, select: { ...query.select, role: true, status: true } } : query;
+  const u = await prisma.user.findUnique({ where: { id: req.params.id }, ...q });
   if (!u || (u.role !== 'ADVOCATE' && !can(req.user.role, 'users.manage'))) throw notFound('Member');
+  // A deleted (archived) member: only viewing (archived: true) and restoring, and only for those who can delete.
+  if (u.status === 'ARCHIVED') {
+    if (!can(req.user.role, 'members.delete')) throw notFound('Member');
+    if (!archived) throw new HttpError(409, 'This member has been deleted. Restore them first.');
+  }
   return u;
 }
 
 router.get('/:id', requirePermission('members.view'), async (req, res) => {
-  const u = await findMember(req, { include: withPeople });
-  if (!u) throw notFound('Member');
+  const u = await findMember(req, { include: withPeople }, { archived: true });
   const [payments, until, cases] = await Promise.all([
     prisma.payment.findMany({ where: { userId: u.id, status: { in: ['PAID', 'SUBMITTED'] } }, orderBy: { createdAt: 'desc' }, take: 24, include: { recordedBy: { select: { name: true } } } }),
     paidUntil(u.id),
@@ -133,9 +149,73 @@ router.get('/:id', requirePermission('members.view'), async (req, res) => {
   });
 });
 
+// ── A member's e-Diary cases — read-only, for admins with 'cases.view'. ──
+// The member's private notes are never read from the database here.
+const CASE_STATUS = { ACTIVE: 'Active', ADJOURNED: 'Adjourned', RESERVED: 'Reserved', DISPOSED: 'Disposed' };
+const CASE_FIELDS = { id: true, caseNo: true, caseType: true, title: true, client: true, court: true, prDate: true, nextDate: true, stage: true, status: true, updatedAt: true };
+const adminCaseOut = (c) => ({
+  id: c.id,
+  caseNo: c.caseNo,
+  type: c.caseType,
+  title: c.title,
+  client: c.client,
+  court: c.court,
+  prDate: ymd(c.prDate),
+  nextDate: ymd(c.nextDate),
+  stage: c.stage,
+  status: CASE_STATUS[c.status],
+  updatedAt: c.updatedAt,
+  ...(c.hearings && { history: c.hearings.map((h) => ({ id: h.id, date: ymd(h.date), purpose: h.purpose, proceedings: h.proceedings })) }),
+});
+
+/**
+ * A member's cases, a page at a time, sorted by next date.
+ * ?status=Active|Adjourned|Reserved|Disposed &q= (title, case no., court, type, party, stage) &page= &pageSize=
+ * → { items, total, page, pageSize, pages, counts } — counts by status cover all the member's cases (for the tabs).
+ */
+router.get('/:id/cases', requirePermission('cases.view'), async (req, res) => {
+  const u = await findMember(req, { select: { id: true, role: true } }, { archived: true });
+  const mine = { userId: u.id };
+  const where = { ...mine };
+  const status = Object.keys(CASE_STATUS).find((k) => CASE_STATUS[k] === req.query.status);
+  if (status) where.status = status;
+  const q = String(req.query.q ?? '').trim().slice(0, 100);
+  if (q) where.OR = [{ title: ilike(q) }, { caseNo: ilike(q) }, { court: ilike(q) }, { caseType: ilike(q) }, { client: ilike(q) }, { stage: ilike(q) }];
+  const { skip, take, wrap } = paging(req.query, { defaultSize: 10, maxSize: 100 });
+  const [rows, total, byStatus] = await Promise.all([
+    prisma.case.findMany({
+      where,
+      select: CASE_FIELDS,
+      // id last: cases with the same date and court keep one order, so none repeats or goes missing across pages
+      orderBy: [{ nextDate: { sort: 'asc', nulls: 'last' } }, { court: 'asc' }, { id: 'asc' }],
+      skip,
+      take,
+    }),
+    prisma.case.count({ where }),
+    prisma.case.groupBy({ by: ['status'], where: mine, _count: true }),
+  ]);
+  const counts = { All: 0, ...Object.fromEntries(Object.values(CASE_STATUS).map((s) => [s, 0])) };
+  for (const s of byStatus) {
+    counts[CASE_STATUS[s.status]] = s._count;
+    counts.All += s._count;
+  }
+  res.json({ ...wrap(rows.map(adminCaseOut), total), counts });
+});
+
+/** One case with its hearing history. */
+router.get('/:id/cases/:caseId', requirePermission('cases.view'), async (req, res) => {
+  const u = await findMember(req, { select: { id: true, role: true } }, { archived: true });
+  const c = await prisma.case.findFirst({
+    where: { id: req.params.caseId, userId: u.id },
+    select: { ...CASE_FIELDS, hearings: { orderBy: { date: 'desc' }, select: { id: true, date: true, purpose: true, proceedings: true } } },
+  });
+  if (!c) throw notFound('Case');
+  res.json(adminCaseOut(c));
+});
+
 /** The uploaded enrolment certificate — private, admins only. */
 router.get('/:id/document', requirePermission('members.view'), async (req, res) => {
-  const u = await findMember(req, { select: { role: true, enrolmentDoc: true } });
+  const u = await findMember(req, { select: { role: true, enrolmentDoc: true } }, { archived: true });
   if (!u?.enrolmentDoc) throw notFound('Document');
   res.sendFile(u.enrolmentDoc, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing on server' }); });
 });
@@ -192,13 +272,51 @@ router.post('/:id/status', requirePermission('members.approve'), async (req, res
   res.json(adminMember(updated));
 });
 
+/**
+ * "Delete member" — archives: the member disappears from the Members pages, directory, reports
+ * and WhatsApp lists and can't sign in, but the record, payments and e-Diary are kept and the
+ * President can restore it. To confirm, the enrolment no. (or mobile) is typed.
+ */
+router.post('/:id/archive', requirePermission('members.delete'), async (req, res) => {
+  const b = parse(z.object({ confirm: z.string().trim().max(60), reason: zOptText(300) }), req.body);
+  const u = await findMember(req);
+  if (u.role !== 'ADVOCATE') throw new HttpError(400, 'Bar office accounts are managed on Admin Users.');
+  const expected = u.enrolmentNo ?? u.mobile ?? u.name;
+  if (b.confirm.toUpperCase() !== expected.toUpperCase()) {
+    throw new HttpError(400, 'Please correct the details below.', [{ field: 'confirm', message: `Type ${expected} to confirm.` }]);
+  }
+  const updated = await prisma.user.update({
+    where: { id: u.id },
+    data: { status: 'ARCHIVED', statusBeforeArchive: u.status, archivedAt: new Date(), archivedById: req.user.id, archiveReason: b.reason },
+    include: withPeople,
+  });
+  await logActivity(req, { module: 'Members', action: 'Deleted member', detail: `${label(u)}${b.reason ? ` — ${b.reason}` : ''}` });
+  res.json(adminMember(updated));
+});
+
+/** Undo "Delete member": back to the status they had (e.g. Active, Suspended). */
+router.post('/:id/restore', requirePermission('members.delete'), async (req, res) => {
+  const u = await findMember(req, {}, { archived: true });
+  if (u.status !== 'ARCHIVED') throw new HttpError(400, 'This member has not been deleted.');
+  const updated = await prisma.user.update({
+    where: { id: u.id },
+    data: { status: u.statusBeforeArchive ?? 'SUSPENDED', statusBeforeArchive: null, archivedAt: null, archivedById: null, archiveReason: null },
+    include: withPeople,
+  });
+  await logActivity(req, { module: 'Members', action: 'Restored member', detail: `${label(u)} — now ${updated.status === 'APPROVED' ? 'active' : updated.status.toLowerCase()}` });
+  res.json(adminMember(updated));
+});
+
 const editSchema = z.object({
   name: zText(120),
   enrolmentNo: zText(40).transform((s) => s.toUpperCase()),
   enrolmentYear: zInt.min(1950).max(2100),
   memberSince: zOptDate,
-  mobile: z.string().transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number'),
-  email: z.email().max(120).transform((s) => s.toLowerCase()).or(z.literal('').transform(() => null)),
+  mobile: z.string().transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
+  // '' removes it. A refine rather than "email or ''": a clear message, and the other checks still run.
+  email: z.string().trim().max(120)
+    .refine((s) => s === '' || z.email().safeParse(s).success, 'Enter a valid email address.')
+    .transform((s) => s.toLowerCase() || null),
   chamber: zOptText(20),
   practiceArea: zOptText(60),
   focus: zOptText(160),
@@ -229,10 +347,49 @@ router.post('/:id/reset-password', requirePermission('members.edit'), async (req
   res.json({ temporaryPassword: temp });
 });
 
-/** Add an existing member directly (already a DBA member — no approval queue). President only. */
-const createSchema = editSchema.required({ name: true, enrolmentNo: true, mobile: true }).extend({ memberSince: zDate });
+/**
+ * Add an existing member directly (already a DBA member — no approval queue). President only.
+ * The Add member form (frontend admin/Members.jsx, checkNewMember) checks the same rules first.
+ * sendEmail: also email the member the sign-in page, their enrolment no. and the temporary password.
+ */
+const stripAdvTitle = (s) => s.replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim(); // the site adds "Adv." itself (as at sign-up)
+const createSchema = editSchema.required({ name: true, enrolmentNo: true, mobile: true }).extend({
+  name: zText(120).transform(stripAdvTitle).refine(Boolean, 'Enter the name without “Adv.”'),
+  memberSince: z.string().trim().min(1, { error: 'This field is required.', abort: true }).refine(isDateString, 'Enter a valid date.'),
+  sendEmail: zBool.optional(),
+}).superRefine((b, ctx) => {
+  // Checks across fields — each only when the fields it uses are valid on their own.
+  const issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
+  const thisYear = Number(today().slice(0, 4));
+  const year = Number.isInteger(b.enrolmentYear) && b.enrolmentYear >= 1950 ? b.enrolmentYear : null;
+  const yearOk = year !== null && year <= thisYear;
+  if (year !== null && !yearOk) issue('enrolmentYear', `Enter a year between 1950 and ${thisYear}.`);
+  const inNumber = typeof b.enrolmentNo === 'string' ? b.enrolmentNo.match(/\/(\d{4})$/)?.[1] : undefined; // P/1234/2015 → 2015
+  if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn’t match the year in the enrolment number (${inNumber}).`);
+  if (typeof b.memberSince === 'string' && isDateString(b.memberSince)) {
+    if (b.memberSince > today()) issue('memberSince', 'Can’t be in the future.');
+    else if (yearOk && b.memberSince < `${year}-01-01`) issue('memberSince', `Can’t be before the year of enrolment (${year}).`);
+  }
+  if (b.sendEmail && !b.email) issue('email', 'Enter the member’s email to send the sign-in details.');
+});
+
 router.post('/', requirePermission('members.import'), async (req, res) => {
-  const b = parse(createSchema, req.body);
+  const { sendEmail, ...b } = parse(createSchema, req.body);
+
+  // Already registered? Say which field(s), so the form can mark them.
+  const clashes = await prisma.user.findMany({
+    where: { OR: [{ enrolmentNo: b.enrolmentNo }, { mobile: b.mobile }, ...(b.email ? [{ email: b.email }] : [])] },
+    select: { enrolmentNo: true, mobile: true, email: true },
+  });
+  const taken = [
+    ['enrolmentNo', 'enrolment number', clashes.some((u) => u.enrolmentNo === b.enrolmentNo)],
+    ['mobile', 'mobile number', clashes.some((u) => u.mobile === b.mobile)],
+    ['email', 'email', Boolean(b.email) && clashes.some((u) => u.email === b.email)],
+  ].filter(([, , hit]) => hit);
+  if (taken.length) {
+    throw new HttpError(409, `This ${taken[0][1]} is already registered.`, taken.map(([field, what]) => ({ field, message: `This ${what} is already registered.` })));
+  }
+
   const temp = crypto.randomBytes(6).toString('base64url');
   const u = await prisma.user.create({
     data: {
@@ -241,8 +398,22 @@ router.post('/', requirePermission('members.import'), async (req, res) => {
     },
     include: withPeople,
   });
-  await logActivity(req, { module: 'Members', action: 'Added member', detail: label(u) });
-  res.status(201).json({ member: adminMember(u), temporaryPassword: temp });
+
+  // The member is added either way; the office still sees the password if the email fails.
+  let email = null;
+  if (sendEmail) {
+    try {
+      const office = (await prisma.setting.findUnique({ where: { key: 'office' } }))?.value; // footer: the Bar office's details
+      await sendMail({ to: u.email, ...memberSignInEmail({ name: u.name, enrolmentNo: u.enrolmentNo, password: temp, office }) });
+      email = { sent: true, to: u.email };
+    } catch (err) {
+      console.error(`[mail] Sign-in details for ${label(u)} not sent:`, err.message);
+      email = { sent: false, to: u.email, error: mailEnabled() ? 'The email could not be sent.' : 'Email is not set up on the server.' };
+    }
+  }
+  const emailNote = email ? (email.sent ? ` — sign-in details emailed to ${email.to}` : ' — sign-in email not sent') : '';
+  await logActivity(req, { module: 'Members', action: 'Added member', detail: `${label(u)}${emailNote}` });
+  res.status(201).json({ member: adminMember(u), temporaryPassword: temp, email });
 });
 
 /**

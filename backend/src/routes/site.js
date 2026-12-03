@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { HttpError, notFound, parse, zBool, zDate, zInt, zOptDate, zOptText, zText } from '../lib/http.js';
+import { HttpError, ilike, notFound, paging, parse, zBool, zDate, zInt, zOptDate, zOptText, zText } from '../lib/http.js';
 import { istDateTime, toDate, today, ymd } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { can } from '../config/permissions.js';
@@ -13,6 +13,10 @@ import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
 import { planOut, upiSettings } from '../services/payments.js';
+import { listPracticeAreas } from '../services/practiceAreas.js';
+import { listCourts } from '../services/courts.js';
+import { holidayTemplate, parseHolidayRows, readSheet } from '../services/excel.js';
+import { formCategoryByName, listFormCategories } from '../services/formCategories.js';
 
 const router = Router();
 const editCalendar = requirePermission('calendar.edit');
@@ -212,6 +216,50 @@ router.delete('/holidays/:id', editCalendar, async (req, res) => {
   res.json({ ok: true });
 });
 
+// Import the High Court's yearly list from Excel / CSV (Admin → Court Holidays → Import High Court list).
+const sameHoliday = (date, name) => `${date}|${name.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+
+router.get('/holidays/import/template', editCalendar, async (_req, res) => {
+  const year = Number(today().slice(0, 4)) + 1; // the list is usually published for the coming year
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="dba-holidays-template-${year}.xlsx"`);
+  res.send(Buffer.from(await holidayTemplate(year)));
+});
+
+/**
+ * ?dryRun=1 only checks the sheet. Rows with problems are reported and not imported; holidays
+ * already in the calendar (same date and name) and rows repeated in the sheet are skipped.
+ * → { dryRun, created, rows: [{ row, date, end, name, type, sameDay }], skipped, errors }
+ */
+router.post('/holidays/import', editCalendar, upload({ kind: 'sheet', memory: true }).single('file'), async (req, res) => {
+  if (!req.file) throw new HttpError(400, 'Choose the Excel file.');
+  const { holidays, errors } = parseHolidayRows(await readSheet(req.file.buffer, req.file.originalname), Number(today().slice(0, 4)));
+  const dryRun = req.query.dryRun === '1';
+  const existing = holidays.length
+    ? await prisma.holiday.findMany({ where: { date: { in: [...new Set(holidays.map((h) => h.date))].map(toDate) } }, select: { date: true, name: true } })
+    : [];
+  const onDay = new Map(); // date → names already in the calendar
+  for (const h of existing) onDay.set(ymd(h.date), [...(onDay.get(ymd(h.date)) ?? []), h.name]);
+  const firstRow = new Map(); // same date and name → the row it was first seen on
+  const rows = [];
+  const skipped = [];
+  for (const h of holidays) {
+    const key = sameHoliday(h.date, h.name);
+    const sameDay = onDay.get(h.date) ?? [];
+    if (sameDay.some((n) => sameHoliday(h.date, n) === key)) skipped.push({ row: h.row, date: h.date, name: h.name, reason: 'already in the calendar' });
+    else if (firstRow.has(key)) skipped.push({ row: h.row, date: h.date, name: h.name, reason: `same as row ${firstRow.get(key)}` });
+    else {
+      firstRow.set(key, h.row);
+      rows.push({ ...h, sameDay }); // sameDay: other holidays already on that date, for the preview
+    }
+  }
+  if (!dryRun && rows.length) {
+    await prisma.holiday.createMany({ data: rows.map((h) => ({ date: toDate(h.date), endDate: h.end ? toDate(h.end) : null, name: h.name, type: h.type })) });
+    await logActivity(req, { module: 'Holidays', action: 'Imported holidays', detail: `${req.file.originalname} — ${rows.length} added, ${skipped.length} skipped${errors.length ? `, ${errors.length} rows with problems` : ''}` });
+  }
+  res.json({ dryRun, created: rows.length, rows, skipped, errors });
+});
+
 router.get('/lok-adalat', async (_req, res) => {
   const rows = await prisma.lokAdalat.findMany({ orderBy: { date: 'asc' } });
   res.json(rows.map((l) => ({ id: l.id, no: l.no, date: ymd(l.date) })));
@@ -239,7 +287,8 @@ router.delete('/lok-adalat/:id', editCalendar, async (req, res) => {
 // ── Forms (PDF downloads) ────────────────────────────────────
 
 const kb = (n) => (n == null ? null : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const formOut = (f) => ({ id: f.id, name: f.name, category: f.category, url: f.fileUrl, size: kb(f.sizeBytes), pages: f.pages, updated: ymd(f.updatedAt) });
+const withCategory = { category: { select: { name: true } } }; // Form.categoryId → FormCategory
+const formOut = (f) => ({ id: f.id, name: f.name, category: f.category?.name ?? null, url: f.fileUrl, size: kb(f.sizeBytes), pages: f.pages, updated: ymd(f.updatedAt) });
 
 async function pdfPages(path) {
   try {
@@ -252,19 +301,34 @@ async function pdfPages(path) {
 }
 
 router.get('/forms', async (req, res) => {
-  const where = req.query.category ? { category: req.query.category } : {};
-  const rows = await prisma.form.findMany({ where, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
+  const where = req.query.category ? { category: { name: String(req.query.category) } } : {};
+  const rows = await prisma.form.findMany({ where, include: withCategory, orderBy: [{ category: { name: 'asc' } }, { name: 'asc' }] });
   res.json(rows.map(formOut));
 });
 
 const formUpload = upload({ folder: 'forms', kind: 'pdf' }).single('file');
 const formSchema = z.object({ name: zText(160), category: zText(60) });
 
+/** Categories for Admin → Forms (FormCategory table). */
+router.get('/form-categories', async (_req, res) => {
+  res.json({ categories: await listFormCategories() });
+});
+
+/** The id of the chosen category: one offered in Admin → Forms, or the one the form already has. */
+async function formCategoryId(req, name, currentId) {
+  const c = await formCategoryByName(name);
+  if (c && (c.active || c.id === currentId)) return c.id;
+  if (req.file) await fs.unlink(req.file.path).catch(() => {}); // the form isn't saved, so don't keep its PDF
+  throw new HttpError(400, 'Please correct the details below.', [{ field: 'category', message: 'Choose a category from the list.' }]);
+}
+
 router.post('/forms', editCalendar, formUpload, async (req, res) => {
   const b = parse(formSchema, req.body);
+  const categoryId = await formCategoryId(req, b.category);
   if (!req.file) throw new HttpError(400, 'Choose the PDF to upload.');
   const f = await prisma.form.create({
-    data: { ...b, fileUrl: fileUrl(req.file, 'forms'), sizeBytes: req.file.size, pages: await pdfPages(req.file.path) },
+    data: { name: b.name, categoryId, fileUrl: fileUrl(req.file, 'forms'), sizeBytes: req.file.size, pages: await pdfPages(req.file.path) },
+    include: withCategory,
   });
   await logActivity(req, { module: 'Forms', action: 'Uploaded PDF', detail: f.name });
   res.status(201).json(formOut(f));
@@ -274,12 +338,13 @@ router.patch('/forms/:id', editCalendar, formUpload, async (req, res) => {
   const old = await prisma.form.findUnique({ where: { id: req.params.id } });
   if (!old) throw notFound('Form');
   const b = parse(formSchema.partial(), req.body);
-  const data = sentOnly(b, req.body);
+  const { category, ...data } = sentOnly(b, req.body);
+  if (category !== undefined) data.categoryId = await formCategoryId(req, category, old.categoryId);
   if (req.file) {
     removePublicFile(old.fileUrl);
     Object.assign(data, { fileUrl: fileUrl(req.file, 'forms'), sizeBytes: req.file.size, pages: await pdfPages(req.file.path) });
   }
-  const f = await prisma.form.update({ where: { id: old.id }, data });
+  const f = await prisma.form.update({ where: { id: old.id }, data, include: withCategory });
   await logActivity(req, { module: 'Forms', action: req.file ? 'Replaced PDF' : 'Edited form', detail: f.name });
   res.json(formOut(f));
 });
@@ -324,13 +389,27 @@ router.post('/content-images', requirePermission('content.edit'), upload({ folde
   res.status(201).json({ url: fileUrl(req.file, 'content') });
 });
 
-/** Public settings the website needs: subscription plans and UPI details. */
+/**
+ * Public settings the website needs: subscription plans, UPI details and the Bar
+ * office's contact details (Site Settings → Association contact; null until saved).
+ */
 router.get('/settings/public', async (_req, res) => {
-  const [plans, upi] = await Promise.all([
+  const [plans, upi, office] = await Promise.all([
     prisma.subscriptionPlan.findMany({ where: { active: true }, orderBy: { amount: 'asc' } }),
     upiSettings(),
+    prisma.setting.findUnique({ where: { key: 'office' } }),
   ]);
-  res.json({ plans: plans.map(planOut), upi });
+  res.json({ plans: plans.map(planOut), upi, office: office?.value ?? null });
+});
+
+/** Practice areas for the sign-up, profile and member forms (PracticeArea table). */
+router.get('/practice-areas', async (_req, res) => {
+  res.json({ areas: await listPracticeAreas() });
+});
+
+/** Courts for the e-Diary case form (Court table). */
+router.get('/courts', async (_req, res) => {
+  res.json({ courts: await listCourts() });
 });
 
 // ── Contact form ─────────────────────────────────────────────
@@ -348,15 +427,34 @@ router.post('/contact', contactLimiter, async (req, res) => {
   res.status(201).json({ ok: true, message: 'Thank you. The Bar office will get back to you.' });
 });
 
-router.get('/contact', requirePermission('contact.view'), async (_req, res) => {
-  const rows = await prisma.contactMessage.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
-  res.json(rows.map((m) => ({ ...m, createdAt: istDateTime(m.createdAt) })));
+const messageOut = (m) => ({
+  id: m.id, name: m.name, email: m.email, phone: m.phone, subject: m.subject, message: m.message,
+  handled: m.handled, createdAt: istDateTime(m.createdAt),
 });
 
+/** Admin → Contact Messages. ?status=open|handled (default: all) &q= &page= */
+router.get('/contact', requirePermission('contact.view'), async (req, res) => {
+  const where = {};
+  if (req.query.status === 'open') where.handled = false;
+  if (req.query.status === 'handled') where.handled = true;
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (q) where.OR = ['name', 'email', 'phone', 'subject', 'message'].map((f) => ({ [f]: ilike(q) }));
+  const { skip, take, wrap } = paging(req.query);
+  const [rows, total, byStatus] = await Promise.all([
+    prisma.contactMessage.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take }),
+    prisma.contactMessage.count({ where }),
+    prisma.contactMessage.groupBy({ by: ['handled'], _count: true }),
+  ]);
+  const count = (handled) => byStatus.find((s) => s.handled === handled)?._count ?? 0;
+  res.json({ ...wrap(rows.map(messageOut), total), counts: { open: count(false), handled: count(true), all: count(false) + count(true) } });
+});
+
+/** Mark a message handled (replied to) or move it back to New. */
 router.patch('/contact/:id', requirePermission('contact.view'), async (req, res) => {
   const { handled } = parse(z.object({ handled: zBool }), req.body);
-  await prisma.contactMessage.update({ where: { id: req.params.id }, data: { handled } });
-  res.json({ ok: true });
+  const m = await prisma.contactMessage.update({ where: { id: req.params.id }, data: { handled } });
+  await logActivity(req, { module: 'Contact messages', action: handled ? 'Marked handled' : 'Marked as new', detail: `${m.name}${m.phone ? ` (${m.phone})` : ''}` });
+  res.json(messageOut(m));
 });
 
 export default router;
