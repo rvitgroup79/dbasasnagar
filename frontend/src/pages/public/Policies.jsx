@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useApi } from '../../lib/api';
 import { Loading, PageHero } from '../../components/ui';
-import { site } from '../../config/site';
+import { useOffice } from '../../lib/office';
 
 const SECTIONS = [
   ['disclaimer', 'Disclaimer'],
@@ -13,6 +13,7 @@ const SECTIONS = [
 
 export default function Policies() {
   const { hash } = useLocation();
+  const { email } = useOffice();
   const credits = useApi('/content/photoCredits');
   const photoCredits = Array.isArray(credits.data) ? credits.data : credits.data?.data ?? [];
   useEffect(() => {
@@ -34,8 +35,8 @@ export default function Policies() {
 
             <h2 id="privacy">Privacy policy</h2>
             <p>We collect only what is needed to run the Association: members’ name, enrolment number, contact details and subscription payments. The e-Directory shows each member’s enrolment number, email, mobile and chamber address so that colleagues and the courts can reach them. A member can ask the Bar office to hide their mobile number or email.</p>
-            <p>Each advocate’s e-Diary (cases, dates and notes) is private to that advocate. The Bar office cannot see it. Payment card details are handled by the payment gateway and never stored on this website.</p>
-            <p>To correct or remove your details, write to <a href={`mailto:${site.email}`}>{site.email}</a>.</p>
+            <p>Other members cannot see an advocate’s e-Diary. Bar office administrators given permission can see an advocate’s cases (case number, title, court, dates, status and hearing history), but never the private notes, which only the advocate can see. Payment card details are handled by the payment gateway and never stored on this website.</p>
+            <p>To correct or remove your details, {email ? <>write to <a href={`mailto:${email}`}>{email}</a></> : <>contact the <Link to="/contact">Bar office</Link></>}.</p>
 
             <h2 id="terms">Terms of use</h2>
             <p>Members are responsible for keeping their login details safe and for the accuracy of the entries in their own diary. Content on this website may be shared with credit to the District Bar Association, SAS Nagar.</p>

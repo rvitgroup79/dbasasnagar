@@ -1,14 +1,17 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { ArrowLeft, Ban, Check, FileText, IndianRupee, KeyRound, MessageCircle, Pencil, Printer, RotateCcw, Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ArrowLeft, Ban, Check, FileText, IndianRupee, Info, KeyRound, MessageCircle, Pencil, Printer, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
 import { TempPasswordModal, TypeBadge } from './Members';
-import { fmtDate, inr, iso, today } from '../../lib/dates';
-import { api, openFile, useApi } from '../../lib/api';
+import { daysFrom, fmtDate, inr, iso, relative, today } from '../../lib/dates';
+import { api, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
-import { BLOOD_GROUPS, PRACTICE_AREAS } from '../../config/constants';
-import { Drawer, ErrorState, Loading, StatusBadge, useConfirm, useToast } from '../../components/ui';
-import { NoPhoto } from '../../components/PersonCard';
+import { BLOOD_GROUPS } from '../../config/constants';
+import { usePracticeAreas } from '../../lib/practiceAreas';
+import { Drawer, ErrorState, Loading, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
+import { PersonPhoto } from '../../components/PersonCard';
+import { IdCardModal } from '../../components/IdCard';
+import DateInput from '../../components/DateInput';
 
 const MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
 const STATUS_BADGE = { APPROVED: 'Approved', PENDING: 'Awaiting approval', RECOMMENDED: 'Awaiting approval' };
@@ -26,29 +29,43 @@ function SubscriptionCard({ m, plans, onRecord, canRecord }) {
   const covered = (ym) => paid.some((p) => p.periodStart && p.periodStart.slice(0, 7) <= ym && p.periodEnd.slice(0, 7) >= ym);
   const thisYear = paid.filter((p) => p.date >= fy.start && p.date <= fy.end).reduce((s, p) => s + p.amount, 0);
   const monthly = plans?.find((p) => p.period === 'month');
-  const dueMonths = fy.months.filter((ym) => ym <= now.slice(0, 7) && !covered(ym)).length;
+  // A month is owed if it is not paid, has started, and the member had joined by then.
+  // Life members pay no monthly subscription.
+  const joined = m.memberSinceDate?.slice(0, 7) ?? null; // YYYY-MM
+  const owed = (ym) => !m.lifeMember && ym <= now.slice(0, 7) && (!joined || ym >= joined) && !covered(ym);
+  const dueMonths = fy.months.filter(owed).length;
   const submitted = m.payments.filter((p) => p.statusCode === 'SUBMITTED');
   return (
     <div className="card">
-      <div className="card__head"><h3>Subscription — FY {fy.label}</h3>{canRecord && m.status === 'APPROVED' && <button className="btn btn--sm" onClick={onRecord}><IndianRupee /> Record cash payment</button>}</div>
+      <div className="card__head"><h3>Subscription — FY {fy.label}</h3>{canRecord && m.status === 'APPROVED' && !m.lifeMember && <button className="btn btn--sm" onClick={onRecord}><IndianRupee /> Record cash payment</button>}</div>
       <div className="card__pad">
-        <div className="months">
-          {fy.months.map((ym, i) => {
-            const ok = covered(ym);
-            const due = !ok && ym <= now.slice(0, 7);
-            return (
-              <div key={ym} className={`month ${ok ? 'is-paid' : due ? 'is-due' : ''}`}>
-                <span>{MONTHS[i]}</span>
-                <b>{ok ? <Check size={14} /> : due ? 'Due' : '—'}</b>
-              </div>
-            );
-          })}
-        </div>
-        <div className="totals" style={{ marginTop: 18, marginBottom: 0 }}>
-          <div><span>Paid this year</span><b>{inr(thisYear)}</b></div>
-          <div><span>Outstanding</span><b className={dueMonths ? 'amount-out' : ''}>{monthly ? inr(dueMonths * monthly.amount) : `${dueMonths} months`}</b></div>
-          <div><span>Paid until</span><b style={{ fontSize: '1.2rem' }}>{m.paidUntil ? fmtDate(m.paidUntil) : 'Never paid'}</b></div>
-        </div>
+        {m.lifeMember ? (
+          <div className="note note--info" style={{ margin: 0 }}><Info /><span><b>Life member</b> — no monthly subscription is due.{thisYear > 0 ? ` Paid this year: ${inr(thisYear)}.` : ''}</span></div>
+        ) : (
+          <>
+            <div className="months">
+              {fy.months.map((ym, i) => {
+                const ok = covered(ym);
+                const due = owed(ym);
+                const before = !ok && joined && ym < joined;
+                return (
+                  <div key={ym} className={`month ${ok ? 'is-paid' : due ? 'is-due' : ''}`} title={before ? 'Before joining' : undefined}>
+                    <span>{MONTHS[i]}</span>
+                    <b>{ok ? <Check size={14} /> : due ? 'Due' : '—'}</b>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="totals" style={{ marginTop: 18, marginBottom: 0 }}>
+              <div><span>Paid this year</span><b>{inr(thisYear)}</b></div>
+              <div><span>Outstanding</span><b className={dueMonths ? 'amount-out' : ''}>{monthly ? inr(dueMonths * monthly.amount) : `${dueMonths} months`}</b></div>
+              <div><span>Paid until</span><b style={{ fontSize: '1.2rem' }}>{m.paidUntil ? fmtDate(m.paidUntil) : 'Never paid'}</b></div>
+            </div>
+            {joined && joined > fy.months[0] && joined <= now.slice(0, 7) && (
+              <p className="field__hint" style={{ margin: '10px 0 0' }}>Counted from {fmtDate(m.memberSinceDate)}, when they joined.</p>
+            )}
+          </>
+        )}
         {submitted.length > 0 && (
           <p className="sample-note" style={{ marginBottom: 0 }}>
             {submitted.length} UPI payment{submitted.length > 1 ? 's' : ''} awaiting verification ({submitted.map((p) => `${inr(p.amount)} · UTR ${p.reference}`).join(', ')}). <Link to="/admin/subscriptions">Verify in Subscription Fees</Link>
@@ -80,6 +97,7 @@ function SubscriptionCard({ m, plans, onRecord, canRecord }) {
 function EditDrawer({ m, onClose, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const { areas, ready: areasReady } = usePracticeAreas();
   const save = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -103,11 +121,11 @@ function EditDrawer({ m, onClose, onSaved }) {
         <div className="field span-2"><label htmlFor="em-n">Full name</label><input id="em-n" name="name" className="input" defaultValue={m.name} required /></div>
         <div className="field"><label htmlFor="em-e">Enrolment no.</label><input id="em-e" name="enrolmentNo" className="input mono" defaultValue={m.enrolment ?? ''} required /></div>
         <div className="field"><label htmlFor="em-y">Enrolment year</label><input id="em-y" name="enrolmentYear" className="input mono" type="number" min="1950" max="2100" defaultValue={m.enrolledYear ?? ''} /></div>
-        <div className="field"><label htmlFor="em-s">Member since</label><input id="em-s" name="memberSince" className="input" type="date" defaultValue={m.memberSinceDate ?? ''} /></div>
+        <div className="field"><label htmlFor="em-s">Member since</label><DateInput id="em-s" name="memberSince" defaultValue={m.memberSinceDate ?? ''} min="1950-01-01" max={iso(today())} /></div>
         <div className="field"><label htmlFor="em-m">Mobile</label><input id="em-m" name="mobile" className="input" type="tel" defaultValue={m.phone ?? ''} required /></div>
         <div className="field span-2"><label htmlFor="em-em">Email</label><input id="em-em" name="email" className="input" type="email" defaultValue={m.email ?? ''} /></div>
         <div className="field"><label htmlFor="em-c">Chamber</label><input id="em-c" name="chamber" className="input" defaultValue={m.chamberNo ?? ''} /></div>
-        <div className="field"><label htmlFor="em-a">Practice area</label><select id="em-a" name="practiceArea" className="select" defaultValue={m.area ?? ''}><option value="">—</option>{PRACTICE_AREAS.map((a) => <option key={a}>{a}</option>)}{m.area && !PRACTICE_AREAS.includes(m.area) && <option>{m.area}</option>}</select></div>
+        <div className="field"><label htmlFor="em-a">Practice area</label><select key={areasReady ? 'ready' : 'loading'} id="em-a" name="practiceArea" className="select" defaultValue={m.area ?? ''}><option value="">—</option>{areas.map((a) => <option key={a}>{a}</option>)}{m.area && !areas.includes(m.area) && <option>{m.area}</option>}</select></div>
         <div className="field span-2"><label htmlFor="em-f">Practice focus</label><input id="em-f" name="focus" className="input" defaultValue={m.focus ?? ''} /></div>
         <div className="field"><label htmlFor="em-b">Blood group</label><select id="em-b" name="bloodGroup" className="select" defaultValue={m.bloodGroup ?? ''}><option value="">—</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}{m.bloodGroup && !BLOOD_GROUPS.includes(m.bloodGroup) && <option>{m.bloodGroup}</option>}</select></div>
         <div className="field"><label htmlFor="em-r">Residence</label><input id="em-r" name="residence" className="input" defaultValue={m.residence ?? ''} /></div>
@@ -149,6 +167,177 @@ export function RecordPayment({ m, plans, onClose, onSaved }) {
   );
 }
 
+// ── The member's e-Diary cases: read-only, for admins with 'cases.view'. The API never sends the private notes. ──
+const CASE_TABS = ['All', 'Active', 'Adjourned', 'Reserved', 'Disposed'];
+const CASES_PER_PAGE = 10;
+
+function MemberCases({ m }) {
+  const [tab, setTab] = useState('All');
+  const [search, setSearch] = useState(''); // as typed
+  const [dq, setDq] = useState(''); // searched for, once typing pauses
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState(null);
+  const q = useApi(`/admin/members/${m.id}/cases${qs({ status: tab === 'All' ? '' : tab, q: dq, page, pageSize: CASES_PER_PAGE })}`);
+
+  // Search as you type, without a request per keystroke; a new search starts on page 1.
+  useEffect(() => {
+    const v = search.trim();
+    if (v === dq) return undefined;
+    const t = setTimeout(() => { setDq(v); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [search, dq]);
+
+  const d = q.data;
+  const list = d?.items || [];
+  const counts = d?.counts || {};
+  // Page details from the API (if an older server leaves them out: just the rows shown).
+  const total = d?.total ?? list.length;
+  const pageNo = d?.page ?? 1;
+  const pages = d?.pages ?? 1;
+  const first = (pageNo - 1) * (d?.pageSize ?? CASES_PER_PAGE) + 1;
+
+  return (
+    <div className="card">
+      <div className="card__head"><h3>e-Diary cases</h3><span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Read-only · private notes are not shown</span></div>
+      {q.error && !d ? <ErrorState error={q.error} onRetry={q.reload} />
+        : !d ? <Loading />
+          : !counts.All ? <div className="empty">{adv(m.name)} hasn’t added any cases to the e-Diary yet.</div>
+            : (
+              <>
+                <div className="tabs" role="tablist" style={{ padding: '0 12px' }}>
+                  {CASE_TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setPage(1); }}>{t}<span className="count">{counts[t] ?? 0}</span></button>)}
+                </div>
+                {counts.All > 5 && (
+                  <div className="toolbar" style={{ padding: 16, borderBottom: '1px solid var(--line)' }}>
+                    <div className="input-icon grow"><Search /><input className="input input--sm" placeholder="Search title, case no., court" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search cases" /></div>
+                  </div>
+                )}
+                <div className="table-wrap">
+                  <table className="table table--stack">
+                    <thead><tr><th>Pr. date</th><th>Court</th><th>Case title</th><th>Status</th><th>Next date</th></tr></thead>
+                    <tbody>
+                      {list.map((c) => (
+                        <tr key={c.id}>
+                          <td data-label="Pr. date" className="mono">{c.prDate ? fmtDate(c.prDate) : '—'}</td>
+                          <td data-label="Court">{c.court}</td>
+                          <td data-label="">
+                            <button type="button" className="row-link" onClick={() => setOpenId(c.id)}>{c.title}</button>
+                            <span className="sub"><span className="mono">{c.caseNo}</span>{c.type && ` · ${c.type}`}{c.client && ` · for ${c.client}`}</span>
+                          </td>
+                          <td data-label="Status"><StatusBadge status={c.status} />{c.stage && <span className="sub">{c.stage}</span>}</td>
+                          <td data-label="Next date">
+                            {c.nextDate
+                              ? <><span className="mono strong" style={{ color: daysFrom(c.nextDate) === 0 ? 'var(--sandstone)' : undefined }}>{fmtDate(c.nextDate)}</span><span className="sub">{relative(c.nextDate)}</span></>
+                              : <span className="muted">—</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!list.length && <div className="empty">{dq ? 'No cases match this search.' : 'No cases here.'}</div>}
+                </div>
+                <div className="pagination">
+                  <span>{q.loading ? 'Loading…' : list.length ? `Showing ${first}–${first + list.length - 1} of ${total} cases` : `${total ? `Nothing on this page · ${total} cases` : 'No cases'}`}</span>
+                  {pages > 1 && (
+                    <div className="pages">
+                      {Array.from({ length: pages }, (_, i) => i + 1)
+                        .filter((n) => n === 1 || n === pages || Math.abs(n - pageNo) <= 2)
+                        .map((n) => <button key={n} aria-current={pageNo === n ? 'page' : undefined} aria-label={`Page ${n}`} onClick={() => setPage(n)}>{n}</button>)}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+      {openId && <MemberCaseDrawer memberId={m.id} caseId={openId} onClose={() => setOpenId(null)} />}
+    </div>
+  );
+}
+
+/** One case with its hearing history, read-only. */
+function MemberCaseDrawer({ memberId, caseId, onClose }) {
+  const q = useApi(`/admin/members/${memberId}/cases/${caseId}`);
+  const c = q.data;
+  return (
+    <Drawer title={c ? c.title : 'Case'} subtitle={c ? `${c.caseNo} · read-only` : undefined} onClose={onClose}
+      footer={<button className="btn" onClick={onClose}>Close</button>}>
+      {q.error && !c ? <ErrorState error={q.error} onRetry={q.reload} /> : !c ? <Loading /> : (
+        <>
+          <dl className="kv" style={{ gridTemplateColumns: '110px 1fr' }}>
+            <dt>Court</dt><dd>{c.court}</dd>
+            <dt>Case type</dt><dd>{c.type || '—'}</dd>
+            <dt>Appearing for</dt><dd>{c.client || '—'}</dd>
+            <dt>Status</dt><dd><StatusBadge status={c.status} /></dd>
+            <dt>Pr. date</dt><dd className="mono">{c.prDate ? fmtDate(c.prDate) : '—'}</dd>
+            <dt>Next date</dt><dd className="mono">{c.nextDate ? `${fmtDate(c.nextDate)}${daysFrom(c.nextDate) < 7 ? ` · ${relative(c.nextDate)}` : ''}` : '—'}</dd>
+            <dt>Stage</dt><dd>{c.stage || '—'}</dd>
+          </dl>
+          <hr className="divider" />
+          <h4 style={{ margin: '0 0 12px' }}>Hearing history</h4>
+          <ol className="timeline">
+            {c.nextDate && <li className="is-next"><time>{fmtDate(c.nextDate)} · upcoming</time><strong>{c.stage || 'Next hearing'}</strong><p>Listed before {c.court}.</p></li>}
+            {c.history.map((h, i) => (
+              <li key={h.id} className={i === 0 ? 'is-latest' : undefined}><time>{fmtDate(h.date)}</time><strong>{h.purpose || 'Hearing'}</strong><p>{h.proceedings || '—'}</p></li>
+            ))}
+          </ol>
+          {!c.nextDate && !c.history.length && <div className="empty">No hearings recorded yet.</div>}
+          <p className="muted" style={{ fontSize: 'var(--fs-xs)', margin: '16px 0 0' }}>The advocate’s private notes are not shown.</p>
+        </>
+      )}
+    </Drawer>
+  );
+}
+
+/**
+ * "Delete member": archives the member (see backend POST /admin/members/:id/archive). Their payments
+ * and e-Diary are kept and they can be restored from the Deleted tab. Confirmed by typing the enrolment no.
+ */
+function DeleteMemberModal({ m, onClose, onDeleted }) {
+  const toast = useToast();
+  const expected = m.enrolment || m.mobile || m.name;
+  const [typed, setTyped] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const matches = typed.trim().toUpperCase() === expected.toUpperCase();
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!matches) { setError(`Type ${expected} to confirm.`); return; }
+    setBusy(true);
+    try {
+      await api.post(`/admin/members/${m.id}/archive`, { confirm: typed, reason: reason.trim() || undefined });
+      onDeleted();
+    } catch (err) {
+      const d = Array.isArray(err.details) ? err.details.find((x) => x.field === 'confirm') : null;
+      if (d) setError(d.message); else toast.error(err);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Modal
+      title={`Delete ${adv(m.name)}?`}
+      subtitle={m.enrolment || undefined}
+      onClose={onClose}
+      footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn btn--danger" form="delete-member" type="submit" disabled={busy || !matches}><Trash2 /> {busy ? 'Deleting…' : 'Delete member'}</button></>}
+    >
+      <form id="delete-member" onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
+        <p style={{ margin: 0 }}>They’ll be removed from the Members list, the e-Directory, reports and WhatsApp lists, and won’t be able to sign in.</p>
+        <div className="note note--info" style={{ margin: 0 }}><Info /><span>Nothing is erased: their payments, receipts and e-Diary are kept, and you can restore them from the <b>Deleted</b> tab on Members.</span></div>
+        <div className="field">
+          <label htmlFor="dm-reason">Reason (optional)</label>
+          <input id="dm-reason" className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Duplicate entry, left the Bar" />
+        </div>
+        <div className="field">
+          <label htmlFor="dm-confirm">Type <span className="mono strong">{expected}</span> to confirm</label>
+          <input id="dm-confirm" className="input mono" autoComplete="off" value={typed} onChange={(e) => { setTyped(e.target.value); setError(''); }}
+            aria-invalid={error ? true : undefined} aria-describedby={error ? 'dm-err' : undefined} />
+          {error && <span id="dm-err" className="field__error">{error}</span>}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function MemberDetail() {
   const { id } = useParams();
   const toast = useToast();
@@ -159,7 +348,10 @@ export default function MemberDetail() {
   const [editing, setEditing] = useState(false);
   const [cash, setCash] = useState(false);
   const [temp, setTemp] = useState(null);
+  const [idCard, setIdCard] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const nav = useNavigate();
 
   if (q.error && !q.data) {
     if (q.error.status === 404) return <div className="card empty"><p>Member not found.</p><Link to="/admin/members" className="btn">Back to members</Link></div>;
@@ -195,6 +387,19 @@ export default function MemberDetail() {
       q.reload();
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
+  const restore = async () => {
+    const as = m.archived.restoresAs;
+    if (!(await confirm({ message: `Restore ${adv(m.name)}? They'll be back on the Members pages as ${as}${as === 'Active' ? ' and can sign in again' : ''}.`, confirmLabel: 'Restore member' }))) return;
+    setBusy(true);
+    try {
+      await api.post(`/admin/members/${m.id}/restore`);
+      toast(`${adv(m.name)} restored.`);
+      q.reload();
+    } catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
+  const deleted = m.status === 'ARCHIVED';
+  const canSuspend = can('members.approve') && (m.status === 'APPROVED' || m.status === 'SUSPENDED');
+  const canDelete = can('members.delete') && m.role === 'ADVOCATE' && !deleted;
   const viewDoc = async () => { try { await openFile(`/admin/members/${m.id}/document`); } catch (err) { toast.error(err); } };
   const waNumber = (m.mobile || '').replace(/\D/g, '');
 
@@ -202,28 +407,36 @@ export default function MemberDetail() {
     <>
       <Link to="/admin/members" className="link-arrow" style={{ color: 'var(--muted)', marginBottom: 18 }}><ArrowLeft /> All members</Link>
       <div className="member-hero card">
-        <NoPhoto name={m.name} className="member-hero__photo" />
+        <PersonPhoto name={m.name} photo={m.photo} className="member-hero__photo" />
         <div className="member-hero__info">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="mono muted">{m.enrolment}</span>
             {STATUS_BADGE[m.status] ? <StatusBadge status={STATUS_BADGE[m.status]} /> : <span className="badge badge--bad">{m.statusLabel}</span>}
-            {m.status === 'APPROVED' && <StatusBadge status={m.duesPending ? 'Dues pending' : 'Paid'} />}
+            {m.status === 'APPROVED' && !m.lifeMember && <StatusBadge status={m.duesPending ? 'Dues pending' : 'Paid'} />}
             {m.lifeMember && <span className="badge badge--gold">Life member</span>}
           </div>
           <h1>{adv(m.name)}</h1>
           <p className="muted" style={{ margin: 0 }}>{[m.area, m.chamber, m.memberSince && `Member since ${m.memberSince}`].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="toolbar member-hero__actions">
-          <button className="btn" onClick={() => toast.error('ID card printing is not available yet.')}><Printer /> ID card</button>
-          {can('members.edit') && <button className="btn" onClick={resetPassword} disabled={busy}><KeyRound /> Reset password</button>}
+          {m.status === 'APPROVED' && <button className="btn" onClick={() => setIdCard(true)}><Printer /> ID card</button>}
+          {can('members.edit') && !deleted && <button className="btn" onClick={resetPassword} disabled={busy}><KeyRound /> Reset password</button>}
           {waNumber && <a className="btn btn--whatsapp" href={`https://wa.me/${waNumber}`} target="_blank" rel="noreferrer"><MessageCircle /> Message</a>}
-          {can('members.edit') && <button className="btn btn--primary" onClick={() => setEditing(true)}><Pencil /> Edit</button>}
+          {can('members.edit') && !deleted && <button className="btn btn--primary" onClick={() => setEditing(true)}><Pencil /> Edit</button>}
         </div>
       </div>
 
+      {deleted && (
+        <div className="note" style={{ marginTop: 20, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <span><b>Deleted</b> on {fmtDate(m.archived.at.slice(0, 10))} at {m.archived.at.slice(11)}{m.archived.by ? ` by ${m.archived.by}` : ''}{m.archived.reason ? ` — ${m.archived.reason}` : ''}. Hidden from the Members pages, e-Directory and reports, and can’t sign in. Payments and e-Diary are kept.</span>
+          {can('members.delete') && <button className="btn" onClick={restore} disabled={busy}><RotateCcw /> Restore member</button>}
+        </div>
+      )}
+
       <div className="split" style={{ marginTop: 20 }}>
         <div className="grid">
-          <SubscriptionCard m={m} plans={plans.data} canRecord={can('subscriptions.record')} onRecord={() => setCash(true)} />
+          <SubscriptionCard m={m} plans={plans.data} canRecord={can('subscriptions.record') && !deleted} onRecord={() => setCash(true)} />
+          {can('cases.view') && <MemberCases m={m} />}
           <div className="card">
             <div className="card__head"><h3>Activity</h3></div>
             <div className="card__pad">
@@ -256,12 +469,15 @@ export default function MemberDetail() {
               <dt>Document</dt><dd>{m.hasDocument ? <a href="#doc" onClick={(e) => { e.preventDefault(); viewDoc(); }}><FileText size={14} /> Enrolment certificate</a> : <span className="muted">Not uploaded</span>}</dd>
               {m.rejectionReason && <><dt>Rejected</dt><dd>{m.rejectionReason}</dd></>}
             </dl>
-            {can('members.approve') && (m.status === 'APPROVED' || m.status === 'SUSPENDED') && (
+            {(canSuspend || canDelete) && (
               <>
                 <hr className="divider" />
-                {m.status === 'APPROVED'
-                  ? <button className="btn btn--ghost btn--block" style={{ color: 'var(--bad)' }} disabled={busy} onClick={() => setStatus('SUSPENDED')}><Ban /> Suspend membership</button>
-                  : <button className="btn btn--ghost btn--block" disabled={busy} onClick={() => setStatus('APPROVED')}><RotateCcw /> Reactivate membership</button>}
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {canSuspend && (m.status === 'APPROVED'
+                    ? <button className="btn btn--ghost btn--block" style={{ color: 'var(--bad)' }} disabled={busy} onClick={() => setStatus('SUSPENDED')}><Ban /> Suspend membership</button>
+                    : <button className="btn btn--ghost btn--block" disabled={busy} onClick={() => setStatus('APPROVED')}><RotateCcw /> Reactivate membership</button>)}
+                  {canDelete && <button className="btn btn--ghost btn--block" style={{ color: 'var(--bad)' }} disabled={busy} onClick={() => setDeleting(true)}><Trash2 /> Delete member</button>}
+                </div>
               </>
             )}
             {(m.status === 'PENDING' || m.status === 'RECOMMENDED') && (
@@ -273,6 +489,8 @@ export default function MemberDetail() {
 
       {editing && <EditDrawer m={m} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); q.reload(); }} />}
       {cash && <RecordPayment m={m} plans={plans.data} onClose={() => setCash(false)} onSaved={() => { setCash(false); q.reload(); }} />}
+      {idCard && <IdCardModal m={m} onClose={() => setIdCard(false)} />}
+      {deleting && <DeleteMemberModal m={m} onClose={() => setDeleting(false)} onDeleted={() => { toast(`${adv(m.name)} deleted. You can restore them from the Deleted tab on Members.`); nav('/admin/members'); }} />}
       {temp && <TempPasswordModal who={`${adv(m.name)} · signs in with ${m.enrolment || m.phone}`} password={temp} onClose={() => setTemp(null)} />}
     </>
   );

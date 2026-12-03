@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Eye, KeyRound, Save } from 'lucide-react';
-import { BLOOD_GROUPS, PRACTICE_AREAS } from '../../config/constants';
+import { BLOOD_GROUPS } from '../../config/constants';
 import { api, formData, useApi } from '../../lib/api';
+import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { fmtDate } from '../../lib/dates';
 import { adv, initials } from '../../lib/format';
@@ -36,7 +37,8 @@ function ProfileForm({ m, onSaved }) {
   const fileRef = useRef(null);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const membership = m.membership || {};
-  const areas = f.practiceArea && !PRACTICE_AREAS.includes(f.practiceArea) ? [f.practiceArea, ...PRACTICE_AREAS] : PRACTICE_AREAS;
+  const { areas: offered } = usePracticeAreas();
+  const areas = f.practiceArea && !offered.includes(f.practiceArea) ? [f.practiceArea, ...offered] : offered; // keep the member's own area even if no longer offered
 
   const save = async (e) => {
     e.preventDefault();

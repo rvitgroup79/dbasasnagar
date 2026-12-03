@@ -213,7 +213,7 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
 .app-top__right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .app-top .bell { position: relative; }
 .app-top .bell::after { content: ''; position: absolute; top: 9px; right: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--sandstone); border: 2px solid var(--paper); }
-.app-content { padding: 32px 28px 64px; max-width: 1280px; width: 100%; }
+.app-content { padding: 32px 28px 64px; width: 100%; } /* admin panel and e-Diary: the full screen width */
 .app-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 28px; }
 .app-head h1 { font-size: var(--fs-2xl); margin: 0; }
 .app-head p { margin: 6px 0 0; color: var(--muted); }
@@ -365,6 +365,7 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
 .footer-hours th, .footer-hours td { padding: 7px 0; border-top: 1px dashed rgba(255,255,255,0.12); text-align: left; }
 .footer-hours th { color: #AEB6BF; font-weight: 400; padding-right: 12px; }
 .footer-hours td { color: #fff; text-align: right; white-space: nowrap; font-weight: 500; }
+.footer-hours td.footer-hours__line { text-align: left; white-space: normal; }
 .footer-office__btn { background: transparent; color: #fff !important; border-color: rgba(255,255,255,0.25); }
 .footer-office__btn:hover { background: rgba(255,255,255,0.08); }
 .footer-bottom { background: rgba(0,0,0,0.22); }

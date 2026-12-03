@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { BookOpen, CalendarCheck, ChevronDown, CreditCard, Download, LogIn, Phone, Search, Type, UserPlus, Smartphone } from 'lucide-react';
 import { PageHero } from '../../components/ui';
-import { site } from '../../config/site';
+import { useOffice } from '../../lib/office';
 
 // Plain-language, step-by-step guides. Written for members who rarely use websites.
 const TOPICS = [
@@ -94,6 +94,7 @@ const TOPICS = [
 ];
 
 export default function Help() {
+  const { phone, phoneHref } = useOffice();
   return (
     <>
       <PageHero crumbs={[{ label: 'Help' }]} eyebrow="Help" title="How to use this website"
@@ -115,7 +116,9 @@ export default function Help() {
           </div>
           <div className="help-call" style={{ marginTop: 32 }}>
             <div><h3>Still need help?</h3><p>Call or visit the Bar office, Monday to Saturday.</p></div>
-            <a href={site.phoneHref} className="btn btn--primary btn--lg"><Phone /> {site.phone}</a>
+            {phone
+              ? <a href={phoneHref} className="btn btn--primary btn--lg"><Phone /> {phone}</a>
+              : <Link to="/contact" className="btn btn--primary btn--lg"><Phone /> Contact the Bar office</Link>}
           </div>
         </div>
       </section>

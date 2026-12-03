@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
   BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Download, Globe, HelpCircle, Home,
@@ -9,6 +9,7 @@ import Brand from './Brand';
 import InstallApp from './InstallApp';
 import { links, site } from '../config/site';
 import { useAuth } from '../lib/auth';
+import { OfficeProvider, useOffice } from '../lib/office';
 
 /* One list drives the desktop bar, the mobile menu and the footer.
    Items with `href` open an external site in a new tab. */
@@ -60,6 +61,7 @@ function MobileItem({ item: n }) {
 function Header({ open, setOpen }) {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const { phoneHref } = useOffice();
 
   return (
     <>
@@ -119,9 +121,11 @@ function Header({ open, setOpen }) {
               <ChevronRight />
             </Link>
           </nav>
-          <div className="mobile-nav__foot">
-            <a href={site.phoneHref} className="btn btn--light btn--lg btn--block"><Phone /> Call the Bar office</a>
-          </div>
+          {phoneHref && (
+            <div className="mobile-nav__foot">
+              <a href={phoneHref} className="btn btn--light btn--lg btn--block"><Phone /> Call the Bar office</a>
+            </div>
+          )}
         </div>
       )}
     </>
@@ -145,6 +149,7 @@ function BottomBar({ onMenu }) {
 function Footer() {
   const year = new Date().getFullYear();
   const { user } = useAuth();
+  const { addressLines, phone, phoneHref, email, hours } = useOffice();
   return (
     <footer className="site-footer jaali-bg">
       {/* Band 2: links */}
@@ -190,15 +195,17 @@ function Footer() {
         <div className="footer-office">
           <h4>Bar Office</h4>
           <ul className="footer-contact">
-            <li><MapPin /><span>{site.address.line1},<br />{site.address.line2},<br />{site.address.city}</span></li>
-            <li><Phone /><a href={site.phoneHref}>{site.phone}</a></li>
-            <li><Mail /><a href={`mailto:${site.email}`}>{site.email}</a></li>
+            {addressLines.length > 0 && <li><MapPin /><span>{addressLines.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{l}</Fragment>)}</span></li>}
+            {phone && <li><Phone /><a href={phoneHref}>{phone}</a></li>}
+            {email && <li><Mail /><a href={`mailto:${email}`}>{email}</a></li>}
           </ul>
-          <table className="footer-hours">
-            <tbody>
-              {site.officeHours.map((h) => <tr key={h.days}><th>{h.days}</th><td>{h.time}</td></tr>)}
-            </tbody>
-          </table>
+          {hours.length > 0 && (
+            <table className="footer-hours">
+              <tbody>
+                {hours.map((h, i) => <tr key={i}>{h.time ? <><th>{h.days}</th><td>{h.time}</td></> : <td colSpan={2} className="footer-hours__line">{h.days}</td>}</tr>)}
+              </tbody>
+            </table>
+          )}
           <Link to="/contact" className="btn btn--sm footer-office__btn">Contact form <ChevronRight /></Link>
           <InstallApp className="btn btn--sm footer-office__btn footer-install" label="Install app" />
         </div>
@@ -225,11 +232,11 @@ export default function PublicLayout() {
   useEffect(() => { setOpen(false); }, [pathname]);
   useEffect(() => { document.body.style.overflow = open ? 'hidden' : ''; }, [open]);
   return (
-    <>
+    <OfficeProvider>
       <Header open={open} setOpen={setOpen} />
       <main id="main" tabIndex={-1}><Outlet /></main>
       <Footer />
       <BottomBar onMenu={() => setOpen(true)} />
-    </>
+    </OfficeProvider>
   );
 }

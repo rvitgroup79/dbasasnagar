@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router';
 import {
   ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Clock, Gavel, Landmark,
@@ -6,6 +7,7 @@ import { links, site } from '../../config/site';
 import { HOLIDAY_TYPES } from '../../config/constants';
 import { useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { useOffice } from '../../lib/office';
 import { Loading } from '../../components/ui';
 import PersonCard, { PersonPhoto } from '../../components/PersonCard';
 import { daysFrom, fmtDate, fmtShort } from '../../lib/dates';
@@ -80,6 +82,7 @@ function Hero() {
 
 export default function Home() {
   const { user } = useAuth();
+  const office = useOffice();
   const content = useApi('/content');
   const noticesQ = useApi('/notices?pageSize=5');
   const eventsQ = useApi('/events');
@@ -249,10 +252,10 @@ export default function Home() {
             <div className="eyebrow">Contact us</div>
             <h2>Bar Office, Judicial Courts Complex</h2>
             <ul className="contact-list">
-              <li><MapPin /><span>{site.address.line1}<br />{site.address.line2}<br />{site.address.city}</span></li>
-              <li><Phone /><a href={site.phoneHref}>{site.phone}</a></li>
-              <li><Mail /><a href={`mailto:${site.email}`}>{site.email}</a></li>
-              <li><Clock /><span>{site.officeHours.map((h) => <span key={h.days} className="hours"><b>{h.days}</b> {h.time}</span>)}</span></li>
+              {office.addressLines.length > 0 && <li><MapPin /><span>{office.addressLines.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{l}</Fragment>)}</span></li>}
+              {office.phone && <li><Phone /><a href={office.phoneHref}>{office.phone}</a></li>}
+              {office.email && <li><Mail /><a href={`mailto:${office.email}`}>{office.email}</a></li>}
+              {office.hours.length > 0 && <li><Clock /><span>{office.hours.map((h, i) => <span key={i} className="hours"><b>{h.days}</b> {h.time}</span>)}</span></li>}
             </ul>
             <div className="form-actions">
               <a className="btn btn--dark btn--lg" href={site.mapDirections} target="_blank" rel="noreferrer"><Navigation /> Get directions</a>

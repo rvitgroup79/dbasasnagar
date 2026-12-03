@@ -6,6 +6,7 @@ import { addDays, fmtDate, inr, iso, parse, today } from '../../lib/dates';
 import { adv } from '../../lib/format';
 import { AppHead, Async, Modal, StatusBadge, useToast } from '../../components/ui';
 import UpiQr from '../../components/UpiQr';
+import { ReceiptModal } from '../../components/Receipt';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -36,28 +37,6 @@ function loadRazorpay() {
   return razorpayScript;
 }
 
-function printReceipt(x, user) {
-  const w = window.open('', '_blank', 'width=640,height=720');
-  if (!w) return false;
-  const esc = (v) => String(v ?? '—').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  w.document.write(`<!doctype html><title>Receipt ${esc(x.receiptNo)}</title>
-    <style>body{font:15px/1.5 system-ui,sans-serif;margin:40px;color:#16202A}h1{font-size:20px;margin:0}table{border-collapse:collapse;width:100%;margin-top:24px}td{padding:8px 0;border-bottom:1px solid #ddd}td:first-child{color:#666;width:40%}</style>
-    <h1>District Bar Association, SAS Nagar</h1><p>Subscription receipt</p>
-    <table>
-      <tr><td>Receipt no.</td><td>${esc(x.receiptNo)}</td></tr>
-      <tr><td>Member</td><td>${esc(adv(user?.name || ''))}</td></tr>
-      <tr><td>Enrolment no.</td><td>${esc(user?.enrolment)}</td></tr>
-      <tr><td>Period</td><td>${esc(x.period)}</td></tr>
-      <tr><td>Amount</td><td>${esc(inr(x.amount))}</td></tr>
-      <tr><td>Paid on</td><td>${esc(fmtDate(x.date))}</td></tr>
-      <tr><td>Method</td><td>${esc(x.method)}${x.reference ? ` (Ref. ${esc(x.reference)})` : ''}</td></tr>
-    </table>
-    <p style="margin-top:32px;color:#666;font-size:13px">Computer-generated receipt. No signature required.</p>
-    <script>window.onload=function(){window.print()}</script>`);
-  w.document.close();
-  return true;
-}
-
 export default function Payments() {
   const toast = useToast();
   const { user } = useAuth();
@@ -67,6 +46,7 @@ export default function Payments() {
   const [method, setMethod] = useState('upi');
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState(null); // UPI order waiting for the UTR
+  const [receipt, setReceipt] = useState(null); // the payment whose receipt is open
   const [utr, setUtr] = useState('');
 
   const plans = plansQ.data || [];
@@ -149,11 +129,13 @@ export default function Payments() {
           <div className="card">
             <div className="card__head">
               <h3>Choose a plan</h3>
-              {mine && (mine.duesPending
-                ? <span className="badge badge--warn">{mine.paidUntil ? `Dues pending · paid till ${fmtDate(mine.paidUntil)}` : 'Dues pending'}</span>
-                : <span className="badge badge--ok">Paid till {fmtDate(mine.paidUntil)}</span>)}
+              {mine && (mine.lifeMember ? <span className="badge badge--gold">Life member</span>
+                : mine.duesPending
+                  ? <span className="badge badge--warn">{mine.paidUntil ? `Dues pending · paid till ${fmtDate(mine.paidUntil)}` : 'Dues pending'}</span>
+                  : <span className="badge badge--ok">Paid till {fmtDate(mine.paidUntil)}</span>)}
             </div>
             <div className="card__pad">
+              {mine?.lifeMember && <div className="note note--info" style={{ marginTop: 0, marginBottom: 16 }}><Info /><span>You are a life member: no monthly subscription is due. You don't need to pay anything here.</span></div>}
               <Async state={plansQ}>{() => (
                 plans.length === 0 ? <div className="empty">No subscription plans are open right now. Please contact the Bar office.</div> : (
                   <div className="plan-grid">
@@ -191,7 +173,7 @@ export default function Payments() {
                         <td data-label="Status"><StatusBadge status={x.status} /></td>
                         <td data-label="" className="right">
                           {x.statusCode === 'PAID' && x.receiptNo && (
-                            <button className="btn btn--ghost btn--sm" onClick={() => { if (!printReceipt(x, user)) toast.error('Allow pop-ups to download the receipt.'); }}><Download /> Receipt</button>
+                            <button className="btn btn--ghost btn--sm" onClick={() => setReceipt(x)}><Download /> Receipt</button>
                           )}
                         </td>
                       </tr>
@@ -255,6 +237,8 @@ export default function Payments() {
           </form>
         </Modal>
       )}
+
+      {receipt && <ReceiptModal payment={receipt} member={user} planName={plans.find((x) => x.id === receipt.plan)?.name} onClose={() => setReceipt(null)} />}
     </>
   );
 }

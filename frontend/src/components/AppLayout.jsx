@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
-  History, Ticket, Lock,
+  History, Ticket, Lock, Inbox,
   Bell, BookOpen, HelpCircle, Image, CalendarDays, ChevronRight, CreditCard, ExternalLink, FileText, Globe, LayoutDashboard,
   LogOut, Megaphone, Menu, Settings, ShieldCheck, User, Users, Wallet, CalendarRange, BarChart3, PanelsTopLeft, Newspaper, Gavel, KeyRound,
 } from 'lucide-react';
@@ -75,6 +75,7 @@ const NAV = {
       {
         label: 'Office',
         items: [
+          { to: '/admin/messages', label: 'Contact Messages', icon: Inbox, pill: 'messages', perm: 'contact.view' },
           { to: '/admin/accounts', label: 'Income & Expenses', icon: Wallet, perm: 'accounts.view' },
           { to: '/admin/etickets', label: 'E-Tickets', icon: Ticket, perm: 'etickets.view' },
           { to: '/admin/activity', label: 'Activity Log', icon: History, perm: 'activity.view' },
@@ -106,13 +107,21 @@ function NoAccess() {
   );
 }
 
-/** Small counters next to menu items: today's cases / registrations waiting. */
+/** Small counters next to menu items: today's cases / registrations waiting / new contact messages. */
 function usePills(role, can) {
   const diary = useApi(role === 'advocate' ? '/diary/overview' : null);
   const queue = useApi(role === 'admin' && can('members.view') ? '/admin/members?status=queue&pageSize=1' : null);
+  const messages = useApi(role === 'admin' && can('contact.view') ? '/contact?status=open&pageSize=1' : null);
+  // The Contact Messages page fires this after marking a message handled.
+  const reloadMessages = messages.reload;
+  useEffect(() => {
+    window.addEventListener('dba:messages-changed', reloadMessages);
+    return () => window.removeEventListener('dba:messages-changed', reloadMessages);
+  }, [reloadMessages]);
   return {
     today: diary.data?.counts?.today || null,
     queue: queue.data?.total || null,
+    messages: messages.data?.counts?.open || null,
   };
 }
 

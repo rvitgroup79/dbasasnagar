@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ArrowLeft, Info, LogIn, ShieldCheck, Upload, User } from 'lucide-react';
 import Brand from '../../components/Brand';
+import DateInput from '../../components/DateInput';
 import Recaptcha from '../../components/Recaptcha';
-import { PRACTICE_AREAS } from '../../config/constants';
-import { inr } from '../../lib/dates';
+import { inr, iso, today } from '../../lib/dates';
 import { api, formData, useApi } from '../../lib/api';
+import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { Loading, useToast } from '../../components/ui';
 
@@ -36,6 +37,13 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const next = safeNext(params.get('next'));
+  // A different tab is a different kind of account: its fields start empty (key={role}
+  // on them below). The robot check stays ticked.
+  const switchTo = (r) => {
+    if (r === role) return;
+    setRole(r);
+    setError('');
+  };
 
   if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
   if (user) return <Navigate to={next || (user.isAdmin ? '/admin' : '/diary')} replace />;
@@ -69,14 +77,14 @@ export function Login() {
           <p>Use the enrolment number, mobile number or email registered with the Bar office.</p>
 
           <div className="segmented" role="group" aria-label="Account type" style={{ marginBottom: 24, width: '100%' }}>
-            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'advocate'} onClick={() => { setRole('advocate'); setError(''); }}><User /> Advocate</button>
-            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'admin'} onClick={() => { setRole('admin'); setError(''); }}><ShieldCheck /> Bar office (admin)</button>
+            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'advocate'} onClick={() => switchTo('advocate')}><User /> Advocate</button>
+            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'admin'} onClick={() => switchTo('admin')}><ShieldCheck /> Bar office (admin)</button>
           </div>
 
           <form onSubmit={submit} className="grid" style={{ gap: 18 }}>
             <div className="field">
               <label htmlFor="l-id">{role === 'admin' ? 'Admin username' : 'Enrolment no. or mobile number'}</label>
-              <input id="l-id" name="identifier" className="input" required placeholder={role === 'admin' ? 'secretary' : 'P/1337/2015 or 98XXXXXXXX'} autoComplete="username" />
+              <input key={role} id="l-id" name="identifier" className="input" required placeholder={role === 'admin' ? 'secretary' : 'P/1337/2015 or 98XXXXXXXX'} autoComplete="username" />
             </div>
 
             <div className="field">
@@ -84,7 +92,7 @@ export function Login() {
                 <label htmlFor="l-pw">Password</label>
                 <a href="#forgot" onClick={(e) => { e.preventDefault(); toast('Please contact the Bar office — they will reset your password and give you a new one.'); }}>Forgot password?</a>
               </div>
-              <input id="l-pw" name="password" className="input" type="password" required autoComplete="current-password" />
+              <input key={role} id="l-pw" name="password" className="input" type="password" required autoComplete="current-password" />
             </div>
 
             <Recaptcha onChange={setToken} resetKey={resetKey} />
@@ -109,13 +117,58 @@ export function Login() {
 }
 
 // Registration fields in form order (names match the API, plus the repeat password).
-const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'memberSince', 'mobile', 'email', 'password', 'password2', 'chamber', 'practiceArea'];
+// In page order: the first one with a problem gets the cursor.
+const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'memberSince', 'mobile', 'email', 'password', 'password2', 'chamber', 'practiceArea', 'document', 'captcha', 'confirm'];
+
+// The same rules as the API (backend/src/routes/auth.js, registerSchema), checked here
+// first so every problem shows under its own field at once. → { field: message }
+function checkRegistration(f, { file, token }) {
+  const v = (k) => String(f.get(k) ?? '').trim();
+  const e = {};
+  const thisYear = today().getFullYear();
+
+  if (!v('name')) e.name = 'Enter your full name.';
+  else if (!v('name').replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim()) e.name = 'Enter your name without “Adv.”';
+  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter your enrolment number.';
+
+  const year = v('enrolmentYear');
+  const yearInNumber = v('enrolmentNo').match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
+  if (!year) e.enrolmentYear = 'Enter your year of enrolment.';
+  else if (!/^\d{4}$/.test(year)) e.enrolmentYear = 'Enter the year as 4 digits, e.g. 2015.';
+  else if (+year < 1950 || +year > thisYear) e.enrolmentYear = `Enter a year between 1950 and ${thisYear}.`;
+  else if (yearInNumber && yearInNumber !== year) e.enrolmentYear = `Doesn’t match the year in your enrolment number (${yearInNumber}).`;
+
+  const since = v('memberSince');
+  if (!since) e.memberSince = 'Choose the date you joined the DBA.';
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) e.memberSince = 'Enter a real date as dd/mm/yyyy, e.g. 15/05/2019.';
+  else if (since > iso(today())) e.memberSince = 'Can’t be in the future.';
+  else if (!e.enrolmentYear && since < `${year}-01-01`) e.memberSince = `Can’t be before your year of enrolment (${year}).`;
+
+  if (!v('mobile')) e.mobile = 'Enter your mobile number.';
+  else if (v('mobile').replace(/\D/g, '').length < 10) e.mobile = 'Enter a 10-digit mobile number.';
+  if (!v('email')) e.email = 'Enter your email address.';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) e.email = 'Enter a valid email address.';
+
+  const pw = String(f.get('password') ?? '');
+  if (!pw) e.password = 'Choose a password.';
+  else if (pw.length < 8) e.password = 'Use at least 8 characters.';
+  if (!f.get('password2')) e.password2 = 'Repeat your password.';
+  else if (pw && f.get('password2') !== pw) e.password2 = 'The two passwords do not match.';
+
+  if (!file) e.document = 'Upload your enrolment certificate or Bar Council ID.';
+  else if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) e.document = 'Upload a PDF, JPG or PNG file.';
+  else if (file.size > 5 * 1024 * 1024) e.document = 'The file is larger than 5 MB. Please upload a smaller scan or photo.';
+  if (!token) e.captcha = 'Please tick “I’m not a robot”.';
+  if (!f.get('confirm')) e.confirm = 'Please tick to confirm your details.';
+  return e;
+}
 
 export function Register() {
   const nav = useNavigate();
   const toast = useToast();
   const settings = useApi('/settings/public');
   const plans = settings.data?.plans ?? [];
+  const { areas } = usePracticeAreas();
   const [token, setToken] = useState(null);
   const [resetKey, setResetKey] = useState(0);
   const [plan, setPlan] = useState('yearly');
@@ -135,18 +188,29 @@ export function Register() {
     setFieldErrors(errs);
     setError(count === 1 ? 'Please correct the highlighted field.' : 'Please correct the highlighted fields.');
     const first = REGISTER_FIELDS.find((k) => errs[k]);
-    requestAnimationFrame(() => formRef.current?.elements.namedItem(first)?.focus());
+    requestAnimationFrame(() => {
+      let el = formRef.current?.elements.namedItem(first);
+      if (el?.type === 'hidden') el = el.parentElement.querySelector('input:not([type=hidden])'); // a DateInput: its text box
+      if (el?.focus) el.focus();
+      else document.getElementById(`r-${first}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // the captcha box
+    });
   };
-  // Editing a field clears its message (both password fields clear together).
-  const clearFieldError = (e) => {
-    const n = e.target.name;
-    const names = n === 'password' || n === 'password2' ? ['password', 'password2'] : [n];
+  const clearErrors = (names) => {
     if (!names.some((k) => fieldErrors[k])) return;
     setFieldErrors((errs) => {
       const next = { ...errs };
       names.forEach((k) => delete next[k]);
       return next;
     });
+  };
+  // Editing a field clears its message (both password fields clear together).
+  const clearFieldError = (e) => {
+    const n = e.target.name;
+    clearErrors(n === 'password' || n === 'password2' ? ['password', 'password2'] : [n]);
+  };
+  const onCaptcha = (t) => {
+    setToken(t);
+    if (t) clearErrors(['captcha']);
   };
   const invalid = (name) => (fieldErrors[name] ? { 'aria-invalid': true, 'aria-describedby': `r-err-${name}` } : {});
   const errorFor = (name) => fieldErrors[name] && <span id={`r-err-${name}`} className="field__error">{fieldErrors[name]}</span>;
@@ -155,16 +219,9 @@ export function Register() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setFieldErrors({});
-    if (f.get('password') !== f.get('password2')) {
-      showFieldErrors({ password2: 'The two passwords do not match.' });
-      return;
-    }
-    if (!file) {
-      setError('Please upload your enrolment certificate or Bar Council ID.');
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setError('The file is larger than 5 MB. Please upload a smaller scan or photo.');
+    const errs = checkRegistration(f, { file, token });
+    if (Object.keys(errs).length) {
+      showFieldErrors(errs);
       return;
     }
     setBusy(true);
@@ -211,30 +268,32 @@ export function Register() {
           <h1>Register as a member</h1>
           <p>The Secretary checks every registration, and the President gives the final approval. You can sign in once it is approved.</p>
 
-          {/* maxLength values match the API's limits (backend/src/routes/auth.js registerSchema). */}
-          <form ref={formRef} onSubmit={submit} onInput={clearFieldError}>
+          {/* maxLength values match the API's limits (backend/src/routes/auth.js registerSchema).
+              noValidate: checkRegistration() shows every problem under its field, instead of the browser's one-at-a-time bubbles. */}
+          <form ref={formRef} onSubmit={submit} onInput={clearFieldError} noValidate>
             <div className="form-grid">
-              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name')}</div>
+              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv.” — it is added to your name automatically.</span>}</div>
               <div className="field"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/1234/2015" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
-              <div className="field"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
-              <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><input id="r-since" name="memberSince" className="input" required type="date" max={new Date().toISOString().slice(0, 10)} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
+              <div className="field"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+              <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
               <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
               <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
               <div className="field"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
               <div className="field"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
               <div className="field"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber') || <span className="field__hint">Up to 20 characters.</span>}</div>
               <div className="field"><label htmlFor="r-area">Main practice area</label>
-                <select id="r-area" name="practiceArea" className="select" {...invalid('practiceArea')}>{PRACTICE_AREAS.map((a) => <option key={a}>{a}</option>)}</select>
+                <select id="r-area" name="practiceArea" className="select" {...invalid('practiceArea')}>{areas.map((a) => <option key={a}>{a}</option>)}</select>
                 {errorFor('practiceArea')}
               </div>
               <div className="field span-2">
                 <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
-                <label className="dropzone">
-                  <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                <label className={`dropzone${fieldErrors.document ? ' dropzone--invalid' : ''}`}>
+                  <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} {...invalid('document')} />
                   <Upload />
                   <strong>{file ? file.name : 'Upload a scan or photo'}</strong>
                   <span>PDF, JPG or PNG · up to 5 MB</span>
                 </label>
+                {errorFor('document')}
               </div>
               {plans.length > 0 && (
                 <div className="field span-2">
@@ -252,11 +311,14 @@ export function Register() {
                   <span className="field__hint">You pay from your e-Diary after your account is approved.</span>
                 </div>
               )}
-              <div className="field span-2"><Recaptcha onChange={setToken} resetKey={resetKey} /></div>
-              <label className="check span-2"><input type="checkbox" required /> I confirm the details are correct and agree to my name, enrolment number, chamber and practice area being listed in the members' e-Directory.</label>
+              <div className="field span-2" id="r-captcha"><Recaptcha onChange={onCaptcha} resetKey={resetKey} />{errorFor('captcha')}</div>
+              <div className="field span-2">
+                <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> I confirm the details are correct and agree to my name, enrolment number, chamber and practice area being listed in the members' e-Directory.</label>
+                {errorFor('confirm')}
+              </div>
             </div>
             {error && <div className="note" role="alert" style={{ marginTop: 16 }}><Info /><span>{error}</span></div>}
-            <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={!token || busy}>{busy ? 'Submitting…' : 'Submit registration'}</button>
+            <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit registration'}</button>
           </form>
           <p className="auth__switch">Already registered? <Link to="/login">Sign in</Link></p>
         </div>

@@ -8,9 +8,9 @@ export default function FormsAdmin() {
   const toast = useToast();
   const confirm = useConfirm();
   const q = useApi('/forms');
+  const catsQ = useApi('/form-categories'); // FormCategory table
   const [form, setForm] = useState(null);
   const [busyId, setBusyId] = useState(null);
-  const cats = [...new Set((q.data ?? []).map((f) => f.category))];
 
   const remove = async (f) => {
     if (!(await confirm({ message: `Delete “${f.name}”? The PDF will be removed from the website.`, confirmLabel: 'Delete', danger: true }))) return;
@@ -57,16 +57,20 @@ export default function FormsAdmin() {
         </Async>
       </div>
 
-      {form && <FormDrawer form={form} cats={cats} onClose={() => setForm(null)} onSaved={() => { setForm(null); q.reload(); }} />}
+      {form && <FormDrawer form={form} categories={catsQ.data?.categories} catsFailed={Boolean(catsQ.error)} onClose={() => setForm(null)} onSaved={() => { setForm(null); q.reload(); }} />}
     </>
   );
 }
 
-function FormDrawer({ form, cats, onClose, onSaved }) {
+function FormDrawer({ form, categories, catsFailed, onClose, onSaved }) {
   const toast = useToast();
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [category, setCategory] = useState(form.category ?? '');
+  const [catError, setCatError] = useState('');
   const editing = Boolean(form.id);
+  // The categories from the database; a form whose category is no longer offered keeps it.
+  const options = [...(categories ?? []), ...(form.category && !categories?.includes(form.category) ? [form.category] : [])];
 
   const submit = async (e) => {
     e.preventDefault();
@@ -79,7 +83,8 @@ function FormDrawer({ form, cats, onClose, onSaved }) {
       toast(editing ? (file ? 'PDF replaced.' : 'Form updated.') : 'Form published.');
       onSaved();
     } catch (err) {
-      toast.error(err);
+      const d = Array.isArray(err.details) ? err.details.find((x) => x.field === 'category') : null;
+      if (d) setCatError(d.message); else toast.error(err);
     } finally {
       setBusy(false);
     }
@@ -91,9 +96,14 @@ function FormDrawer({ form, cats, onClose, onSaved }) {
       <form id="form-form" className="form-grid" onSubmit={submit}>
         <div className="field span-2"><label htmlFor="fa-n">Form name</label><input id="fa-n" name="name" className="input" required maxLength={160} defaultValue={form.name} placeholder="e.g. Application for adjournment" /></div>
         <div className="field span-2"><label htmlFor="fa-c">Category</label>
-          <input id="fa-c" name="category" className="input" list="fa-cats" required maxLength={60} defaultValue={form.category ?? cats[0] ?? ''} />
-          <datalist id="fa-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
-          <span className="field__hint">Pick an existing category or type a new one.</span>
+          <select id="fa-c" name="category" className="select" required value={category} aria-invalid={catError ? true : undefined} aria-describedby={catError || catsFailed ? 'fa-c-msg' : undefined}
+            onChange={(e) => { setCategory(e.target.value); setCatError(''); }}>
+            <option value="" disabled>{categories ? 'Choose a category…' : catsFailed ? 'Categories could not be loaded' : 'Loading categories…'}</option>
+            {options.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          {catError
+            ? <span id="fa-c-msg" className="field__error">{catError}</span>
+            : catsFailed && <span id="fa-c-msg" className="field__error">Could not load the categories. Close this and try again.</span>}
         </div>
         <label className="dropzone span-2">
           <input type="file" accept="application/pdf" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} />

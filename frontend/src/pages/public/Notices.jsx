@@ -5,11 +5,12 @@ import { NOTICE_TAGS } from '../../config/constants';
 import { qs, useApi } from '../../lib/api';
 import { daysFrom, fmtDate, parse } from '../../lib/dates';
 import { ErrorState, Loading, PageHero } from '../../components/ui';
-import { site } from '../../config/site';
+import { useOffice } from '../../lib/office';
 import NotFound from './NotFound';
 import NewsTabs from '../../components/NewsTabs';
 
 export default function Notices() {
+  const { whatsapp } = useOffice();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [dq, setDq] = useState('');
@@ -35,7 +36,7 @@ export default function Notices() {
         eyebrow="DBA notifications"
         title="Notices & Circulars"
         lede="Numbered notifications issued by the Bar office. Registered members also receive these on WhatsApp."
-        aside={<span className="badge badge--plain" style={{ background: 'rgba(255,255,255,0.08)', color: '#C9CED4', padding: '8px 14px' }}><MessageCircle size={14} /> WhatsApp updates from {site.whatsapp}</span>}
+        aside={whatsapp ? <span className="badge badge--plain" style={{ background: 'rgba(255,255,255,0.08)', color: '#C9CED4', padding: '8px 14px' }}><MessageCircle size={14} /> WhatsApp updates from {whatsapp}</span> : undefined}
       />
       <NewsTabs />
       <section className="section--tight">

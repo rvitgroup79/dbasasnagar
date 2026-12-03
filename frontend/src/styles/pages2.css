@@ -705,3 +705,19 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .dir-one .toolbar select { flex: 1 1 45%; }
   .dir-alpha { justify-content: flex-start; }
 }
+
+/* Admin → Contact Messages */
+.msg-list { list-style: none; margin: 0; padding: 0; }
+.msg { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.msg--handled { background: var(--paper); }
+.msg__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.msg__head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.msg__name { color: var(--ink); font-weight: 600; }
+.msg__when { flex-basis: 100%; font-size: var(--fs-xs); color: var(--muted); }
+.msg__subject { margin: 10px 0 0; font-weight: 600; color: var(--ink); }
+.msg__body { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); max-width: 75ch; }
+.msg__reply { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+@media (max-width: 760px) {
+  .msg { padding: 14px 16px; }
+  .msg__head { flex-direction: column; }
+}

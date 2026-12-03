@@ -1,27 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { NoPhoto } from '../../components/PersonCard';
-import { Check, Download, FileSpreadsheet, FileText, MessageCircle, Search, Upload, UserPlus, Users, X } from 'lucide-react';
+import { PersonPhoto } from '../../components/PersonCard';
+import { Check, Download, FileSpreadsheet, FileText, Info, MessageCircle, Search, Upload, UserPlus, Users, X } from 'lucide-react';
 import { api, download, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
-import { PRACTICE_AREAS, BLOOD_GROUPS } from '../../config/constants';
+import { BLOOD_GROUPS } from '../../config/constants';
+import { usePracticeAreas } from '../../lib/practiceAreas';
 import { AppHead, Async, Drawer, Modal, StatusBadge, useToast } from '../../components/ui';
-import { fmtDate } from '../../lib/dates';
+import { fmtDate, iso, today } from '../../lib/dates';
+import DateInput from '../../components/DateInput';
 
 /** Provisional / Regular badge. `type` comes from member.membership.type. */
 export const TypeBadge = ({ type }) => (
   type ? <span className={`badge badge--plain badge--${type === 'Regular' ? 'green' : 'gold'}`}>{type}</span> : null
 );
 
-/** One-time password shown after a reset / new account. */
-export function TempPasswordModal({ title = 'Temporary password', who, password, onClose }) {
+/** One-time password shown after a reset / new account. `note`: shown above it (e.g. whether it was emailed). */
+export function TempPasswordModal({ title = 'Temporary password', who, password, note, onClose }) {
   const toast = useToast();
   const copy = async () => {
     try { await navigator.clipboard.writeText(password); toast('Copied.'); } catch { toast.error('Could not copy — select the password and copy it.'); }
   };
   return (
     <Modal title={title} subtitle={who} onClose={onClose} footer={<><button className="btn" onClick={copy}>Copy</button><button className="btn btn--primary" onClick={onClose}>Done</button></>}>
+      {note}
       <p style={{ marginTop: 0 }}>Give this password to the person. It is shown <strong>only once</strong>; they should change it after signing in.</p>
       <div className="mono strong" style={{ fontSize: '1.4rem', padding: '12px 16px', background: 'var(--paper-2, #f4efe6)', borderRadius: 8, userSelect: 'all', textAlign: 'center' }}>{password}</div>
     </Modal>
@@ -34,6 +37,7 @@ const TABS = [
   ['prov', 'Provisional', { status: 'current', type: 'Provisional' }],
   ['suspended', 'Suspended', { status: 'SUSPENDED' }],
   ['rejected', 'Rejected', { status: 'REJECTED' }],
+  ['archived', 'Deleted', { status: 'archived' }], // only for those who can delete (and restore) members
 ];
 
 function useDebounced(value, ms = 300) {
@@ -87,7 +91,7 @@ function ApprovalQueue({ onChange }) {
               const canAct = p.stage === 'secretary' ? can('members.recommend') : can('members.approve');
               return (
                 <tr key={p.id}>
-                  <td data-label=""><div className="member-cell"><NoPhoto name={p.name} className="mini-portrait" /><span><span className="strong">{adv(p.name)}</span><span className="sub">{p.phone}{p.email ? ` · ${p.email}` : ''}</span></span></div></td>
+                  <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><span className="strong">{adv(p.name)}</span><span className="sub">{p.phone}{p.email ? ` · ${p.email}` : ''}</span></span></div></td>
                   <td data-label="Enrolment" className="mono">{p.enrolment}</td>
                   <td data-label="Member since">{fmtDate(p.memberSinceDate)}<span className="sub"><TypeBadge type={p.membership?.type} /></span></td>
                   <td data-label="Document">
@@ -124,33 +128,116 @@ function ApprovalQueue({ onChange }) {
   );
 }
 
+// Add member fields in form order: the first one with a problem gets the cursor.
+const NEW_MEMBER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'memberSince', 'mobile', 'email', 'chamber', 'practiceArea', 'bloodGroup'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// The same rules as the API (backend routes/admin/members.js, createSchema), checked
+// here first so every problem shows under its own field at once. → { field: message }
+function checkNewMember(f) {
+  const v = (k) => String(f.get(k) ?? '').trim();
+  const e = {};
+  const thisYear = today().getFullYear();
+
+  if (!v('name')) e.name = 'Enter the member’s full name.';
+  else if (!v('name').replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim()) e.name = 'Enter the name without “Adv.”';
+  else if (v('name').length > 120) e.name = 'Use at most 120 characters.';
+  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number, e.g. P/1234/2015.';
+  else if (v('enrolmentNo').length > 40) e.enrolmentNo = 'Use at most 40 characters.';
+
+  const year = v('enrolmentYear'); // optional
+  const yearInNumber = v('enrolmentNo').match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
+  if (year && !/^\d{4}$/.test(year)) e.enrolmentYear = 'Enter the year as 4 digits, e.g. 2015.';
+  else if (year && (+year < 1950 || +year > thisYear)) e.enrolmentYear = `Enter a year between 1950 and ${thisYear}.`;
+  else if (year && yearInNumber && yearInNumber !== year) e.enrolmentYear = `Doesn’t match the year in the enrolment number (${yearInNumber}).`;
+
+  const since = v('memberSince');
+  if (!since) e.memberSince = 'Choose the date they joined the DBA.';
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) e.memberSince = 'Enter a real date as dd/mm/yyyy, e.g. 15/05/2019.';
+  else if (since > iso(today())) e.memberSince = 'Can’t be in the future.';
+  else if (year && !e.enrolmentYear && since < `${year}-01-01`) e.memberSince = `Can’t be before the year of enrolment (${year}).`;
+
+  if (!v('mobile')) e.mobile = 'Enter the mobile number.';
+  else if (v('mobile').replace(/\D/g, '').length < 10) e.mobile = 'Enter a 10-digit mobile number.';
+  if (v('email') && !EMAIL_RE.test(v('email'))) e.email = 'Enter a valid email address.';
+  else if (v('email').length > 120) e.email = 'Use at most 120 characters.';
+  else if (f.get('sendEmail') && !v('email')) e.email = 'Enter the member’s email to send the sign-in details.';
+  if (v('chamber').length > 20) e.chamber = 'Use at most 20 characters.';
+  return e;
+}
+
 function AddMember({ onClose, onDone }) {
   const toast = useToast();
+  const { areas } = usePracticeAreas();
   const [busy, setBusy] = useState(false);
+  const [sendEmail, setSendEmail] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({}); // { mobile: 'Enter a 10-digit mobile number.' }
+  const formRef = useRef(null);
+
+  // Mark the fields and put the cursor in the first one.
+  const showFieldErrors = (errs) => {
+    setFieldErrors(errs);
+    const first = NEW_MEMBER_FIELDS.find((k) => errs[k]);
+    requestAnimationFrame(() => {
+      let el = formRef.current?.elements.namedItem(first);
+      if (el?.type === 'hidden') el = el.parentElement.querySelector('input:not([type=hidden])'); // a DateInput: its text box
+      el?.focus?.();
+    });
+  };
+  const clearErrors = (names) => {
+    if (!names.some((k) => fieldErrors[k])) return;
+    setFieldErrors((errs) => {
+      const next = { ...errs };
+      names.forEach((k) => delete next[k]);
+      return next;
+    });
+  };
+  const invalid = (name) => (fieldErrors[name] ? { 'aria-invalid': true, 'aria-describedby': `am-err-${name}` } : {});
+  const errorFor = (name) => fieldErrors[name] && <span id={`am-err-${name}`} className="field__error">{fieldErrors[name]}</span>;
+
   const save = async (e) => {
     e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target));
+    const fd = new FormData(e.currentTarget);
+    const errs = checkNewMember(fd);
+    if (Object.keys(errs).length) { showFieldErrors(errs); return; }
+    const f = Object.fromEntries(fd);
     setBusy(true);
     try {
       const res = await api.post('/admin/members', {
-        ...f, enrolmentYear: f.enrolmentYear || undefined, lifeMember: Boolean(f.lifeMember), showInDirectory: true,
+        ...f, enrolmentYear: f.enrolmentYear || undefined, lifeMember: Boolean(f.lifeMember), showInDirectory: true, sendEmail: Boolean(f.sendEmail),
       });
-      toast(`${adv(res.member.name)} added.`);
+      toast(res.email?.sent ? `${adv(res.member.name)} added — sign-in details emailed to ${res.email.to}.` : `${adv(res.member.name)} added.`);
       onDone(res);
-    } catch (err) { toast.error(err); } finally { setBusy(false); }
+    } catch (err) {
+      // Field problems (and "already registered") go under their fields; anything else in a toast.
+      const details = Array.isArray(err.details) ? err.details : [];
+      if (details.length && details.every((d) => NEW_MEMBER_FIELDS.includes(d?.field))) {
+        const errs2 = {};
+        details.forEach((d) => { errs2[d.field] ??= d.message; });
+        showFieldErrors(errs2);
+      } else {
+        toast.error(err);
+      }
+    } finally { setBusy(false); }
   };
+
+  const req = <span className="req" aria-hidden="true">*</span>;
   return (
     <Drawer title="Add member" subtitle="An existing DBA member — added directly, no approval queue." onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="add-member" type="submit" disabled={busy}><UserPlus /> Add member</button></>}>
-      <form id="add-member" className="form-grid" onSubmit={save}>
-        <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv.”)</label><input id="am-n" name="name" className="input" required /></div>
-        <div className="field"><label htmlFor="am-e">Enrolment no.</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/1234/2015" required /></div>
-        <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" type="number" min="1950" max="2100" /></div>
-        <div className="field"><label htmlFor="am-s">Member since</label><input id="am-s" name="memberSince" className="input" type="date" required /></div>
-        <div className="field"><label htmlFor="am-m">Mobile</label><input id="am-m" name="mobile" className="input" type="tel" required placeholder="+91" /></div>
-        <div className="field span-2"><label htmlFor="am-em">Email</label><input id="am-em" name="email" className="input" type="email" /></div>
-        <div className="field"><label htmlFor="am-c">Chamber</label><input id="am-c" name="chamber" className="input" /></div>
-        <div className="field"><label htmlFor="am-a">Practice area</label><select id="am-a" name="practiceArea" className="select" defaultValue=""><option value="">—</option>{PRACTICE_AREAS.map((a) => <option key={a}>{a}</option>)}</select></div>
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="add-member" type="submit" disabled={busy}><UserPlus /> {busy ? (sendEmail ? 'Adding and emailing…' : 'Adding…') : 'Add member'}</button></>}>
+      <form id="add-member" ref={formRef} className="form-grid" onSubmit={save} onInput={(e) => e.target.name && clearErrors([e.target.name])} noValidate>
+        <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv.”){req}</label><input id="am-n" name="name" className="input" required maxLength={120} autoComplete="off" {...invalid('name')} />{errorFor('name')}</div>
+        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/1234/2015" required maxLength={40} autoComplete="off" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
+        <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" inputMode="numeric" maxLength={4} placeholder="e.g. 2015" autoComplete="off" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+        <div className="field"><label htmlFor="am-s">Member since{req}</label><DateInput id="am-s" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}</div>
+        <div className="field"><label htmlFor="am-m">Mobile{req}</label><input id="am-m" name="mobile" className="input" type="tel" required placeholder="+91" maxLength={20} autoComplete="off" {...invalid('mobile')} />{errorFor('mobile')}</div>
+        <div className="field span-2"><label htmlFor="am-em">Email{sendEmail && req}</label><input id="am-em" name="email" className="input" type="email" maxLength={120} autoComplete="off" required={sendEmail} {...invalid('email')} />{errorFor('email')}</div>
+        <div className="field span-2">
+          <label className="check"><input type="checkbox" name="sendEmail" checked={sendEmail} onChange={(e) => { setSendEmail(e.target.checked); if (!e.target.checked) clearErrors(['email']); }} /> Email the sign-in details to the member</label>
+          <span className="field__hint" style={{ marginLeft: 27 }}>{sendEmail ? 'Sends the sign-in page, their enrolment no. and the temporary password to the email above.' : 'Optional. Either way, the temporary password is shown after adding.'}</span>
+        </div>
+        <div className="field"><label htmlFor="am-c">Chamber</label><input id="am-c" name="chamber" className="input" maxLength={20} {...invalid('chamber')} />{errorFor('chamber')}</div>
+        <div className="field"><label htmlFor="am-a">Practice area</label><select id="am-a" name="practiceArea" className="select" defaultValue=""><option value="">—</option>{areas.map((a) => <option key={a}>{a}</option>)}</select></div>
         <div className="field"><label htmlFor="am-b">Blood group</label><select id="am-b" name="bloodGroup" className="select" defaultValue=""><option value="">—</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}</select></div>
         <label className="check span-2"><input type="checkbox" name="lifeMember" /> Life member</label>
       </form>
@@ -215,7 +302,7 @@ export default function Members() {
     setExporting(true);
     try { await download(`/admin/members/export${qs(filters)}`, 'dba-members.xlsx'); } catch (err) { toast.error(err); } finally { setExporting(false); }
   };
-  const tabCount = (k) => (k === 'all' ? tabs?.all : k === 'dues' ? tabs?.duesPending : k === 'prov' ? tabs?.provisional : k === 'suspended' ? counts.SUSPENDED : counts.REJECTED);
+  const tabCount = (k) => (k === 'all' ? tabs?.all : k === 'dues' ? tabs?.duesPending : k === 'prov' ? tabs?.provisional : k === 'suspended' ? counts.SUSPENDED : k === 'archived' ? counts.ARCHIVED ?? 0 : counts.REJECTED);
 
   return (
     <>
@@ -233,7 +320,7 @@ export default function Members() {
 
       <div className="card">
         <div className="tabs" style={{ padding: '0 12px' }} role="tablist">
-          {TABS.filter(([k]) => !['suspended', 'rejected'].includes(k) || tabCount(k) || tab === k).map(([k, label]) => (
+          {TABS.filter(([k]) => (k !== 'archived' || can('members.delete')) && (!['suspended', 'rejected', 'archived'].includes(k) || tabCount(k) || tab === k)).map(([k, label]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}{tabCount(k) !== undefined && <span className="count">{tabCount(k)}</span>}</button>
           ))}
         </div>
@@ -250,14 +337,16 @@ export default function Members() {
                   <tbody>
                     {d.items.map((m) => (
                       <tr key={m.id}>
-                        <td data-label=""><div className="member-cell"><NoPhoto name={m.name} className="mini-portrait" /><span><Link to={`/admin/members/${m.id}`} className="row-link">{adv(m.name)}</Link><span className="sub">{m.email || m.phone}</span></span></div></td>
+                        <td data-label=""><div className="member-cell"><PersonPhoto name={m.name} photo={m.photo} className="mini-portrait" /><span><Link to={`/admin/members/${m.id}`} className="row-link">{adv(m.name)}</Link><span className="sub">{m.email || m.phone}</span></span></div></td>
                         <td data-label="Enrolment" className="mono">{m.enrolment}</td>
                         <td data-label="Membership"><TypeBadge type={m.membership?.type} /><span className="sub">since {fmtDate(m.memberSinceDate)}</span></td>
                         <td data-label="Chamber">{m.chamber || '—'}</td>
                         <td data-label="Subscription">
-                          {m.status === 'APPROVED'
-                            ? <><StatusBadge status={m.duesPending ? 'Overdue' : 'Paid'} />{m.paidUntil && <span className="sub">till {fmtDate(m.paidUntil)}</span>}{m.lifeMember && <span className="sub">Life member</span>}</>
-                            : <span className={`badge badge--${m.status === 'SUSPENDED' || m.status === 'REJECTED' ? 'bad' : 'warn'}`}>{m.statusLabel}</span>}
+                          {m.status !== 'APPROVED'
+                            ? <span className={`badge badge--${m.status === 'ARCHIVED' ? 'ink' : m.status === 'SUSPENDED' || m.status === 'REJECTED' ? 'bad' : 'warn'}`}>{m.statusLabel}</span>
+                            : m.lifeMember // life members pay no monthly subscription
+                              ? <><span className="badge badge--gold">Life member</span><span className="sub">No subscription</span></>
+                              : <><StatusBadge status={m.duesPending ? 'Dues pending' : 'Paid'} /><span className="sub">{m.paidUntil ? `${m.duesPending ? 'paid till' : 'till'} ${fmtDate(m.paidUntil)}` : 'never paid'}</span></>}
                         </td>
                         <td data-label="" className="right"><Link to={`/admin/members/${m.id}`} className="btn btn--ghost btn--sm">Open</Link></td>
                       </tr>
@@ -281,9 +370,16 @@ export default function Members() {
         </Async>
       </div>
 
-      {adding && <AddMember onClose={() => setAdding(false)} onDone={(res) => { setAdding(false); setTemp({ who: adv(res.member.name), password: res.temporaryPassword }); list.reload(); }} />}
+      {adding && <AddMember onClose={() => setAdding(false)} onDone={(res) => { setAdding(false); setTemp({ who: adv(res.member.name), password: res.temporaryPassword, email: res.email }); list.reload(); }} />}
       {importing && <ImportMembers onClose={() => setImporting(false)} onDone={() => { setImporting(false); list.reload(); }} />}
-      {temp && <TempPasswordModal title="Member added — temporary password" who={temp.who} password={temp.password} onClose={() => setTemp(null)} />}
+      {temp && (
+        <TempPasswordModal
+          title="Member added — temporary password" who={temp.who} password={temp.password} onClose={() => setTemp(null)}
+          note={temp.email && (temp.email.sent
+            ? <div className="note note--info" style={{ marginBottom: 16 }}><Info /><span>The sign-in details were emailed to <b>{temp.email.to}</b>.</span></div>
+            : <div className="note" style={{ marginBottom: 16 }}><Info /><span>The email to <b>{temp.email.to}</b> was not sent: {temp.email.error} Give the password to the member yourself.</span></div>)}
+        />
+      )}
     </>
   );
 }

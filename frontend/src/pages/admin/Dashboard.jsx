@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { ArrowRight, BarChart3, CalendarDays, CreditCard, ImagePlus, Megaphone, Newspaper, TrendingDown, TrendingUp, UserPlus, Users, Wallet } from 'lucide-react';
-import { CalendarOff, History, IndianRupee, Ticket } from 'lucide-react';
+import { CalendarOff, History, Inbox, IndianRupee, Ticket } from 'lucide-react';
 import { fmtDate, inr } from '../../lib/dates';
 import { useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -64,6 +64,7 @@ export default function Dashboard() {
         const actions = [
           can('members.view') && ['/admin/members', UserPlus, can('members.approve') || can('members.recommend') ? 'Approve new members' : 'Members', m ? `${waiting} waiting` : 'Directory and dues'],
           s && s.awaitingVerification > 0 && ['/admin/subscriptions', CreditCard, 'Verify UPI payments', `${s.awaitingVerification} waiting`],
+          d.unreadMessages !== undefined && ['/admin/messages', Inbox, 'Contact messages', d.unreadMessages ? `${d.unreadMessages} new` : 'No new messages'],
           can('notices.post') && ['/admin/announcements', Megaphone, 'Send WhatsApp notice', m ? `To all ${m.total} members` : 'Notice board and WhatsApp'],
           can('calendar.edit') && ['/admin/events', Newspaper, 'Post news / event', 'Shows on homepage'],
           can('calendar.edit') && ['/admin/gallery', ImagePlus, 'Upload photos', 'Add to an album'],

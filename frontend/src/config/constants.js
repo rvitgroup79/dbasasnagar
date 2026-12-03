@@ -1,21 +1,4 @@
-// Fixed lists used by forms and filters. (Records themselves come from the API.)
-
-export const PRACTICE_AREAS = ['Cheque Bounce', 'Civil', 'Consumer', 'Criminal', 'Family', 'Motor Accident', 'Revenue', 'Service', 'Taxation'];
-
 export const BLOOD_GROUPS = ['A+', 'A−', 'B+', 'B−', 'AB+', 'AB−', 'O+', 'O−'];
-
-export const COURTS = [
-  'District & Sessions Judge',
-  'Addl. Sessions Judge – I',
-  'Addl. Sessions Judge – II',
-  'Civil Judge (Sr. Div.)',
-  'Chief Judicial Magistrate',
-  'JMIC – Court No. 3',
-  'Civil Judge (Jr. Div.) – Court No. 7',
-  'Principal Judge, Family Court',
-  'Motor Accident Claims Tribunal',
-  'District Consumer Commission',
-];
 
 export const CASE_STATUSES = ['Active', 'Adjourned', 'Reserved', 'Disposed'];
 

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { LayoutGrid, List, Loader2, Lock, Mail, MapPin, Phone, Search, X } from 'lucide-react';
-import { PRACTICE_AREAS } from '../../config/constants';
 import { qs, useApi } from '../../lib/api';
+import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { ErrorState, Loading, PageHero } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
@@ -36,6 +36,7 @@ export default function Directory() {
   useEffect(() => { setPage(1); }, [dq, area, letter, sort]);
 
   const filters = useApi('/directory/filters');
+  const { areas: offered } = usePracticeAreas();
   const listQ = useApi(`/directory${qs({ q: dq, area: area === 'All' ? '' : area, letter, sort, page, pageSize: PER_PAGE })}`);
   const data = listQ.data;
   const shown = data?.items ?? [];
@@ -44,7 +45,7 @@ export default function Directory() {
   const allTotal = filters.data?.total;
   const letters = useMemo(() => new Set(filters.data?.letters ?? ALPHA), [filters.data]);
   const counts = useMemo(() => Object.fromEntries((filters.data?.areas ?? []).map((a) => [a.name, a.count])), [filters.data]);
-  const areaList = filters.data?.areas?.length ? filters.data.areas.map((a) => a.name) : PRACTICE_AREAS;
+  const areaList = filters.data?.areas?.length ? filters.data.areas.map((a) => a.name) : offered; // areas members have; else the offered list
   const filtered = area !== 'All' || letter || q;
   const reset = () => { setArea('All'); setLetter(null); setQ(''); setDq(''); setParams({}, { replace: true }); };
 

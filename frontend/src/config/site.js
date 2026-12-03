@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────
-// Site-wide settings. Everything the association may need to
-// change (contact details, links, keys) lives here. Later these
-// values will come from the admin panel via the Python API.
+// Site-wide settings: names, taglines, links and keys. The Bar office's
+// contact details (address, phone, WhatsApp, email, hours) are edited by
+// the President in Admin → Site Settings; the values below are only the
+// built-in defaults for fields never saved there (see lib/office.jsx).
 // ─────────────────────────────────────────────────────────────
 
 export const site = {
@@ -16,14 +17,13 @@ export const site = {
   footerLine: 'A connected, informed and professionally supported legal fraternity.',
   established: 'Judicial Courts Complex, Sector 76 — functioning since January 2016',
 
-  // PLACEHOLDERS — replace with the association's confirmed details.
+  // Contact defaults (PLACEHOLDERS) — the live values come from Site Settings.
   address: {
     line1: 'Bar Room, Judicial Courts Complex',
     line2: 'Sector 76, Sahibzada Ajit Singh Nagar',
     city: 'Mohali, Punjab 160071',
   },
   phone: '+91 172 000 0000',
-  phoneHref: 'tel:+911720000000',
   whatsapp: '+91 90000 00000',
   email: 'dba.sasnagar@gmail.com',
 
@@ -32,6 +32,7 @@ export const site = {
 
   // Footer credit — put the RV Technologies website address in href.
   designer: { name: 'RV Technologies', href: 'https://rvtechnologies.com/' },
+  // Office hours default — the live value comes from Site Settings.
   officeHours: [
     { days: 'Monday – Friday', time: '9:00 am – 5:00 pm' },
     { days: 'Saturday', time: '9:00 am – 1:00 pm' },

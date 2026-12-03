@@ -114,11 +114,50 @@
 }
 .field__error { font-size: var(--fs-xs); font-weight: 500; color: var(--bad); }
 
+/* ── Date field with calendar (components/DateInput.jsx) ── */
+.datefield { position: relative; }
+.datefield > .input { width: 100%; padding-right: 46px; }
+.datefield__toggle {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px;
+  display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
+}
+.datefield__toggle:hover:not(:disabled), .datefield__toggle[aria-expanded="true"] { color: var(--ink); background: var(--paper-2); }
+.datefield__toggle:focus-visible { outline: 2px solid var(--glass); outline-offset: 1px; }
+.datefield__toggle svg { width: 18px; height: 18px; }
+.datepop {
+  position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: 312px; max-width: calc(100vw - 32px);
+  padding: 12px; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-3);
+}
+.datepop__head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.datepop__head .select { flex: 1; min-width: 0; padding-left: 10px; padding-right: 28px; background-position: right 10px center; }
+.datepop__head .select + .select { flex: none; width: 88px; } /* the year list; the month list takes the rest */
+.datepop__nav {
+  flex: none; width: 34px; height: 34px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink-2); cursor: pointer;
+}
+.datepop__nav:hover:not(:disabled) { background: var(--paper-2); }
+.datepop__nav:disabled { opacity: 0.4; cursor: default; }
+.datepop__nav svg { width: 16px; height: 16px; }
+.datepop__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.datepop__dow { padding: 4px 0; text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); }
+.datepop__day {
+  height: 36px; border: 0; border-radius: 8px; background: none; color: var(--ink);
+  font: inherit; font-size: var(--fs-sm); cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.datepop__day:hover:not(:disabled) { background: var(--sandstone-50); }
+.datepop__day.is-other { color: var(--faint); }
+.datepop__day.is-today { box-shadow: inset 0 0 0 1px var(--sandstone); font-weight: 600; }
+.datepop__day[aria-pressed="true"] { background: var(--sandstone); color: #fff; font-weight: 600; }
+.datepop__day:disabled { color: var(--line-2); cursor: default; }
+.datepop__day:focus-visible { outline: 2px solid var(--glass); outline-offset: 1px; }
+.datepop__foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+
 .input-icon { position: relative; }
 .input-icon > svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--muted); pointer-events: none; }
 .input-icon > .input { padding-left: 40px; }
 
-.check { display: flex; gap: 10px; align-items: flex-start; font-size: var(--fs-sm); color: var(--ink-2); }
+/* As wide as the box and its text (not the whole row), so a click beside it doesn't tick it. */
+.check { display: flex; gap: 10px; align-items: flex-start; width: fit-content; max-width: 100%; font-size: var(--fs-sm); color: var(--ink-2); cursor: pointer; }
 .check input { width: 17px; height: 17px; margin-top: 2px; accent-color: var(--sandstone); flex: none; }
 
 .form-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -173,8 +212,10 @@
 .table .mono { white-space: nowrap; }
 .table .strong { font-weight: 600; color: var(--ink); }
 .table .sub { display: block; font-size: var(--fs-xs); color: var(--muted); margin-top: 2px; }
-.table a.row-link { color: var(--ink); text-decoration: none; font-weight: 600; }
-.table a.row-link:hover { color: var(--sandstone); }
+.table--compact th, .table--compact td { padding: 8px 10px; } /* tables inside dialogs (import previews) */
+.table a.row-link, .table button.row-link { color: var(--ink); text-decoration: none; font-weight: 600; }
+.table a.row-link:hover, .table button.row-link:hover { color: var(--sandstone); }
+.table button.row-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 
 /* Mobile: tables become stacked cards */
 @media (max-width: 720px) {
@@ -256,6 +297,7 @@
   cursor: pointer; transition: border-color 0.15s, background 0.15s;
 }
 .dropzone:hover, .dropzone.is-over { border-color: var(--sandstone); background: var(--sandstone-50); }
+.dropzone--invalid, .dropzone--invalid:hover { border-color: var(--bad); }
 .dropzone svg { width: 28px; height: 28px; color: var(--sandstone); }
 .dropzone strong { font-size: var(--fs-base); }
 .dropzone span { font-size: var(--fs-xs); color: var(--muted); }
@@ -299,3 +341,124 @@
 .loading--inline { min-height: 0; justify-content: flex-start; padding: 8px 0; }
 .loading svg, .spin { width: 18px; height: 18px; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Member ID card (components/IdCard.jsx) — real size: 85.6 × 54 mm ── */
+.idcard {
+  position: relative; display: flex; flex-direction: column; flex: none; box-sizing: border-box;
+  width: 85.6mm; height: 54mm; overflow: hidden; border: 0.25mm solid #D9D0C2; border-radius: 3mm;
+  background: #fff; color: var(--ink); font-family: var(--sans); font-size: 6.4pt; line-height: 1.3;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.idcard::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1.2mm; background: var(--sandstone); }
+.idcard__band { display: flex; align-items: center; gap: 2mm; height: 11mm; padding: 0 3mm; flex: none; background: var(--ink); color: #fff; }
+.idcard__logo { width: 8mm; height: 8mm; flex: none; }
+.idcard__org { min-width: 0; }
+.idcard__org strong { display: block; font-family: var(--serif); font-size: 8.5pt; font-weight: 600; line-height: 1.15; }
+.idcard__org span { display: block; font-size: 5.4pt; letter-spacing: 0.02em; opacity: 0.8; }
+.idcard__tag {
+  margin-left: auto; flex: none; padding: 0.6mm 1.6mm; border-radius: 1mm; background: var(--sandstone);
+  font-size: 5.4pt; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+}
+.idcard__body { display: flex; gap: 3mm; flex: 1; min-height: 0; padding: 2.6mm 3mm 0; }
+.idcard__photo { width: 21mm; height: 26mm; flex: none; border-radius: 1mm; object-fit: cover; object-position: 50% 20%; background: var(--stone); }
+.idcard__photo--empty { display: grid; place-items: center; border: 0.3mm dashed #B8AD9C; background: none; color: var(--muted); font-size: 5.4pt; text-align: center; }
+.idcard__info { flex: 1; min-width: 0; }
+.idcard__name { margin: 0 0 1.4mm; font-family: var(--serif); font-size: 9.5pt; font-weight: 600; line-height: 1.15; }
+.idcard__info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.45mm 2mm; margin: 0; }
+.idcard__info dt { color: var(--muted); }
+.idcard__info dd { margin: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.idcard__mono { font-family: var(--mono); font-weight: 500 !important; }
+.idcard__foot { display: flex; align-items: flex-end; justify-content: space-between; flex: none; padding: 0 3mm 2.6mm; font-size: 5.6pt; }
+.idcard__sign { width: 25mm; padding-top: 0.6mm; border-top: 0.2mm solid var(--ink-2); color: var(--muted); text-align: center; }
+.idcard--back { padding: 3mm 3mm 0; }
+.idcard__back { display: flex; gap: 3mm; flex: 1; min-height: 0; }
+.idcard__back-text { flex: 1; min-width: 0; }
+.idcard__back-text p { margin: 0 0 1.1mm; }
+.idcard__back-title { font-family: var(--serif); font-size: 7.6pt; font-weight: 600; color: var(--sandstone-700); }
+.idcard__back-text address { display: flex; flex-direction: column; margin: 0 0 1.1mm; font-style: normal; font-weight: 600; }
+.idcard__qr { flex: none; width: 19mm; margin: 0; color: var(--muted); font-size: 5pt; text-align: center; }
+.idcard__qr svg { display: block; width: 19mm; height: 19mm; margin-bottom: 0.8mm; }
+.idcard__back-foot { flex: none; padding: 0 0 2.6mm; color: var(--muted); font-size: 5.4pt; letter-spacing: 0.04em; }
+
+/* Preview in the dialog: the same card, enlarged. */
+.idcard-preview { display: grid; justify-items: center; gap: 6px; }
+.idcard-preview__label { justify-self: start; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.idcard-preview__label:not(:first-child) { margin-top: 10px; }
+.idcard-preview__card { zoom: 1.35; }
+.idcard-preview__card .idcard { box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
+@media (max-width: 560px) { .idcard-preview__card { zoom: 0.95; } }
+
+/* Printing while the dialog is open: only the card sheet. */
+.idcard-sheet { display: none; }
+@media print {
+  body.print-idcard { background: #fff; }
+  body.print-idcard > :not(.idcard-sheet) { display: none !important; }
+  body.print-idcard > .idcard-sheet { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8mm; }
+  .idcard-sheet__note { flex-basis: 100%; margin: 0; color: #888; font: 8pt var(--sans); }
+}
+
+/* ── Payment receipt slip (components/Receipt.jsx) — 150 mm wide ── */
+.receipt {
+  position: relative; box-sizing: border-box; width: 150mm; padding-bottom: 5mm; overflow: hidden;
+  border: 0.3mm solid #D9D0C2; border-radius: 2mm; background: #fff; color: var(--ink);
+  font-family: var(--sans); font-size: 9pt; line-height: 1.45;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.receipt::before { content: ''; display: block; height: 1.6mm; background: var(--sandstone); }
+.receipt__head { display: flex; align-items: center; gap: 4mm; padding: 4.5mm 7mm 4mm; border-bottom: 0.3mm solid #E7DFD2; }
+.receipt__logo { width: 17mm; height: 17mm; flex: none; }
+.receipt__org { display: flex; flex-direction: column; min-width: 0; color: var(--muted); font-size: 7.5pt; line-height: 1.4; text-wrap: balance; }
+.receipt__org strong { color: var(--ink); font-family: var(--serif); font-size: 14pt; font-weight: 600; line-height: 1.15; }
+.receipt__pa { color: var(--sandstone-700); font-size: 8.5pt; }
+.receipt__titlebar { display: flex; align-items: flex-end; justify-content: space-between; gap: 4mm; padding: 4.5mm 7mm 0; }
+.receipt__titlebar h2 { margin: 0; color: var(--sandstone-700); font-family: var(--serif); font-size: 12.5pt; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+.receipt__meta { display: grid; grid-template-columns: auto auto; gap: 0.4mm 3mm; margin: 0; font-size: 8.5pt; text-align: right; }
+.receipt__meta dt { color: var(--muted); }
+.receipt__meta dd { margin: 0; font-weight: 600; }
+.receipt__label { display: block; color: var(--muted); font-size: 7pt; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.receipt__from { position: relative; margin: 4mm 7mm 0; padding: 3.5mm 4mm; border-radius: 1.5mm; background: #FAF6F0; }
+.receipt__from p { margin: 0; }
+.receipt__name { margin: 0.6mm 0 0.4mm !important; font-family: var(--serif); font-size: 12pt; font-weight: 600; }
+.receipt__stamp {
+  position: absolute; top: 50%; right: 6mm; display: flex; flex-direction: column; align-items: center;
+  padding: 1mm 3.5mm 1.2mm; border: 0.6mm solid var(--ok); border-radius: 1.5mm; color: var(--ok);
+  font-size: 13pt; font-weight: 700; letter-spacing: 0.22em; line-height: 1.1; text-transform: uppercase;
+  transform: translateY(-50%) rotate(-8deg);
+}
+.receipt__stamp small { font-size: 6.5pt; font-weight: 600; letter-spacing: 0.04em; text-transform: none; }
+.receipt__items { width: calc(100% - 14mm); margin: 4.5mm 7mm 0; border-collapse: collapse; }
+.receipt__items th {
+  padding: 0 0 1.6mm; border-bottom: 0.4mm solid var(--ink); color: var(--muted);
+  font-size: 7pt; font-weight: 600; letter-spacing: 0.08em; text-align: left; text-transform: uppercase;
+}
+.receipt__items td { padding: 2.2mm 3mm 2.2mm 0; border-bottom: 0.2mm solid #E7DFD2; vertical-align: top; }
+.receipt__items td small { display: block; color: var(--muted); font-size: 7.5pt; }
+.receipt__items .right { padding-right: 0; text-align: right; }
+.receipt__items tfoot td { padding-top: 2.6mm; border-bottom: 0; font-size: 10.5pt; font-weight: 700; }
+.receipt__words { margin: 1mm 7mm 0; font-weight: 600; }
+.receipt__pay { display: grid; grid-template-columns: auto 1fr; gap: 0.8mm 5mm; margin: 4mm 7mm 0; font-size: 8.5pt; }
+.receipt__pay dt { color: var(--muted); }
+.receipt__pay dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.receipt__foot {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 4mm; margin: 5mm 7mm 0;
+  padding-top: 3mm; border-top: 0.2mm dashed #CFC5B5; color: var(--muted); font-size: 7.5pt;
+}
+.receipt__foot p { margin: 0; }
+.receipt__foot span { flex: none; letter-spacing: 0.04em; }
+
+/* Preview in the dialog: the same slip, scaled to fit. */
+.receipt-preview { display: flex; justify-content: center; }
+.receipt-preview .receipt { zoom: 0.8; box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
+/* The dialog's content is about (screen width − 80px); the slip is about 567px wide. */
+@media (max-width: 540px) { .receipt-preview .receipt { zoom: 0.62; } }
+@media (max-width: 440px) { .receipt-preview .receipt { zoom: 0.5; } }
+@media (max-width: 360px) { .receipt-preview .receipt { zoom: 0.42; } }
+
+/* Printing while the dialog is open: only the slip. */
+.receipt-sheet { display: none; }
+@media print {
+  body.print-receipt { background: #fff; }
+  body.print-receipt > :not(.receipt-sheet) { display: none !important; }
+  body.print-receipt > .receipt-sheet { display: block; }
+  .receipt-sheet .receipt { margin: 0 auto; }
+}

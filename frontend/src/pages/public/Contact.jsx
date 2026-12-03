@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Clock, Loader2, Mail, MapPin, Navigation, Phone, Send } from 'lucide-react';
 import { site } from '../../config/site';
 import { api } from '../../lib/api';
+import { useOffice } from '../../lib/office';
 import { PageHero, useToast } from '../../components/ui';
 import Recaptcha from '../../components/Recaptcha';
 
 export default function Contact() {
   const toast = useToast();
+  const { addressLines, phone, phoneHref, email, hours } = useOffice();
   const [token, setToken] = useState(null);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -56,25 +58,31 @@ export default function Contact() {
           <a className="contact-tile" href={site.mapDirections} target="_blank" rel="noreferrer">
             <span className="contact-tile__icon"><MapPin /></span>
             <span className="contact-tile__label">Visit us</span>
-            <span className="contact-tile__value">{site.address.line1}, {site.address.line2}, {site.address.city}</span>
+            <span className="contact-tile__value">{addressLines.join(', ')}</span>
           </a>
-          <a className="contact-tile" href={site.phoneHref}>
-            <span className="contact-tile__icon"><Phone /></span>
-            <span className="contact-tile__label">Call the Bar office</span>
-            <span className="contact-tile__value strong">{site.phone}</span>
-          </a>
-          <a className="contact-tile" href={`mailto:${site.email}`}>
-            <span className="contact-tile__icon"><Mail /></span>
-            <span className="contact-tile__label">Email</span>
-            <span className="contact-tile__value strong">{site.email}</span>
-          </a>
-          <div className="contact-tile">
-            <span className="contact-tile__icon"><Clock /></span>
-            <span className="contact-tile__label">Office hours</span>
-            <span className="contact-tile__value">
-              {site.officeHours.map((h) => <span key={h.days} className="contact-tile__hours"><span>{h.days}</span><b>{h.time}</b></span>)}
-            </span>
-          </div>
+          {phone && (
+            <a className="contact-tile" href={phoneHref}>
+              <span className="contact-tile__icon"><Phone /></span>
+              <span className="contact-tile__label">Call the Bar office</span>
+              <span className="contact-tile__value strong">{phone}</span>
+            </a>
+          )}
+          {email && (
+            <a className="contact-tile" href={`mailto:${email}`}>
+              <span className="contact-tile__icon"><Mail /></span>
+              <span className="contact-tile__label">Email</span>
+              <span className="contact-tile__value strong">{email}</span>
+            </a>
+          )}
+          {hours.length > 0 && (
+            <div className="contact-tile">
+              <span className="contact-tile__icon"><Clock /></span>
+              <span className="contact-tile__label">Office hours</span>
+              <span className="contact-tile__value">
+                {hours.map((h, i) => <span key={i} className="contact-tile__hours"><span>{h.days}</span>{h.time && <b>{h.time}</b>}</span>)}
+              </span>
+            </div>
+          )}
         </div>
       </section>
 

@@ -53,6 +53,7 @@ const Settings = lazy(() => import('./pages/admin/Settings'));
 const Content = lazy(() => import('./pages/admin/Content'));
 const ETickets = lazy(() => import('./pages/admin/ETickets'));
 const ActivityLog = lazy(() => import('./pages/admin/ActivityLog'));
+const Messages = lazy(() => import('./pages/admin/Messages'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -130,6 +131,7 @@ export default function App() {
           <Route path="users" element={<AdminUsers />} />
           <Route path="etickets" element={<ETickets />} />
           <Route path="activity" element={<ActivityLog />} />
+          <Route path="messages" element={<Messages />} />
           <Route path="reports" element={<Reports />} />
           <Route path="settings" element={<Settings />} />
           <Route path="account" element={<MyAccount />} />

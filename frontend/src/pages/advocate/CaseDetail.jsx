@@ -105,7 +105,7 @@ export default function CaseDetail() {
               {c.notes && <><dt>Notes</dt><dd style={{ whiteSpace: 'pre-line' }}>{c.notes}</dd></>}
             </dl>
             <hr className="divider" />
-            <p className="muted" style={{ fontSize: 'var(--fs-xs)', margin: 0 }}>Your diary is private. Neither the Bar office nor other members can see your cases.</p>
+            <p className="muted" style={{ fontSize: 'var(--fs-xs)', margin: 0 }}>Other members can’t see your cases. Bar office admins given permission can see your cases and hearing dates, but never your private notes.</p>
           </div>
         </div>
       </div>

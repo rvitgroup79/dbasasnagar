@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Info } from 'lucide-react';
 import { HOLIDAY_TYPES } from '../../config/constants';
+import { site } from '../../config/site';
 import { useApi } from '../../lib/api';
-import { daysFrom, fmtDay, fmtShort, iso, monthName, parse, today } from '../../lib/dates';
+import { daysFrom, fmtDate, fmtDay, fmtShort, iso, monthName, parse, today } from '../../lib/dates';
+import { useOffice } from '../../lib/office';
 import { Async, PageHero } from '../../components/ui';
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -40,6 +43,22 @@ export default function Calendar() {
   const move = (n) => setCursor(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
   const years = [...new Set(holidays.map((h) => h.date.slice(0, 4)))];
   const tIso = iso(t);
+  // Printed: this year and later (all years if there are only past ones), one page each.
+  const upcomingYears = years.filter((y) => Number(y) >= t.getFullYear());
+  const printYears = upcomingYears.length ? upcomingYears : years;
+
+  // While this page is open, printing (the button or Ctrl+P) prints only the holiday list sheet.
+  useEffect(() => {
+    document.body.classList.add('print-holidays');
+    return () => document.body.classList.remove('print-holidays');
+  }, []);
+
+  const print = () => {
+    const title = document.title;
+    document.title = `Holiday list ${printYears.join('-')} - ${site.shortName}`; // the file name when saved as PDF
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
+  };
 
   return (
     <>
@@ -48,7 +67,7 @@ export default function Calendar() {
         eyebrow="Digital holiday calendar"
         title="Court & association holidays"
         lede="Gazetted holidays, court vacations and association events for the district courts at SAS Nagar. Sundays are closed unless notified otherwise."
-        aside={<button className="btn btn--light" onClick={() => window.print()}><Download /> Print / save as PDF</button>}
+        aside={<button className="btn btn--light" onClick={print} disabled={!res.data}><Download /> Print / save as PDF</button>}
       />
 
       <section className="section--tight">
@@ -109,6 +128,67 @@ export default function Calendar() {
           </div>
         </div>
       </section>
+      {createPortal(<HolidaySheet holidays={holidays} years={printYears} />, document.body)}
     </>
+  );
+}
+
+const weekday = (s) => new Intl.DateTimeFormat('en-IN', { weekday: 'long' }).format(parse(s));
+const dayCount = (h) => Math.round((parse(h.end) - parse(h.date)) / 86400000) + 1;
+const dateText = (h) => {
+  if (!h.end) return fmtDate(h.date);
+  return `${h.date.slice(0, 4) === h.end.slice(0, 4) ? fmtShort(h.date) : fmtDate(h.date)} – ${fmtDate(h.end)}`;
+};
+
+/** The printed holiday list (hidden on screen): letterhead, then a table per year, each on its own page. */
+function HolidaySheet({ holidays, years }) {
+  const { addressLines, phone, email } = useOffice();
+  const printed = fmtDate(iso(today()));
+  return (
+    <div className="holiday-sheet" aria-hidden="true">
+      {years.length === 0 && <p>No holidays have been published yet.</p>}
+      {years.map((y) => {
+        const rows = holidays.filter((h) => h.date.startsWith(y));
+        const counts = Object.entries(HOLIDAY_TYPES)
+          .map(([k, v]) => [v.label, rows.filter((h) => h.type === k).length])
+          .filter(([, n]) => n);
+        return (
+          <section key={y} className="holiday-sheet__year">
+            <header className="holiday-sheet__head">
+              <img src="/logo.svg" alt="" />
+              <div>
+                <strong>{site.association}</strong>
+                <span className="holiday-sheet__pa pa" lang="pa">ਜ਼ਿਲ੍ਹਾ ਬਾਰ ਐਸੋਸੀਏਸ਼ਨ, ਐਸ.ਏ.ਐਸ. ਨਗਰ</span>
+                <span>{addressLines.join(', ') || 'S.A.S. Nagar (Mohali), Punjab'}</span>
+                {(phone || email) && <span>{[phone && `Phone ${phone}`, email].filter(Boolean).join(' · ')}</span>}
+              </div>
+            </header>
+            <h1>Court &amp; association holidays {y}</h1>
+            <p className="holiday-sheet__lede">District courts, SAS Nagar. Sundays are closed unless notified otherwise.</p>
+            <table>
+              <thead><tr><th>No.</th><th>Date</th><th>Day</th><th>Holiday</th><th>Type</th></tr></thead>
+              <tbody>
+                {rows.map((h, i) => {
+                  const type = typeOf(h.type);
+                  return (
+                    <tr key={h.id}>
+                      <td>{i + 1}</td>
+                      <td className="mono">{dateText(h)}</td>
+                      <td>{h.end ? `${dayCount(h)} days` : weekday(h.date)}</td>
+                      <td>{h.name}</td>
+                      <td><i style={{ background: LEGEND_COLORS[type.tone] }} />{type.label}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <footer className="holiday-sheet__foot">
+              <span>Total {rows.length} — {counts.map(([label, n]) => `${label}: ${n}`).join(', ')}</span>
+              <span>Printed on {printed} · {site.domain}/calendar</span>
+            </footer>
+          </section>
+        );
+      })}
+    </div>
   );
 }

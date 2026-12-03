@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
+import { mergeOffice } from '../../lib/office';
 import { AppHead, Async, useToast } from '../../components/ui';
 
 const Configured = ({ ok }) => (
@@ -15,10 +16,11 @@ export default function Settings() {
   const save = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
-    const opt = (v) => (v?.trim() ? v.trim() : undefined);
+    // Blank fields are saved as "" so the website hides them (instead of showing the built-in details).
+    const t = (v) => String(v ?? '').trim();
     setBusy(true);
     try {
-      await api.put('/admin/settings/office', { address: f.address, phone: opt(f.phone), whatsapp: opt(f.whatsapp), email: opt(f.email), hours: opt(f.hours) });
+      await api.put('/admin/settings/office', { address: t(f.address), phone: t(f.phone), whatsapp: t(f.whatsapp), email: t(f.email), hours: t(f.hours) });
       await api.put('/admin/settings/payment', { upiId: f.upiId.trim(), payeeName: f.payeeName });
       toast('Settings saved.');
       q.reload();
@@ -30,18 +32,19 @@ export default function Settings() {
       <AppHead title="Site Settings" sub="Contact details, payment details and integrations used across the website." />
       <Async state={q}>
         {(s) => {
-          const office = s.office ?? {};
+          // What the website shows now: saved values, plus built-in details for fields never saved.
+          const office = mergeOffice(s.office);
           const payment = s.payment ?? {};
           return (
             <form className="card card__pad" onSubmit={save}>
               <div className="settings-section" style={{ paddingTop: 0 }}>
-                <div><h3>Association contact</h3><p>Shown in the header, footer, homepage and contact page.</p></div>
+                <div><h3>Association contact</h3><p>Shown on the website: footer, homepage, Contact page, Help and menu. Leave a field empty to hide it.</p></div>
                 <div className="form-grid">
-                  <div className="field span-2"><label htmlFor="st-a">Address</label><textarea id="st-a" name="address" className="input" rows={3} maxLength={300} required defaultValue={office.address ?? ''} /></div>
+                  <div className="field span-2"><label htmlFor="st-a">Address</label><textarea id="st-a" name="address" className="input" rows={3} maxLength={300} required defaultValue={office.address ?? ''} /><span className="field__hint">Each line is shown on its own line.</span></div>
                   <div className="field"><label htmlFor="st-p">Phone</label><input id="st-p" name="phone" className="input" maxLength={40} defaultValue={office.phone ?? ''} /></div>
-                  <div className="field"><label htmlFor="st-e">Email</label><input id="st-e" name="email" className="input" type="email" defaultValue={office.email ?? ''} /></div>
                   <div className="field"><label htmlFor="st-w">WhatsApp number</label><input id="st-w" name="whatsapp" className="input" maxLength={40} defaultValue={office.whatsapp ?? ''} /></div>
-                  <div className="field"><label htmlFor="st-h">Office hours</label><input id="st-h" name="hours" className="input" maxLength={120} placeholder="Mon–Sat, 9:30 am – 4:30 pm" defaultValue={office.hours ?? ''} /></div>
+                  <div className="field"><label htmlFor="st-e">Email</label><input id="st-e" name="email" className="input" type="email" defaultValue={office.email ?? ''} /></div>
+                  <div className="field span-2"><label htmlFor="st-h">Office hours</label><textarea id="st-h" name="hours" className="input" rows={3} maxLength={300} placeholder={'Monday – Friday: 9:00 am – 5:00 pm\nSaturday: 9:00 am – 1:00 pm'} defaultValue={office.hours ?? ''} /><span className="field__hint">One line per row, as “Days: time”.</span></div>
                 </div>
               </div>
               <div className="settings-section">

@@ -121,14 +121,18 @@ export default function Overview() {
               <div className="muted" style={{ fontSize: 'var(--fs-xs)', textTransform: 'uppercase', letterSpacing: '0.12em', fontWeight: 600 }}>Subscription</div>
               {payQ.error && !pay ? <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Could not load your subscription.</p>
                 : !pay ? <Loading inline />
+                : pay.lifeMember ? <> {/* life members pay no monthly subscription */}
+                  <h3 style={{ margin: '8px 0 4px', fontSize: 'var(--fs-xl)' }}>Life member</h3>
+                  <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>No subscription is due.</p>
+                </>
                 : <>
                   <h3 style={{ margin: '8px 0 4px', fontSize: 'var(--fs-xl)' }}>{pay.paidUntil ? `Paid till ${fmtDate(pay.paidUntil).replace(/ \d{4}$/, '')}` : 'No subscription paid yet'}</h3>
                   <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>
-                    {pay.duesPending ? 'Dues pending' : `Next due ${fmtDate(iso(addDays(parse(pay.paidUntil), 1)))}`}
+                    {pay.duesPending || !pay.paidUntil ? 'Dues pending' : `Next due ${fmtDate(iso(addDays(parse(pay.paidUntil), 1)))}`}
                     {pay.payments.some((x) => x.statusCode === 'SUBMITTED') && ' · payment awaiting verification'}
                   </p>
                 </>}
-              <Link to="/diary/payments" className="btn btn--primary btn--block">{pay?.duesPending ? `Pay for ${new Date().toLocaleString('en-IN', { month: 'long' })}` : 'Pay subscription'}</Link>
+              {!pay?.lifeMember && <Link to="/diary/payments" className="btn btn--primary btn--block">{pay?.duesPending ? `Pay for ${new Date().toLocaleString('en-IN', { month: 'long' })}` : 'Pay subscription'}</Link>}
             </div>
           </div>
           <div className="card">

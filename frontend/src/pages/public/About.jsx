@@ -9,7 +9,7 @@ const FACILITY_ICONS = { Landmark, BookOpen, Building2, Users, Coffee, Printer, 
 import { useApi } from '../../lib/api';
 import { ErrorState, Loading, PageHero } from '../../components/ui';
 import PersonCard, { PersonPhoto } from '../../components/PersonCard';
-import { site } from '../../config/site';
+import { useOffice } from '../../lib/office';
 
 const ABOUT_TABS = [
   ['/about', 'About the Association'],
@@ -328,6 +328,7 @@ export function Rules() {
 
 export function Facilities() {
   const { q, blocks } = useContent();
+  const { phone, phoneHref } = useOffice();
   if (!blocks) return <ContentState q={q} title="Facilities for members" crumbsList={crumbs('Facilities')} />;
   const { facilities } = blocks;
   return (
@@ -352,7 +353,9 @@ export function Facilities() {
           </div>
           <div className="help-call" style={{ marginTop: 32 }}>
             <div><h3>Need a chamber or a library card?</h3><p>Apply at the Bar office or call during office hours.</p></div>
-            <a href={site.phoneHref} className="btn btn--primary btn--lg"><Phone /> {site.phone}</a>
+            {phone
+              ? <a href={phoneHref} className="btn btn--primary btn--lg"><Phone /> {phone}</a>
+              : <Link to="/contact" className="btn btn--primary btn--lg"><Phone /> Contact the Bar office</Link>}
           </div>
         </div>
       </section>

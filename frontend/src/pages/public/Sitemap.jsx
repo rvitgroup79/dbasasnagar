@@ -146,6 +146,7 @@ export default function Sitemap() {
                     <li><Node to="/admin/courts" icon={Gavel} label="Judges & Lok Adalat" /></li>
                     <li><Node to="/admin/holidays" icon={CalendarDays} label="Court Holidays" /></li>
                     <li><Node to="/admin/forms" icon={FileText} label="Forms (PDF)" /></li>
+                    <li><Node to="/admin/messages" icon={Mail} label="Contact Messages" desc="From the Contact page" /></li>
                     <li><Node to="/admin/accounts" icon={Wallet} label="Income & Expenses" desc="Filters, Excel upload" /></li>
                     <li><Node to="/admin/users" icon={KeyRound} label="Admin Users" desc="Roles & permissions" /></li>
                     <li><Node to="/admin/settings" icon={Settings} label="Site Settings" /></li>

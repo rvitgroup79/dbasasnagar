@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, Briefcase, Droplet, Lock, Mail, MapPin, Phone, Share2 } from 'lucide-react';
 import { qs, useApi } from '../../lib/api';
-import { ErrorState, Loading, StatusBadge, useToast } from '../../components/ui';
+import { ErrorState, Loading, useToast } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
 import NotFound from './NotFound';
 
@@ -41,7 +41,8 @@ export default function MemberProfile() {
       <section className="section--tight">
         <div className="wrap profile-body">
           <div className="card">
-            <div className="card__head"><h3>Membership details</h3>{m.membership && <StatusBadge status={m.membership} />}</div>
+            {/* membership is { type: 'Regular' | 'Provisional', regularFrom }, sent only to signed-in visitors */}
+            <div className="card__head"><h3>Membership details</h3>{m.membership?.type && <span className={`badge badge--plain badge--${m.membership.type === 'Regular' ? 'green' : 'gold'}`}>{m.membership.type} member</span>}</div>
             <div className="card__pad">
               <dl className="kv">
                 <dt>Enrolment no.</dt><dd className="mono">{m.enrolment}</dd>
