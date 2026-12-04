@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink } from 'react-router';
 import {
   ArrowRight, BookOpen, Building2, Car, ChevronDown, Coffee, HeartHandshake, Landmark, MonitorSmartphone,
@@ -10,6 +11,8 @@ import { useApi } from '../../lib/api';
 import { ErrorState, Loading, PageHero } from '../../components/ui';
 import PersonCard, { PersonPhoto } from '../../components/PersonCard';
 import { useOffice } from '../../lib/office';
+import { fmtDate, iso, today } from '../../lib/dates';
+import { site } from '../../config/site';
 
 const ABOUT_TABS = [
   ['/about', 'About the Association'],
@@ -293,9 +296,23 @@ export function PastOfficeBearers() {
 export function Rules() {
   const [q, setQ] = useState('');
   const { q: res, blocks } = useContent();
+  const shown = !!blocks;
+  // While the rules are shown, printing (the button or Ctrl+P) prints only the full rules sheet:
+  // every rule with all its clauses, whatever is open or searched on screen.
+  useEffect(() => {
+    if (!shown) return undefined;
+    document.body.classList.add('print-rules');
+    return () => document.body.classList.remove('print-rules');
+  }, [shown]);
   if (!blocks) return <ContentState q={res} title="Rules & Bye-laws" crumbsList={crumbs('Rules & Bye-laws')} />;
   const rules = blocks.rules.map((r) => ({ ...r, points: r.points || [] }));
   const list = rules.filter((r) => !q || (r.title + r.points.join(' ')).toLowerCase().includes(q.toLowerCase()));
+  const print = () => {
+    const title = document.title;
+    document.title = `Rules and Bye-laws - ${site.shortName}`; // the file name when saved as PDF
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
+  };
   return (
     <>
       <PageHero crumbs={crumbs('Rules & Bye-laws')} eyebrow="About Us" title="Rules & Bye-laws"
@@ -305,7 +322,7 @@ export function Rules() {
         <div className="wrap" style={{ maxWidth: 900 }}>
           <div className="toolbar" style={{ marginBottom: 20 }}>
             <div className="input-icon grow"><Search /><input className="input" placeholder="Search the rules" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the rules" /></div>
-            <button className="btn" type="button" onClick={() => window.print()}><Printer /> Print / save as PDF</button>
+            <button className="btn" type="button" onClick={print} disabled={!rules.length} title={rules.length ? undefined : 'No rules to print yet'}><Printer /> Print / save as PDF</button>
           </div>
           <div className="help-steps">
             {list.map((r, i) => (
@@ -322,7 +339,36 @@ export function Rules() {
           {list.length === 0 && <Empty>{q ? 'No rule matches your search.' : 'The Association’s bye-laws will be published here.'}</Empty>}
         </div>
       </section>
+      {createPortal(<RulesSheet rules={rules} />, document.body)}
     </>
+  );
+}
+
+/** The printed rules (hidden on screen): letterhead, then every rule with all its clauses. */
+function RulesSheet({ rules }) {
+  const { addressLines, phone, email } = useOffice();
+  return (
+    <div className="rules-sheet" aria-hidden="true">
+      <header className="rules-sheet__head">
+        <img src="/logo.svg" alt="" />
+        <div>
+          <strong>{site.association}</strong>
+          <span className="rules-sheet__pa pa" lang="pa">ਜ਼ਿਲ੍ਹਾ ਬਾਰ ਐਸੋਸੀਏਸ਼ਨ, ਐਸ.ਏ.ਐਸ. ਨਗਰ</span>
+          <span>{addressLines.join(', ') || 'S.A.S. Nagar (Mohali), Punjab'}</span>
+          {(phone || email) && <span>{[phone && `Phone ${phone}`, email].filter(Boolean).join(' · ')}</span>}
+        </div>
+      </header>
+      <h1>Rules &amp; Bye-laws</h1>
+      <p className="rules-sheet__lede">The constitution of the Association — membership, subscription, elections and the use of the Bar Room and library.</p>
+      {rules.length === 0 && <p>The Association’s bye-laws have not been published yet.</p>}
+      {rules.map((r, i) => (
+        <section key={i} className="rules-sheet__rule">
+          <h2><span>{i + 1}.</span> {r.title}</h2>
+          {r.points.length > 0 && <ol>{r.points.map((p, k) => <li key={k}><span className="mono">{i + 1}.{k + 1}</span><span>{p}</span></li>)}</ol>}
+        </section>
+      ))}
+      <footer className="rules-sheet__foot">Printed on {fmtDate(iso(today()))} · {site.domain}/rules</footer>
+    </div>
   );
 }
 

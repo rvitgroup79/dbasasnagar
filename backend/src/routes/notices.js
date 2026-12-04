@@ -61,6 +61,43 @@ router.get('/audiences', requirePermission('notices.post'), async (_req, res) =>
   res.json({ whatsappLive: whatsappConfigured(), audiences: list });
 });
 
+const BROADCAST_STATUS = { QUEUED: 'Queued', SENDING: 'Sending', SENT: 'Sent', PARTIAL: 'Partly sent', FAILED: 'Failed', DRY_RUN: 'Not sent (WhatsApp not set up)' };
+// [header, key, Excel width, type for the PDF]
+const WHATSAPP_COLUMNS = [
+  ['Sent on', 'at', 17], ['Notice No', 'number', 20], ['Notice / message', 'title', 46], ['Sent to', 'audience', 26],
+  ['Members', 'recipients', 10, 'number'], ['Sent', 'sent', 9, 'number'], ['Failed', 'failed', 9, 'number'], ['Status', 'status', 26], ['Last error', 'error', 40],
+];
+
+/**
+ * WhatsApp report (Admin → Reports): every WhatsApp broadcast, newest first — the notice, who it
+ * went to, and how many messages were sent and failed (delivery and read receipts are not
+ * recorded). Excel, or ?format=json for the printable PDF.
+ */
+router.get('/whatsapp-report', requirePermission('notices.post'), async (req, res) => {
+  const list = await prisma.whatsAppBroadcast.findMany({ orderBy: { createdAt: 'desc' }, include: { notice: { select: { number: true, title: true } } } });
+  const rows = list.map((b) => ({
+    at: istDateTime(b.createdAt), number: b.notice?.number ?? '', title: b.notice?.title ?? b.message, audience: AUDIENCES[b.audience] ?? b.audience,
+    recipients: b.recipients, sent: b.sent, failed: b.failed, status: BROADCAST_STATUS[b.status] ?? b.status, error: b.error ?? '',
+  }));
+  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+  const totals = rows.length ? [{ title: 'Total', recipients: sum('recipients'), sent: sum('sent'), failed: sum('failed') }] : [];
+  if (req.query.format === 'json') {
+    await logActivity(req, { module: 'Notices', action: 'Exported PDF', detail: `WhatsApp report — ${rows.length} broadcasts` });
+    return res.json({ columns: WHATSAPP_COLUMNS.map(([header, key, , type]) => ({ header, key, type })), rows, totals });
+  }
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('WhatsApp');
+  ws.columns = WHATSAPP_COLUMNS.map(([header, key, width]) => ({ header, key, width }));
+  ws.getRow(1).font = { bold: true };
+  rows.forEach((r) => ws.addRow(r));
+  totals.forEach((t) => { ws.addRow(t).font = { bold: true }; });
+  await logActivity(req, { module: 'Notices', action: 'Exported Excel', detail: `WhatsApp report — ${rows.length} broadcasts` });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="dba-whatsapp-report-${today()}.xlsx"`);
+  res.send(Buffer.from(await wb.xlsx.writeBuffer()));
+});
+
 router.get('/:id', async (req, res) => {
   const n = await prisma.notice.findFirst({
     where: { OR: [{ id: req.params.id }, { number: req.params.id }] },

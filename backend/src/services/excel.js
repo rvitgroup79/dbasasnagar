@@ -162,30 +162,42 @@ export async function ledgerTemplate(kind, heads) {
   return wb.xlsx.writeBuffer();
 }
 
-export async function ledgerExport(entries) {
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Accounts');
-  ws.columns = [
-    { header: 'Date', key: 'date', width: 12 },
-    { header: 'Type', key: 'kind', width: 12 },
-    { header: 'Head', key: 'head', width: 30 },
-    { header: 'Particulars', key: 'particulars', width: 44 },
-    { header: 'Income', key: 'income', width: 14, style: { numFmt: '#,##0' } },
-    { header: 'Expenditure', key: 'expense', width: 14, style: { numFmt: '#,##0' } },
-    { header: 'Mode', key: 'mode', width: 16 },
-    { header: 'Voucher', key: 'voucher', width: 12 },
-  ];
-  styleHeader(ws);
+// `type` tells the printable (PDF) report how to show a value: 'date', 'money' or 'number'.
+const LEDGER_COLUMNS = [
+  { header: 'Date', key: 'date', width: 12, type: 'date' },
+  { header: 'Type', key: 'kind', width: 12 },
+  { header: 'Head', key: 'head', width: 30 },
+  { header: 'Particulars', key: 'particulars', width: 44 },
+  { header: 'Income', key: 'income', width: 14, type: 'money' },
+  { header: 'Expenditure', key: 'expense', width: 14, type: 'money' },
+  { header: 'Mode', key: 'mode', width: 16 },
+  { header: 'Voucher', key: 'voucher', width: 12 },
+];
+
+/**
+ * The income & expenditure statement as a table: the entries, then the Total and Balance lines.
+ * The Excel file (below) and the printable PDF on the Reports page are both made from it.
+ */
+export function ledgerTable(entries) {
   let inc = 0;
   let exp = 0;
-  for (const e of entries) {
+  const rows = entries.map((e) => {
     const isInc = e.kind === 'income';
     if (isInc) inc += e.amount; else exp += e.amount;
-    ws.addRow({ date: e.date, kind: isInc ? 'Income' : 'Expenditure', head: e.head, particulars: e.particulars, income: isInc ? e.amount : null, expense: isInc ? null : e.amount, mode: e.mode, voucher: e.voucher });
-  }
-  const total = ws.addRow({ particulars: 'Total', income: inc, expense: exp });
-  total.font = { bold: true };
-  ws.addRow({ particulars: 'Balance (income − expenditure)', income: inc - exp }).font = { bold: true };
+    return { date: e.date, kind: isInc ? 'Income' : 'Expenditure', head: e.head, particulars: e.particulars, income: isInc ? e.amount : null, expense: isInc ? null : e.amount, mode: e.mode, voucher: e.voucher };
+  });
+  const totals = [{ particulars: 'Total', income: inc, expense: exp }, { particulars: 'Balance (income − expenditure)', income: inc - exp }];
+  return { columns: LEDGER_COLUMNS, rows, totals };
+}
+
+export async function ledgerExport(entries) {
+  const { columns, rows, totals } = ledgerTable(entries);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Accounts');
+  ws.columns = columns.map(({ header, key, width, type }) => ({ header, key, width, ...(type === 'money' && { style: { numFmt: '#,##0' } }) }));
+  styleHeader(ws);
+  rows.forEach((r) => ws.addRow(r));
+  totals.forEach((t) => { ws.addRow(t).font = { bold: true }; });
   return wb.xlsx.writeBuffer();
 }
 

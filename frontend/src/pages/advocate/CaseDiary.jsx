@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
-import { CalendarCheck, Download, Pencil, Plus, Printer, Search } from 'lucide-react';
+import { CalendarCheck, Download, Pencil, Plus, Printer, Search, Trash2 } from 'lucide-react';
 import { CASE_STATUSES as STATUSES } from '../../config/constants';
-import { qs, useApi } from '../../lib/api';
+import { site } from '../../config/site';
+import { api, qs, useApi } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { addDays, daysFrom, fmtDate, iso, relative, today } from '../../lib/dates';
-import { AppHead, Async, StatusBadge, useToast } from '../../components/ui';
+import { adv } from '../../lib/format';
+import { AppHead, Async, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import CaseForm, { useCourts } from './CaseForm';
 
 const WHEN = [
@@ -26,18 +30,27 @@ function exportCsv(rows) {
 
 export default function CaseDiary() {
   const toast = useToast();
+  const confirm = useConfirm();
+  const { user } = useAuth();
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [court, setCourt] = useState('');
   const [status, setStatus] = useState('All');
   const [when, setWhen] = useState('all');
   const [form, setForm] = useState(null); // { mode, initial }
+  const [deleting, setDeleting] = useState(null); // id of the case being deleted
 
   // Search as you type, without a request per keystroke.
   useEffect(() => {
     const t = setTimeout(() => setSearch(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
+
+  // While this page is open, printing (the Print button or Ctrl+P) prints only the case list sheet.
+  useEffect(() => {
+    document.body.classList.add('print-cases');
+    return () => document.body.classList.remove('print-cases');
+  }, []);
 
   const t = iso(today());
   const range = when === 'today' ? { from: t, to: t } : when === 'week' ? { from: t, to: iso(addDays(today(), 6)) } : {};
@@ -49,13 +62,42 @@ export default function CaseDiary() {
   const counts = Object.fromEntries(['All', ...STATUSES].map((s) => [s, s === 'All' ? c0.total ?? '' : c0[s.toLowerCase()] ?? 0]));
   const refresh = () => { casesQ.reload(); overviewQ.reload(); };
 
+  // Same as Delete on the case page: the case and its hearing history go.
+  const remove = async (c) => {
+    if (!(await confirm({ message: `Delete ${c.caseNo} — ${c.title} and its hearing history from your diary?`, confirmLabel: 'Delete', danger: true }))) return;
+    setDeleting(c.id);
+    try {
+      await api.del(`/diary/cases/${c.id}`);
+      toast('Case removed from diary.');
+      refresh();
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setDeleting(null);
+    }
+  };
+  // The filters in use, written out on the printed list.
+  const filters = [
+    status !== 'All' && status,
+    when !== 'all' && WHEN.find(([k]) => k === when)?.[1],
+    court && `Court: ${court}`,
+    search && `Search “${search}”`,
+  ].filter(Boolean);
+
+  const print = () => {
+    const title = document.title;
+    document.title = `My cases - ${adv(user?.name || '')} - ${fmtDate(t)}`; // the file name when saved as PDF
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
+  };
+
   return (
     <>
       <AppHead
         title="My Cases"
         sub="Every matter with its previous date, court, status and next date. Sorted by next date."
         actions={<>
-          <button className="btn" onClick={() => window.print()}><Printer /> Print</button>
+          <button className="btn" onClick={print} disabled={!list.length} title={list.length ? 'Print or save the cases shown as PDF' : 'No cases to print'}><Printer /> Print</button>
           <button className="btn" onClick={() => exportCsv(list)}><Download /> Export</button>
           <button className="btn btn--primary" onClick={() => setForm({ mode: 'edit' })}><Plus /> Add case</button>
         </>}
@@ -108,6 +150,7 @@ export default function CaseDiary() {
                         <button className="btn btn--sm" onClick={() => setForm({ mode: 'update', initial: c })} title="Record what happened and the next date"><CalendarCheck /> Update next date</button>
                       )}{' '}
                       <button className="btn btn--ghost btn--sm btn--icon" style={{ width: 34 }} onClick={() => setForm({ mode: 'edit', initial: c })} aria-label="Edit case"><Pencil /></button>
+                      <button className="btn btn--ghost btn--sm btn--icon" style={{ width: 34 }} onClick={() => remove(c)} disabled={deleting === c.id} aria-label="Delete case" title="Delete case"><Trash2 /></button>
                     </td>
                   </tr>
                 );
@@ -128,6 +171,51 @@ export default function CaseDiary() {
           onSave={() => { toast(form.mode === 'update' ? 'Next date saved.' : form.initial ? 'Case saved.' : 'Case added to your diary.'); setForm(null); refresh(); }}
         />
       )}
+
+      {createPortal(<CaseSheet cases={list} filters={filters} user={user} printed={fmtDate(t)} />, document.body)}
     </>
+  );
+}
+
+/** The printed case list (hidden on screen): the cases shown with the current filters, on A4 landscape. */
+function CaseSheet({ cases, filters, user, printed }) {
+  return (
+    <div className="case-sheet">
+      <header className="case-sheet__head">
+        <img src="/logo.svg" alt="" />
+        <div>
+          <strong>{site.product}</strong>
+          <span>{site.association}, {site.district}</span>
+        </div>
+        <div className="case-sheet__who">
+          <strong>{adv(user?.name || '')}</strong>
+          <span>{[user?.enrolment && `Enrolment no. ${user.enrolment}`, user?.chamber].filter(Boolean).join(' · ')}</span>
+        </div>
+      </header>
+      <h1>My cases</h1>
+      <p className="case-sheet__lede">{filters.length ? `Showing: ${filters.join(' · ')}` : 'All cases'} — sorted by next date</p>
+      <table>
+        <thead><tr><th>No.</th><th>Pr. date</th><th>Court</th><th>Case</th><th>Status / stage</th><th>Next date</th></tr></thead>
+        <tbody>
+          {cases.map((c, i) => (
+            <tr key={c.id}>
+              <td>{i + 1}</td>
+              <td className="mono">{fmtDate(c.prDate)}</td>
+              <td>{c.court}</td>
+              <td><strong>{c.title}</strong><span>{[c.caseNo, c.type, c.client && `for ${c.client}`].filter(Boolean).join(' · ')}</span></td>
+              <td>{c.status}{c.stage && <span>{c.stage}</span>}</td>
+              <td className="mono">
+                {c.nextDate ? <>{fmtDate(c.nextDate)}{daysFrom(c.nextDate) < 7 && <span>{relative(c.nextDate)}</span>}</> : '—'}
+              </td>
+            </tr>
+          ))}
+          {cases.length === 0 && <tr><td colSpan={6} className="case-sheet__empty">No cases match these filters.</td></tr>}
+        </tbody>
+      </table>
+      <footer className="case-sheet__foot">
+        <span>Total {cases.length} {cases.length === 1 ? 'case' : 'cases'}</span>
+        <span>Printed on {printed} · {site.domain}</span>
+      </footer>
+    </div>
   );
 }

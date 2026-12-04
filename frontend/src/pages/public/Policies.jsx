@@ -1,24 +1,35 @@
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useApi } from '../../lib/api';
-import { Loading, PageHero } from '../../components/ui';
+import { ErrorState, Loading, PageHero } from '../../components/ui';
 import { useOffice } from '../../lib/office';
 
-const SECTIONS = [
-  ['disclaimer', 'Disclaimer'],
-  ['privacy', 'Privacy policy'],
-  ['terms', 'Terms of use'],
-  ['credits', 'Photo credits'],
-];
+// Website policies (/policies): the sections are edited in Admin → Website Content → Website
+// policies (GET /api/content/policies sends the built-in text until they are saved); the photo
+// credits table in the Photo credits tab.
+
+const OFFICE_EMAIL = /\[office email\]/gi;
+
+/** A paragraph, with [office email] shown as the Bar office's email (or a link to the Contact page). */
+function withOfficeEmail(text, email) {
+  const parts = text.split(OFFICE_EMAIL);
+  if (parts.length === 1) return text;
+  const link = (k) => (email ? <a key={k} href={`mailto:${email}`}>{email}</a> : <Link key={k} to="/contact">the Bar office</Link>);
+  return parts.flatMap((part, i) => (i ? [link(i), part] : [part]));
+}
 
 export default function Policies() {
   const { hash } = useLocation();
   const { email } = useOffice();
+  const res = useApi('/content/policies');
   const credits = useApi('/content/photoCredits');
   const photoCredits = Array.isArray(credits.data) ? credits.data : credits.data?.data ?? [];
+  const sections = res.data?.sections ?? [];
+  const ready = !!res.data;
+  // A link to a section (/policies#privacy) scrolls to it once the text has loaded.
   useEffect(() => {
-    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
-  }, [hash]);
+    if (hash && ready) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+  }, [hash, ready]);
 
   return (
     <>
@@ -26,23 +37,21 @@ export default function Policies() {
       <section className="section">
         <div className="wrap policies">
           <nav className="policies__nav" aria-label="Sections">
-            {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+            {sections.map((s) => <a key={s.id} href={`#${s.id}`}>{s.title}</a>)}
+            <a href="#credits">Photo credits</a>
           </nav>
           <div className="prose">
-            <h2 id="disclaimer">Disclaimer</h2>
-            <p>This website is maintained by the District Bar Association, SAS Nagar for the information of its members and the public. Information about courts, holidays and Lok Adalats is given for convenience; the official notifications of the Hon’ble High Court, the District Court and the Legal Services Authorities prevail.</p>
-            <p>Nothing on this website is legal advice or an advertisement or solicitation by any advocate. The members’ directory lists names, enrolment numbers and practice areas only so that colleagues and courts can reach members, in line with the Bar Council of India rules.</p>
-
-            <h2 id="privacy">Privacy policy</h2>
-            <p>We collect only what is needed to run the Association: members’ name, enrolment number, contact details and subscription payments. The e-Directory shows each member’s enrolment number, email, mobile and chamber address so that colleagues and the courts can reach them. A member can ask the Bar office to hide their mobile number or email.</p>
-            <p>Other members cannot see an advocate’s e-Diary. Bar office administrators given permission can see an advocate’s cases (case number, title, court, dates, status and hearing history), but never the private notes, which only the advocate can see. Payment card details are handled by the payment gateway and never stored on this website.</p>
-            <p>To correct or remove your details, {email ? <>write to <a href={`mailto:${email}`}>{email}</a></> : <>contact the <Link to="/contact">Bar office</Link></>}.</p>
-
-            <h2 id="terms">Terms of use</h2>
-            <p>Members are responsible for keeping their login details safe and for the accuracy of the entries in their own diary. Content on this website may be shared with credit to the District Bar Association, SAS Nagar.</p>
+            {!ready && res.loading && <Loading label="Loading…" />}
+            {!ready && res.error && <ErrorState error={res.error} onRetry={res.reload} />}
+            {sections.map((s) => (
+              <Fragment key={s.id}>
+                <h2 id={s.id}>{s.title}</h2>
+                {s.body.map((p, i) => <p key={i}>{withOfficeEmail(p, email)}</p>)}
+              </Fragment>
+            ))}
 
             <h2 id="credits">Photo credits</h2>
-            <p>Photographs used under Creative Commons licences from Wikimedia Commons. Sample event photographs will be replaced with the Association’s own pictures.</p>
+            {res.data?.creditsIntro && <p>{withOfficeEmail(res.data.creditsIntro, email)}</p>}
             <div className="card" style={{ marginTop: 12 }}>
               <div className="table-wrap">
                 <table className="table table--stack">

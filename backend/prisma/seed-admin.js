@@ -11,9 +11,12 @@ import { ROLE_LABEL } from '../src/config/permissions.js';
 import { normaliseMobile } from '../src/lib/members.js';
 import { prisma } from '../src/lib/prisma.js'; // also loads backend/.env
 import { officeBearers } from './seed-data/association.js';
+import { seedCourtGroups } from './seed-court-groups.js';
+import { seedCourtStations } from './seed-court-stations.js';
 import { seedCourts } from './seed-courts.js';
 import { seedFormCategories } from './seed-form-categories.js';
 import { seedPlans } from './seed-plans.js';
+import { seedPolicies } from './seed-policies.js';
 import { seedPracticeAreas } from './seed-practice-areas.js';
 import { seedRoles } from './seed-roles.js';
 
@@ -50,6 +53,9 @@ async function main() {
   await seedPlans(); // subscription plans (adds missing ones, keeps amounts changed in the admin panel)
   await seedCourts(); // courts for the e-Diary case form (adds missing ones, keeps the rest)
   await seedFormCategories(); // categories for Admin → Forms (adds missing ones, keeps the rest)
+  await seedCourtStations(); // stations for Admin → Judicial Officers (adds missing ones, keeps the rest)
+  await seedCourtGroups(); // officer groups for Admin → Judicial Officers (adds missing ones, keeps the rest)
+  await seedPolicies(); // Website policies page text (adds it if missing, keeps text already saved)
 
   const existing = await prisma.user.findUnique({ where: { username } });
   if (existing) {

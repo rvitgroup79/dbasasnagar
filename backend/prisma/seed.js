@@ -19,9 +19,12 @@ import { syncPracticeAreas } from '../src/services/practiceAreas.js';
 import { syncPlans } from '../src/services/plans.js';
 import { syncCourts } from '../src/services/courts.js';
 import { syncFormCategories } from '../src/services/formCategories.js';
+import { syncCourtStations } from '../src/services/courtStations.js';
+import { syncCourtGroups } from '../src/services/courtGroups.js';
 
 // SAMPLE data (copied from the original frontend design files).
 import * as association from './seed-data/association.js';
+import { DEFAULT_POLICIES } from '../src/config/policies.js';
 import * as adminData from './seed-data/admin.js';
 import { cases } from './seed-data/cases.js';
 import { holidays } from './seed-data/holidays.js';
@@ -47,7 +50,7 @@ const d = (s) => (s ? toDate(s) : null);
 const stripAdv = (n) => n.replace(/^Adv\.\s*/, '');
 
 // What survives a re-seed (see the top of this file). Everything else is demo data.
-const KEEP_TABLES = ['_prisma_migrations', 'User', 'RoleDefinition', 'Permission', 'RolePermission', 'PracticeArea', 'SubscriptionPlan', 'Court', 'FormCategory'];
+const KEEP_TABLES = ['_prisma_migrations', 'User', 'RoleDefinition', 'Permission', 'RolePermission', 'PracticeArea', 'SubscriptionPlan', 'Court', 'FormCategory', 'CourtStation', 'CourtGroup'];
 const KEEP_USERS = { role: 'PRESIDENT', enrolmentNo: null }; // super admin logins (not members)
 
 /** Empty every table except KEEP_TABLES, and remove every user except KEEP_USERS. Returns the kept users. */
@@ -73,6 +76,8 @@ async function main() {
   await syncPlans(prisma); // the demo payments use the "monthly" and "yearly" plans
   await syncCourts(prisma); // the demo cases use these courts
   await syncFormCategories(prisma); // the demo forms use these categories
+  await syncCourtStations(prisma); // the demo judicial officers use these stations
+  await syncCourtGroups(prisma); // … and these groups
   const hash = await bcrypt.hash(PASSWORD, 10);
 
   // ── Settings & plans ──
@@ -228,11 +233,19 @@ async function main() {
   });
 
   // ── Judicial officers & leave ──
+  const stationIds = Object.fromEntries((await prisma.courtStation.findMany({ select: { id: true, name: true } })).map((s) => [s.name, s.id]));
+  const groupIds = Object.fromEntries((await prisma.courtGroup.findMany({ select: { id: true, name: true } })).map((x) => [x.name, x.id]));
   let order = 0;
   for (const g of judicialOfficers) {
+    const station = stationOf(g.group);
+    const stationId = stationIds[station];
+    if (!stationId) throw new Error(`Judicial officers "${g.group}": station "${station}" is not in the CourtStation table (add it to src/config/courtStations.js).`);
+    const groupId = groupIds[g.group];
+    if (!g.group) throw new Error(`Judicial officers: a group has no name — check its GROUP key in prisma/seed-data/judicialOfficers.js (the keys are in src/config/courtGroups.js).`);
+    if (!groupId) throw new Error(`Judicial officers: group "${g.group}" is not in the CourtGroup table (run npm run db:seed:court-groups, or add it to src/config/courtGroups.js).`);
     for (const o of g.officers) {
       await prisma.judicialOfficer.create({
-        data: { id: o.id, name: o.name, designation: o.designation, room: o.room, location: o.location, photo: o.photo, group: g.group, station: stationOf(g.group), sortOrder: order++ },
+        data: { id: o.id, name: o.name, designation: o.designation, room: o.room, location: o.location, photo: o.photo, groupId, stationId, sortOrder: order++ },
       });
     }
   }
@@ -251,6 +264,7 @@ async function main() {
     facilities: association.facilities,
     rules: association.rules,
     photoCredits: association.photoCredits,
+    policies: DEFAULT_POLICIES,
   };
   await prisma.contentBlock.createMany({ data: Object.entries(content).map(([key, data]) => ({ key, data })) });
 

@@ -15,9 +15,44 @@ router.get('/types', requirePermission('etickets.view'), async (_req, res) => {
   res.json((await prisma.ticketType.findMany({ orderBy: { price: 'asc' } })).map(typeOut));
 });
 
+// A type's code is a key of the daily rows ({ date, vak: 120, …, amount }), so it cannot be one of these.
+const RESERVED_IDS = ['date', 'amount'];
+const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** A code for a new ticket type from its short name: "Welfare stamp" → "welfare-stamp" (unique, 2–20 characters). */
+function newTypeId(text, existing) {
+  const taken = new Set([...existing.map((t) => t.id), ...RESERVED_IDS]);
+  let base = text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (base.length > 20) { // cut at the end of a word: "zz-test-welfare", not "zz-test-welfare-stam"
+    const cut = base.slice(0, 21).lastIndexOf('-');
+    base = cut >= 2 ? base.slice(0, cut) : base.slice(0, 20);
+  }
+  if (base.length < 2) base = 'ticket'; // e.g. a name in Punjabi or Hindi only
+  for (let n = 1; ; n += 1) {
+    const id = n === 1 ? base : `${base.slice(0, 19 - String(n).length).replace(/-+$/, '')}-${n}`;
+    if (!taken.has(id)) return id;
+  }
+}
+
+/** Add a ticket type: { name, short?, price } (Admin → E-Tickets → Prices → Add ticket type). */
 router.post('/types', requirePermission('etickets.manage'), async (req, res) => {
-  const b = parse(z.object({ id: z.string().regex(/^[a-z0-9-]{2,20}$/, 'Short code: lowercase letters/numbers'), name: zText(80), short: zText(30), price: zRupees }), req.body);
-  const t = await prisma.ticketType.create({ data: b });
+  const b = parse(z.object({
+    id: z.string().regex(/^[a-z0-9-]{2,20}$/, 'Short code: lowercase letters/numbers').refine((v) => !RESERVED_IDS.includes(v), 'This code is reserved.').optional(),
+    name: z.string({ error: 'Enter the ticket name.' }).trim().min(1, 'Enter the ticket name.').max(80, 'Use at most 80 characters.'),
+    short: z.string().trim().max(30, 'Use at most 30 characters.').optional(),
+    price: z.coerce.number({ error: 'Enter the price in rupees, e.g. 25.' }).int('Enter the price in whole rupees, e.g. 25.')
+      .min(1, 'Enter a price of at least ₹1.').max(100_000, 'Use at most ₹1,00,000.'),
+  }), req.body);
+  // The short name is the column heading in the sales tables; blank = the ticket name.
+  const short = b.short || b.name;
+  if (short.length > 30) throw new HttpError(400, 'Please correct the details below.', [{ field: 'short', message: 'The ticket name is long: enter a short name of up to 30 characters for the sales tables.' }]);
+  const existing = await prisma.ticketType.findMany();
+  const clash = [];
+  if (existing.some((t) => sameText(t.name, b.name))) clash.push({ field: 'name', message: 'There is already a ticket type with this name.' });
+  if (existing.some((t) => sameText(t.short, short))) clash.push({ field: 'short', message: 'Another ticket type already uses this short name.' });
+  if (clash.length) throw new HttpError(409, 'This ticket type is already set up.', clash);
+  const t = await prisma.ticketType.create({ data: { id: b.id ?? newTypeId(short, existing), name: b.name, short, price: b.price } });
   await logActivity(req, { module: 'e-Tickets', action: 'Added ticket type', detail: `${t.name} ₹${t.price}` });
   res.status(201).json(typeOut(t));
 });

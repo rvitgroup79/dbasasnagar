@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowLeft, Download, Eye, FileText, Loader2, MessageCircle, Printer, Search } from 'lucide-react';
 import { NOTICE_TAGS } from '../../config/constants';
@@ -6,6 +7,7 @@ import { qs, useApi } from '../../lib/api';
 import { daysFrom, fmtDate, parse } from '../../lib/dates';
 import { ErrorState, Loading, PageHero } from '../../components/ui';
 import { useOffice } from '../../lib/office';
+import { site } from '../../config/site';
 import NotFound from './NotFound';
 import NewsTabs from '../../components/NewsTabs';
 
@@ -86,40 +88,61 @@ export function NoticeDetail() {
   const { id } = useParams();
   const res = useApi(`/notices/${encodeURIComponent(id)}`, { keepPrevious: false });
   const n = res.data;
+  const shown = !!n;
+  // While a notice is shown, printing (the button or Ctrl+P) prints only the notice letter.
+  useEffect(() => {
+    if (!shown) return undefined;
+    document.body.classList.add('print-notice');
+    return () => document.body.classList.remove('print-notice');
+  }, [shown]);
   if (res.error?.status === 404) return <NotFound />;
   if (res.error && !n) return <section className="section"><div className="wrap"><ErrorState error={res.error} onRetry={res.reload} /></div></section>;
   if (!n) return <section className="section"><div className="wrap"><Loading label="Loading notice…" /></div></section>;
-  const d = parse(n.date);
+  const fileName = n.no.replaceAll('/', '-');
+  const print = () => {
+    const title = document.title;
+    document.title = `Notice ${fileName} - ${site.shortName}`; // the file name when saved as PDF
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
+  };
   return (
     <>
       <PageHero crumbs={[{ label: 'Notices', to: '/notices' }, { label: n.no }]} eyebrow={`Notification no. ${n.no}`} title={n.title} />
       <section className="section">
         <div className="wrap" style={{ maxWidth: 860 }}>
           <Link to="/notices" className="link-arrow" style={{ marginBottom: 20, color: 'var(--muted)' }}><ArrowLeft /> All notices</Link>
-          <article className="letter notice-letter">
-            <header className="notice-letter__head">
-              <img src="/logo.svg" alt="" width="72" height="72" />
-              <div>
-                <strong>District Bar Association, S.A.S. Nagar (Mohali)</strong>
-                <span>Bar Room, Judicial Courts Complex, Sector 76, SAS Nagar</span>
-              </div>
-            </header>
-            <div className="notice-letter__meta"><span>No. <b className="mono">{n.no}</b></span><span>Dated: <b className="mono">{d.toLocaleDateString('en-IN')}</b></span></div>
-            <h2>NOTICE</h2>
-            <p><strong>Subject: {n.title}</strong></p>
-            <p>{n.body}</p>
-            <p>All members are requested to take note.</p>
-            <div className="letter__sign" style={{ textAlign: 'right' }}>
-              <strong>Secretary</strong>
-              <span>District Bar Association, SAS Nagar</span>
-            </div>
-          </article>
+          <NoticeLetter n={n} />
           <div className="form-actions" style={{ marginTop: 20 }}>
-            {n.attachment && <a className="btn btn--primary" href={n.attachment} download={`${n.no.replaceAll('/', '-')}.pdf`}><FileText /> Download PDF</a>}
-            <button className="btn" onClick={() => window.print()}><Printer /> Print</button>
+            {n.attachment && <a className="btn btn--primary" href={n.attachment} download={`${fileName}.pdf`}><FileText /> Download PDF</a>}
+            <button className="btn" onClick={print}><Printer /> Print</button>
           </div>
         </div>
       </section>
+      {createPortal(<div className="notice-sheet" aria-hidden="true"><NoticeLetter n={n} /></div>, document.body)}
     </>
+  );
+}
+
+// The notice as a letter: shown on the page and, on its own, when printed.
+function NoticeLetter({ n }) {
+  return (
+    <article className="letter notice-letter">
+      <header className="notice-letter__head">
+        <img src="/logo.svg" alt="" width="72" height="72" />
+        <div>
+          <strong>District Bar Association, S.A.S. Nagar (Mohali)</strong>
+          <span>Bar Room, Judicial Courts Complex, Sector 76, SAS Nagar</span>
+        </div>
+      </header>
+      <div className="notice-letter__meta"><span>No. <b className="mono">{n.no}</b></span><span>Dated: <b className="mono">{parse(n.date).toLocaleDateString('en-IN')}</b></span></div>
+      <h2>NOTICE</h2>
+      <p><strong>Subject: {n.title}</strong></p>
+      <p className="notice-letter__body">{n.body}</p>
+      <p>All members are requested to take note.</p>
+      <div className="letter__sign" style={{ textAlign: 'right' }}>
+        <strong>Secretary</strong>
+        <span>District Bar Association, SAS Nagar</span>
+      </div>
+    </article>
   );
 }

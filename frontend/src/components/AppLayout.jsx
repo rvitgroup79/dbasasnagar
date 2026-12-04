@@ -28,8 +28,9 @@ const NAV = {
       {
         label: 'My account',
         items: [
-          { to: '/diary/payments', label: 'Pay Subscription', icon: CreditCard },
-          { to: '/diary/profile', label: 'My Profile', icon: User },
+          // `member`: only for Bar members (with an enrolment no.), not for an office login using the diary.
+          { to: '/diary/payments', label: 'Pay Subscription', icon: CreditCard, member: true },
+          { to: '/diary/profile', label: 'My Profile', icon: User, member: true },
         ],
       },
       {
@@ -96,13 +97,15 @@ const NAV = {
 
 const allowed = (can, perm) => !perm || [].concat(perm).some((p) => can(p));
 
-function NoAccess() {
+function NoAccess({ diary }) {
   return (
     <div className="empty" style={{ paddingTop: 96 }}>
       <Lock />
-      <h2 style={{ margin: '0 0 8px', color: 'var(--ink)' }}>Not available for your role</h2>
-      <p style={{ margin: '0 0 16px' }}>Ask the President if you need access to this page.</p>
-      <Link className="btn btn--sm" to="/admin">Back to admin home</Link>
+      <h2 style={{ margin: '0 0 8px', color: 'var(--ink)' }}>{diary ? 'Only for Bar members' : 'Not available for your role'}</h2>
+      <p style={{ margin: '0 0 16px' }}>{diary
+        ? 'Subscriptions and the member profile are for advocates with an enrolment no. Your Bar office login has none.'
+        : 'Ask the President if you need access to this page.'}</p>
+      <Link className="btn btn--sm" to={diary ? '/diary' : '/admin'}>{diary ? 'Back to diary home' : 'Back to admin home'}</Link>
     </div>
   );
 }
@@ -139,14 +142,18 @@ export default function AppLayout({ role }) {
   // The admin panel is only for Bar-office roles; advocates go to their diary.
   if (role === 'admin' && !user.isAdmin) return <Navigate to="/diary" replace />;
 
+  // A Bar office login with no enrolment no. (e.g. the super admin) can keep a case diary,
+  // but has no subscription or member profile.
+  const officeOnly = user.isAdmin && !user.enrolment;
+  const shown = (i) => allowed(can, i.perm) && !(i.member && officeOnly);
   const groups = cfg.groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => allowed(can, i.perm)) }))
+    .map((g) => ({ ...g, items: g.items.filter(shown) }))
     .filter((g) => g.items.length);
   const allItems = cfg.groups.flatMap((g) => g.items);
   const current = allItems.filter((i) => pathname === i.to || (!i.end && pathname.startsWith(i.to))).pop();
-  const blocked = current && !allowed(can, current.perm);
+  const blocked = current && !shown(current);
 
-  const meta = role === 'admin'
+  const meta = role === 'admin' || officeOnly
     ? `${user.roleLabel}${user.role === 'PRESIDENT' ? ' · Super admin' : ''}`
     : [user.enrolment, user.chamber].filter(Boolean).join(' · ');
 
@@ -160,7 +167,7 @@ export default function AppLayout({ role }) {
       <div className={`sidebar-scrim${open ? ' open' : ''}`} onClick={() => setOpen(false)} />
       <aside className={`sidebar${open ? ' open' : ''}`} aria-label={`${cfg.label} navigation`}>
         <Brand light product={role !== 'admin'} to={role === 'admin' ? '/admin' : '/diary'} />
-        <div className="sidebar__role"><ShieldCheck /> Signed in as {role === 'admin' ? user.roleLabel.toLowerCase() : 'advocate'}</div>
+        <div className="sidebar__role"><ShieldCheck /> Signed in as {role === 'admin' || officeOnly ? user.roleLabel.toLowerCase() : 'advocate'}</div>
         <nav>
           {groups.map((g) => (
             <div className="sidebar__group" key={g.label}>
@@ -176,11 +183,11 @@ export default function AppLayout({ role }) {
         <div className="sidebar__foot">
           <nav>
             <Link to="/"><ExternalLink /> Public website</Link>
-            {role === 'admin' && user.enrolment && <Link to="/diary"><BookOpen /> My e-Diary</Link>}
+            {role === 'admin' && <Link to="/diary"><BookOpen /> My e-Diary</Link>}
             {role === 'advocate' && user.isAdmin && <Link to="/admin"><ShieldCheck /> Admin panel</Link>}
             <button type="button" className="sidebar__signout" onClick={signOut}><LogOut /> Sign out</button>
           </nav>
-          <Link to={role === 'admin' ? '/admin/account' : '/diary/profile'} className="sidebar__user" title="My account">
+          <Link to={role === 'admin' || officeOnly ? '/admin/account' : '/diary/profile'} className="sidebar__user" title="My account">
             {user.photo
               ? <img src={user.photo} alt="" className="sidebar__photo" />
               : role === 'advocate'
@@ -204,7 +211,7 @@ export default function AppLayout({ role }) {
             <Link to="/notices" className="btn btn--ghost btn--icon bell" aria-label="Notices"><Bell /></Link>
           </div>
         </header>
-        <div className="app-content">{blocked ? <NoAccess /> : <Outlet />}</div>
+        <div className="app-content">{blocked ? <NoAccess diary={role === 'advocate'} /> : <Outlet />}</div>
       </div>
     </div>
   );

@@ -195,6 +195,11 @@
   content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--sandstone);
 }
 .tabs .count { margin-left: 6px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+/* A long tab row (Website Content) wraps onto a second line on wider screens instead of hiding
+   the last tabs off to the side; phones keep the sideways swipe. */
+@media (min-width: 720px) {
+  .tabs--wrap { flex-wrap: wrap; overflow: visible; }
+}
 
 /* ── Tables ─────────────────────────────────────────────── */
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }

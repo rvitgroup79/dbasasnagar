@@ -8,7 +8,7 @@ import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { upload } from '../../middleware/upload.js';
 import { logActivity } from '../../services/activity.js';
-import { ledgerExport, ledgerTemplate, parseLedgerRows, readSheet } from '../../services/excel.js';
+import { ledgerExport, ledgerTable, ledgerTemplate, parseLedgerRows, readSheet } from '../../services/excel.js';
 
 const router = Router();
 const view = requirePermission('accounts.view');
@@ -101,6 +101,12 @@ router.get('/template', view, async (req, res) => {
 
 router.get('/export', view, async (req, res) => {
   const rows = await prisma.ledgerEntry.findMany({ where: filters(req.query), orderBy: { date: 'asc' } });
+  // ?format=json: the same statement as a table, for the printable PDF on the Reports page.
+  if (req.query.format === 'json') {
+    const { columns, rows: lines, totals } = ledgerTable(rows.map(entryOut));
+    await logActivity(req, { module: 'Accounts', action: 'Exported PDF', detail: `${rows.length} entries` });
+    return res.json({ columns: columns.map(({ header, key, type }) => ({ header, key, type })), rows: lines, totals });
+  }
   await logActivity(req, { module: 'Accounts', action: 'Exported Excel', detail: `${rows.length} entries` });
   res.setHeader('Content-Type', xlsx);
   res.setHeader('Content-Disposition', `attachment; filename="dba-accounts-${today()}.xlsx"`);

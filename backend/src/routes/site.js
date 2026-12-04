@@ -5,12 +5,15 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zDate, zInt, zOptDate, zOptText, zText } from '../lib/http.js';
-import { istDateTime, toDate, today, ymd } from '../lib/dates.js';
+import { istDateTime, isDateString, toDate, today, ymd } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { can } from '../config/permissions.js';
 import { requirePermission } from '../middleware/auth.js';
 import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
+import { mailEnabled, sendMail } from '../services/mail.js';
+import { contactReplyEmail } from '../services/emailTemplates.js';
+import { DEFAULT_POLICIES } from '../config/policies.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
 import { planOut, upiSettings } from '../services/payments.js';
 import { listPracticeAreas } from '../services/practiceAreas.js';
@@ -24,6 +27,24 @@ const editCalendar = requirePermission('calendar.edit');
 // otherwise parse to null and would wipe the stored value).
 const sentOnly = (b, body) => Object.fromEntries(Object.entries(b).filter(([k]) => body && Object.hasOwn(body, k)));
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+const dmy = (s) => s.split('-').reverse().join('/');
+const fieldError = (status, field, message) => new HttpError(status, 'Please correct the details below.', [{ field, message }]);
+// Rules shared by the admin forms (their pages show the same messages under each field).
+const zOptMax = (max) => z.string().trim().max(max, { error: `Use at most ${max} characters.` }).optional().nullable().transform((v) => v || null);
+/** A required title: with a letter or number, at most `max` characters; runs of spaces become one. */
+const zTitle = (max, msg) => z.string({ error: msg }).trim().min(1, { error: msg, abort: true })
+  .max(max, { error: `Use at most ${max} characters.` })
+  .refine((s) => /[\p{L}\p{N}]/u.test(s), { error: msg })
+  .transform((s) => s.replace(/\s+/g, ' '));
+/** Run a save that came with an uploaded file; if it fails (e.g. a field problem), the new file is removed again. */
+async function keepUploadOnlyIfSaved(req, folder, save) {
+  try {
+    return await save();
+  } catch (err) {
+    if (req.file) removePublicFile(fileUrl(req.file, folder));
+    throw err;
+  }
+}
 
 // ── Events (News & events) ───────────────────────────────────
 
@@ -47,12 +68,15 @@ router.get('/events/:id', async (req, res) => {
   res.json(eventOut(e));
 });
 
+// The same rules (and messages) as the news / event drawer (frontend EventsAdmin.jsx).
+const EVENT_TITLE_MSG = 'Enter the title, e.g. Lecture on new criminal laws.';
 const eventSchema = z.object({
-  date: zDate,
-  title: zText(160),
-  place: zOptText(160),
-  kind: zOptText(40),
-  summary: zOptText(500),
+  date: z.string({ error: 'Choose the date.' }).min(1, { error: 'Choose the date.', abort: true })
+    .refine(isDateString, { error: 'Enter a real date as dd/mm/yyyy, e.g. 15/12/2026.' }),
+  title: zTitle(160, EVENT_TITLE_MSG),
+  place: zOptMax(160),
+  kind: zOptMax(40),
+  summary: zOptMax(500),
   // JSON array of paragraphs, or one text block split on blank lines.
   body: z.union([z.array(z.string()), z.string()]).optional()
     .transform((v) => (v === undefined ? undefined : Array.isArray(v) ? v : v.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean))),
@@ -61,26 +85,39 @@ const eventSchema = z.object({
 });
 const coverUpload = upload({ folder: 'events', kind: 'image' }).single('cover');
 
+/** One entry per title per day (case and extra spaces ignored), so the same news is not listed twice. */
+async function eventFree(title, date, exceptId) {
+  const same = await prisma.event.findFirst({ where: { title: { equals: title, mode: 'insensitive' }, date: toDate(date), ...(exceptId && { NOT: { id: exceptId } }) } });
+  if (same) throw fieldError(409, 'title', `“${same.title}” on ${dmy(date)} is already listed. Change the title or the date, or edit that one.`);
+}
+
 router.post('/events', editCalendar, coverUpload, async (req, res) => {
-  const b = parse(eventSchema, req.body);
-  let id = slugify(`${b.title}-${b.date.slice(0, 4)}`);
-  if (await prisma.event.findUnique({ where: { id } })) id = `${id}-${Date.now().toString(36)}`;
-  const e = await prisma.event.create({
-    data: { ...b, id, date: toDate(b.date), body: b.body ?? [], cover: req.file ? fileUrl(req.file, 'events') : b.cover },
+  const e = await keepUploadOnlyIfSaved(req, 'events', async () => {
+    const b = parse(eventSchema, req.body);
+    await eventFree(b.title, b.date);
+    let id = slugify(`${b.title}-${b.date.slice(0, 4)}`);
+    if (await prisma.event.findUnique({ where: { id } })) id = `${id}-${Date.now().toString(36)}`;
+    return prisma.event.create({
+      data: { ...b, id, date: toDate(b.date), body: b.body ?? [], cover: req.file ? fileUrl(req.file, 'events') : b.cover },
+    });
   });
   await logActivity(req, { module: 'Events', action: 'Added event', detail: `${e.title} (${ymd(e.date)})` });
   res.status(201).json(eventOut(e));
 });
 
 router.patch('/events/:id', editCalendar, coverUpload, async (req, res) => {
-  const old = await prisma.event.findUnique({ where: { id: req.params.id } });
-  if (!old) throw notFound('Event');
-  const b = sentOnly(parse(eventSchema.partial(), req.body), req.body);
-  if (req.file) removePublicFile(old.cover);
-  const e = await prisma.event.update({
-    where: { id: old.id },
-    data: { ...b, date: b.date ? toDate(b.date) : undefined, cover: req.file ? fileUrl(req.file, 'events') : b.cover },
+  const { old, e } = await keepUploadOnlyIfSaved(req, 'events', async () => {
+    const before = await prisma.event.findUnique({ where: { id: req.params.id } });
+    if (!before) throw notFound('Event');
+    const b = sentOnly(parse(eventSchema.partial(), req.body), req.body);
+    if (b.title || b.date) await eventFree(b.title ?? before.title, b.date ?? ymd(before.date), before.id);
+    const after = await prisma.event.update({
+      where: { id: before.id },
+      data: { ...b, date: b.date ? toDate(b.date) : undefined, cover: req.file ? fileUrl(req.file, 'events') : b.cover },
+    });
+    return { old: before, e: after };
   });
+  if (req.file) removePublicFile(old.cover); // the old cover goes only once the new one is saved
   await logActivity(req, { module: 'Events', action: 'Edited event', detail: e.title });
   res.json(eventOut(e));
 });
@@ -111,11 +148,22 @@ router.get('/gallery/:id', async (req, res) => {
   res.json(albumOut(a));
 });
 
-const albumSchema = z.object({ title: zText(160), date: zOptText(20), credit: zOptText(300), sortOrder: zInt.optional() });
+// The same rules (and messages) as the album drawer (frontend GalleryAdmin.jsx).
+const ALBUM_NAME_MSG = 'Enter the album name, e.g. Republic Day 2027.';
+const albumSchema = z.object({ title: zTitle(160, ALBUM_NAME_MSG), date: zOptMax(20), credit: zOptMax(300), sortOrder: zInt.optional() });
+
+/** One album per name (case and extra spaces ignored), so the gallery has no look-alike albums. */
+async function albumNameFree(title, exceptId) {
+  const same = await prisma.galleryAlbum.findFirst({ where: { title: { equals: title, mode: 'insensitive' }, ...(exceptId && { NOT: { id: exceptId } }) } });
+  if (same) {
+    throw fieldError(409, 'title', `There is already an album called “${same.title}”. Choose another name, or open that album to add photos.`);
+  }
+}
 
 router.post('/gallery', editCalendar, async (req, res) => {
   const b = parse(albumSchema, req.body);
-  let id = slugify(b.title);
+  await albumNameFree(b.title);
+  let id = slugify(b.title) || 'album'; // a name with no a–z/0–9 (e.g. in Punjabi) still gets a usable id
   if (await prisma.galleryAlbum.findUnique({ where: { id } })) id = `${id}-${Date.now().toString(36)}`;
   const a = await prisma.galleryAlbum.create({ data: { ...b, id }, include: { photos: true } });
   await logActivity(req, { module: 'Gallery', action: 'Added album', detail: a.title });
@@ -125,6 +173,7 @@ router.post('/gallery', editCalendar, async (req, res) => {
 router.patch('/gallery/:id', editCalendar, async (req, res) => {
   const b = sentOnly(parse(albumSchema.partial().extend({ cover: zOptText(300) }), req.body), req.body);
   if (!(await prisma.galleryAlbum.findUnique({ where: { id: req.params.id } }))) throw notFound('Album');
+  if (b.title) await albumNameFree(b.title, req.params.id);
   const a = await prisma.galleryAlbum.update({ where: { id: req.params.id }, data: b, include: { photos: { orderBy: { sortOrder: 'asc' } } } });
   await logActivity(req, { module: 'Gallery', action: 'Edited album', detail: a.title });
   res.json(albumOut(a));
@@ -358,26 +407,54 @@ router.delete('/forms/:id', editCalendar, async (req, res) => {
 
 // ── Page content (About, President's message, office bearers…) ─
 
-export const CONTENT_KEYS = ['about', 'presidentMessage', 'officeBearers', 'executiveCommittee', 'pastOfficeBearers', 'ticker', 'facilities', 'rules', 'photoCredits'];
+export const CONTENT_KEYS = ['about', 'presidentMessage', 'officeBearers', 'executiveCommittee', 'pastOfficeBearers', 'ticker', 'facilities', 'rules', 'photoCredits', 'policies'];
+// Blocks the website shows from built-in defaults until they are saved (npm run db:seed:policies puts them in the database).
+const CONTENT_DEFAULTS = { policies: DEFAULT_POLICIES };
+
+/** Website policies as saved: every section needs a title and text; its link (`id`) is kept, or made from the title. */
+function cleanPolicies(b) {
+  if (!b || !Array.isArray(b.sections)) throw new HttpError(400, 'Send the policies as { sections: [{ title, body }], creditsIntro }.');
+  if (b.sections.length > 20) throw new HttpError(400, 'Use at most 20 sections.');
+  const used = new Set(['credits']); // the photo credits section's link
+  const sections = b.sections.map((s, i) => {
+    const title = String(s?.title ?? '').trim().replace(/\s+/g, ' ');
+    const n = `Section ${i + 1}${title ? ` (“${title}”)` : ''}`;
+    if (!/[\p{L}\p{N}]/u.test(title)) throw new HttpError(400, `Section ${i + 1}: enter a title.`);
+    if (title.length > 120) throw new HttpError(400, `${n}: use at most 120 characters for the title.`);
+    const body = (Array.isArray(s?.body) ? s.body : []).map((p) => String(p ?? '').trim()).filter(Boolean);
+    if (!body.length) throw new HttpError(400, `${n}: write the text.`);
+    if (body.length > 30) throw new HttpError(400, `${n}: use at most 30 paragraphs.`);
+    if (body.some((p) => p.length > 3000)) throw new HttpError(400, `${n}: a paragraph can have at most 3000 characters.`);
+    const base = typeof s.id === 'string' && /^[a-z0-9-]{1,60}$/.test(s.id) ? s.id : slugify(title) || 'section';
+    let id = base;
+    for (let k = 2; used.has(id); k++) id = `${base}-${k}`;
+    used.add(id);
+    return { id, title, body };
+  });
+  const creditsIntro = String(b.creditsIntro ?? '').trim();
+  if (creditsIntro.length > 1000) throw new HttpError(400, 'Photo credits text: use at most 1000 characters.');
+  return { sections, creditsIntro };
+}
 
 router.get('/content', async (_req, res) => {
   const rows = await prisma.contentBlock.findMany();
-  res.json(Object.fromEntries(rows.map((r) => [r.key, r.data])));
+  res.json({ ...CONTENT_DEFAULTS, ...Object.fromEntries(rows.map((r) => [r.key, r.data])) });
 });
 
 router.get('/content/:key', async (req, res) => {
   const row = await prisma.contentBlock.findUnique({ where: { key: req.params.key } });
-  if (!row) throw notFound('Content');
-  res.json(row.data);
+  if (!row && !CONTENT_DEFAULTS[req.params.key]) throw notFound('Content');
+  res.json(row ? row.data : CONTENT_DEFAULTS[req.params.key]);
 });
 
 router.put('/content/:key', requirePermission('content.edit'), async (req, res) => {
   if (!CONTENT_KEYS.includes(req.params.key)) throw new HttpError(400, `Unknown content block. Use one of: ${CONTENT_KEYS.join(', ')}`);
   if (req.body == null || typeof req.body !== 'object') throw new HttpError(400, 'Send the content as JSON.');
+  const data = req.params.key === 'policies' ? cleanPolicies(req.body) : req.body;
   const row = await prisma.contentBlock.upsert({
     where: { key: req.params.key },
-    update: { data: req.body },
-    create: { key: req.params.key, data: req.body },
+    update: { data },
+    create: { key: req.params.key, data },
   });
   await logActivity(req, { module: 'Website content', action: 'Updated', detail: req.params.key });
   res.json(row.data);
@@ -446,7 +523,7 @@ router.get('/contact', requirePermission('contact.view'), async (req, res) => {
     prisma.contactMessage.groupBy({ by: ['handled'], _count: true }),
   ]);
   const count = (handled) => byStatus.find((s) => s.handled === handled)?._count ?? 0;
-  res.json({ ...wrap(rows.map(messageOut), total), counts: { open: count(false), handled: count(true), all: count(false) + count(true) } });
+  res.json({ ...wrap(rows.map(messageOut), total), counts: { open: count(false), handled: count(true), all: count(false) + count(true) }, emailReady: mailEnabled() });
 });
 
 /** Mark a message handled (replied to) or move it back to New. */
@@ -455,6 +532,37 @@ router.patch('/contact/:id', requirePermission('contact.view'), async (req, res)
   const m = await prisma.contactMessage.update({ where: { id: req.params.id }, data: { handled } });
   await logActivity(req, { module: 'Contact messages', action: handled ? 'Marked handled' : 'Marked as new', detail: `${m.name}${m.phone ? ` (${m.phone})` : ''}` });
   res.json(messageOut(m));
+});
+
+const REPLY_MSG = 'Write your reply.';
+const replySchema = z.object({
+  subject: zTitle(200, 'Enter a subject.'),
+  message: z.string({ error: REPLY_MSG }).trim().min(1, { error: REPLY_MSG, abort: true })
+    .max(5000, { error: 'Use at most 5000 characters.' })
+    .refine((s) => /[\p{L}\p{N}]/u.test(s), { error: REPLY_MSG }),
+  markHandled: zBool.optional(),
+});
+
+/** Reply to a message by email, from the Bar office's address (MAIL_* in .env); optionally marks it handled. */
+router.post('/contact/:id/reply', requirePermission('contact.view'), async (req, res) => {
+  const b = parse(replySchema, req.body);
+  const m = await prisma.contactMessage.findUnique({ where: { id: req.params.id } });
+  if (!m) throw notFound('Message');
+  if (!m.email) throw new HttpError(400, 'This message has no email address. Reply by phone or WhatsApp.');
+  if (!mailEnabled()) throw new HttpError(503, 'Email is not set up on the server (MAIL_HOST in backend/.env), so the reply cannot be sent.');
+  const [day, time] = istDateTime(m.createdAt).split(' ');
+  const sentOn = `${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })} at ${time}`;
+  const office = (await prisma.setting.findUnique({ where: { key: 'office' } }))?.value; // footer: the Bar office's details
+  try {
+    await sendMail({ to: { name: m.name, address: m.email }, ...contactReplyEmail({ subject: b.subject, reply: b.message, original: { subject: m.subject, message: m.message, sentOn }, office }) });
+  } catch (err) {
+    console.error(`[mail] Reply to contact message ${m.id} not sent:`, err.message);
+    throw new HttpError(502, 'The email could not be sent. Please try again; if it keeps failing, check the email settings (MAIL_* in backend/.env).');
+  }
+  const marked = b.markHandled && !m.handled;
+  const saved = marked ? await prisma.contactMessage.update({ where: { id: m.id }, data: { handled: true } }) : m;
+  await logActivity(req, { module: 'Contact messages', action: 'Replied by email', detail: `${m.name} (${m.email}) — “${b.subject}”${marked ? '; marked handled' : ''}` });
+  res.json(messageOut(saved));
 });
 
 export default router;

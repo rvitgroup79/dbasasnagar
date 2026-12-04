@@ -11,6 +11,7 @@ import { membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/membe
 import { prisma } from '../../lib/prisma.js';
 import { requireAdmin, requirePermission } from '../../middleware/auth.js';
 import { logActivity } from '../../services/activity.js';
+import { mailEnabled } from '../../services/mail.js';
 import { razorpayConfigured } from '../../services/payments.js';
 import { whatsappConfigured } from '../../services/whatsapp.js';
 import accounts from './accounts.js';
@@ -241,6 +242,21 @@ router.post('/users/:id/disable', requirePermission('users.manage'), async (req,
 });
 
 /**
+ * A new one-time password for an admin user who has forgotten theirs: shown once to the
+ * President, who gives it to them; they change it after signing in (My Account). The old
+ * password stops working at once. Your own password: My Account → Change password.
+ */
+router.post('/users/:id/reset-password', requirePermission('users.manage'), async (req, res) => {
+  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!u || !ADMIN_ROLES.includes(u.role)) throw notFound('Admin user');
+  if (u.id === req.user.id) throw new HttpError(400, 'To change your own password, use My Account → Change password.');
+  const temp = crypto.randomBytes(6).toString('base64url');
+  await prisma.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(temp, 10) } });
+  await logActivity(req, { module: 'Admin users', action: 'Reset password', detail: `${u.name} (${userOut(u).login})` });
+  res.json({ user: userOut(u), temporaryPassword: temp });
+});
+
+/**
  * Delete an office login for good. Bar members who hold an office are not deleted
  * here (that would erase their member record and diary): change their role to Advocate.
  * The activity log keeps the person's name; notices, payments etc. they recorded stay.
@@ -271,20 +287,31 @@ router.get('/settings', requirePermission('settings.edit'), async (_req, res) =>
   const rows = await prisma.setting.findMany();
   res.json({
     ...Object.fromEntries(rows.map((r) => [r.key, r.value])),
-    integrations: { whatsapp: whatsappConfigured(), razorpay: razorpayConfigured() },
+    integrations: { whatsapp: whatsappConfigured(), razorpay: razorpayConfigured(), email: mailEnabled() },
   });
 });
 
+// The messages match the Site Settings page, which checks the same rules before saving.
+const atMost = (n) => ({ error: `Use at most ${n} characters.` });
+const hasWords = (s) => /[\p{L}\p{N}]/u.test(s);
+const zRequired = (max, msg) => z.string({ error: msg }).trim().min(1, { error: msg, abort: true }).max(max, atMost(max)).refine(hasWords, { error: msg });
+/** Optional phone: blank, or digits with spaces, +, -, ( ) and `min`–15 digits. */
+const zPhone = (min, msg) => z.string().trim().max(40, atMost(40))
+  .refine((s) => s === '' || (/^\+?[\d\s()-]+$/.test(s) && s.replace(/\D/g, '').length >= min && s.replace(/\D/g, '').length <= 15), { error: msg }).optional();
+
 const SETTINGS = {
-  payment: z.object({ upiId: z.string().trim().regex(/^[\w.-]+@[\w.-]+$/, 'UPI ID looks like name@bank').or(z.literal('')), payeeName: zText(80) }),
+  payment: z.object({
+    upiId: z.string().trim().max(80, atMost(80)).refine((s) => s === '' || /^[\w.-]+@[\w.-]+$/.test(s), { error: 'Enter a UPI ID like name@bank, e.g. dbasasnagar@okaxis.' }),
+    payeeName: zRequired(80, 'Enter the payee name.'),
+  }),
   // Shown on the public website. A blank field ("") is saved, so the website hides it;
   // hours: one line per row, "Days: time".
   office: z.object({
-    address: zText(300),
-    phone: z.string().trim().max(40).optional(),
-    whatsapp: z.string().trim().max(40).optional(),
-    email: z.string().trim().max(120).refine((s) => s === '' || z.email().safeParse(s).success, 'Enter a valid email address.').optional(),
-    hours: z.string().trim().max(300).optional(),
+    address: zRequired(300, 'Enter the office address.'),
+    phone: zPhone(6, 'Enter a phone number, e.g. +91 172 000 0000.'),
+    whatsapp: zPhone(10, 'Enter a mobile number with the country code, e.g. +91 98765 43210.'),
+    email: z.string().trim().max(120, atMost(120)).refine((s) => s === '' || z.email().safeParse(s).success, { error: 'Enter a valid email address, e.g. office@example.com.' }).optional(),
+    hours: z.string().trim().max(300, atMost(300)).optional(),
   }),
 };
 

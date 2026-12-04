@@ -78,14 +78,17 @@ export function formData(fields = {}) {
   return fd;
 }
 
-/** Download a file (Excel export, templates, private documents) with the session cookie. */
-export async function download(path, fallbackName = 'download') {
+/**
+ * Download a file (Excel export, templates, private documents) with the session cookie.
+ * The file is named as the server says (else `fallbackName`); `{ name }` names it here instead.
+ */
+export async function download(path, fallbackName = 'download', { name: fileName } = {}) {
   const res = await fetch(`/api${path}`, { credentials: 'same-origin' });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw new ApiError(data?.error || `Download failed (${res.status})`, res.status);
   }
-  const name = /filename="?([^"]+)"?/.exec(res.headers.get('content-disposition') || '')?.[1] || fallbackName;
+  const name = fileName || /filename="?([^"]+)"?/.exec(res.headers.get('content-disposition') || '')?.[1] || fallbackName;
   const url = URL.createObjectURL(await res.blob());
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a);

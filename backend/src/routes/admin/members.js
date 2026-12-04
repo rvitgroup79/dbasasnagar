@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
-import { adminMember, membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
+import { adminMember, advName, membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
 import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
@@ -74,27 +74,38 @@ router.get('/', requirePermission('members.view'), async (req, res) => {
   });
 });
 
-/** Members register as Excel — same filters as the list. */
+// Columns of the members register: [header, key, Excel width, type for the PDF].
+const REGISTER_COLUMNS = [
+  ['Name', 'name', 30], ['Enrolment No', 'enrolment', 16], ['Enrolment Year', 'year', 10], ['Member Since', 'since', 13, 'date'], ['Membership', 'type', 13],
+  ['Mobile', 'mobile', 15], ['Email', 'email', 30], ['Chamber', 'chamber', 10], ['Practice Area', 'area', 16], ['Blood Group', 'blood', 8],
+  ['Status', 'status', 22], ['Paid Until', 'paidUntil', 13, 'date'], ['Dues', 'dues', 10],
+];
+
+/**
+ * Members register as Excel — same filters as the list (the Reports page also uses it for the
+ * defaulters and voter list). ?format=json: the same rows, for the printable PDF on the Reports page.
+ */
 router.get('/export', requirePermission('members.view'), async (req, res) => {
   checkArchivedTab(req);
   const rows = await prisma.user.findMany({ where: memberWhere(req.query), orderBy: { name: 'asc' }, include: withPeople });
   const until = await paidUntilMap(rows.map((r) => r.id));
+  const lines = rows.map((u) => {
+    const m = withDues(adminMember(u), until.get(u.id));
+    return {
+      name: advName(m.name), enrolment: m.enrolment, year: m.enrolledYear, since: m.memberSinceDate, type: m.membership.type, mobile: m.phone, email: m.email,
+      chamber: m.chamberNo, area: m.area, blood: m.bloodGroup, status: m.statusLabel, paidUntil: m.paidUntil, dues: m.lifeMember ? 'Life member' : m.duesPending ? 'Pending' : m.status === 'APPROVED' ? 'Paid' : '',
+    };
+  });
+  if (req.query.format === 'json') {
+    await logActivity(req, { module: 'Members', action: 'Exported PDF', detail: `${rows.length} members` });
+    return res.json({ columns: REGISTER_COLUMNS.map(([header, key, , type]) => ({ header, key, type })), rows: lines });
+  }
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Members');
-  ws.columns = [
-    ['Name', 'name', 30], ['Enrolment No', 'enrolment', 16], ['Enrolment Year', 'year', 10], ['Member Since', 'since', 13], ['Membership', 'type', 13],
-    ['Mobile', 'mobile', 15], ['Email', 'email', 30], ['Chamber', 'chamber', 10], ['Practice Area', 'area', 16], ['Blood Group', 'blood', 8],
-    ['Status', 'status', 22], ['Paid Until', 'paidUntil', 13], ['Dues', 'dues', 10],
-  ].map(([header, key, width]) => ({ header, key, width }));
+  ws.columns = REGISTER_COLUMNS.map(([header, key, width]) => ({ header, key, width }));
   ws.getRow(1).font = { bold: true };
-  for (const u of rows) {
-    const m = withDues(adminMember(u), until.get(u.id));
-    ws.addRow({
-      name: `Adv. ${m.name}`, enrolment: m.enrolment, year: m.enrolledYear, since: m.memberSinceDate, type: m.membership.type, mobile: m.phone, email: m.email,
-      chamber: m.chamberNo, area: m.area, blood: m.bloodGroup, status: m.statusLabel, paidUntil: m.paidUntil, dues: m.lifeMember ? 'Life member' : m.duesPending ? 'Pending' : m.status === 'APPROVED' ? 'Paid' : '',
-    });
-  }
+  lines.forEach((l) => ws.addRow(l));
   await logActivity(req, { module: 'Members', action: 'Exported Excel', detail: `${rows.length} members` });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="dba-members-${today()}.xlsx"`);

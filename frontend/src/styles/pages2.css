@@ -125,6 +125,24 @@
 .notice-letter__head span { font-size: var(--fs-sm); color: var(--muted); }
 .notice-letter__meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: var(--fs-sm); margin-bottom: 18px; }
 .notice-letter h2 { text-align: center; letter-spacing: 0.2em; font-size: 1.3rem; text-decoration: underline; text-underline-offset: 6px; }
+.notice-letter__body { white-space: pre-line; } /* keep the line breaks and numbered points as typed */
+
+/* ── Printed notice (a notice → Print, or Ctrl+P on that page): just the letter, on A4 ── */
+.notice-sheet { display: none; }
+@page notice { size: A4 portrait; margin: 16mm 18mm; }
+@media print {
+  body.print-notice { background: #fff; }
+  body.print-notice > :not(.notice-sheet) { display: none !important; }
+  body.print-notice > .notice-sheet { display: block; page: notice; }
+}
+.notice-sheet { color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.notice-sheet .letter { max-width: none; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.notice-sheet .letter p { font-size: 12pt; line-height: 1.6; color: var(--ink); }
+.notice-sheet .notice-letter__head img { width: 20mm; height: 20mm; flex: none; }
+.notice-sheet .notice-letter__head strong { font-size: 16pt; }
+.notice-sheet .notice-letter__head span, .notice-sheet .notice-letter__meta { font-size: 10pt; }
+.notice-sheet .notice-letter h2 { margin: 8mm 0 5mm; font-size: 14pt; }
+.notice-sheet .letter__sign { margin-top: 14mm; break-inside: avoid; }
 
 /* Policies */
 .policies { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; }
@@ -179,6 +197,10 @@
 .admin-photos .card { overflow: hidden; }
 .admin-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .admin-photos__bar { display: flex; gap: 6px; padding: 10px; }
+/* The album's cover (one of its photos) is marked; the other photos can be made the cover. */
+.admin-photos .card { position: relative; }
+.admin-photos .card.is-cover { border-color: var(--sandstone); box-shadow: 0 0 0 1px var(--sandstone); }
+.admin-photos__tag { position: absolute; top: 10px; left: 10px; box-shadow: var(--shadow-1); }
 .perm-table th { white-space: normal; min-width: 90px; }
 .perm-table th.perm-table__role { text-align: center; min-width: 140px; }
 .perm-table th.perm-table__role .sub { text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -576,7 +598,7 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 }
 @media (max-width: 560px) {
   .head-judge { flex-direction: column; text-align: center; padding: 22px 18px; }
-  .head-judge__meta { justify-content: center; }
+  .head-judge__meta, .head-judge__leaves { justify-content: center; }
   .station-tabs button span:first-child { font-size: 12.5px; }
   .officers-band b { font-size: 1.5rem; }
   .officers-band__inner > div { padding: 14px 12px; flex-direction: column; gap: 2px; }
@@ -626,6 +648,35 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .exec-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-2); border-color: var(--sandstone); }
 .exec-card__photo { aspect-ratio: 4 / 5; background: linear-gradient(180deg, var(--paper-2), var(--stone)); overflow: hidden; }
 .exec-card__photo .portrait, .exec-card__photo img, .exec-card__photo svg { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; aspect-ratio: auto; border-radius: 0; }
+/* Admin → Website Content → Website policies: one card per section */
+.policy-edit { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.policy-edit__head { display: flex; align-items: flex-end; gap: 12px; }
+.policy-edit__no { display: grid; place-items: center; width: 32px; height: 32px; margin-bottom: 6px; flex: none; border-radius: 50%; background: var(--ink); color: #fff; font: 600 13px/1 var(--mono); }
+.policy-edit__tools { display: flex; gap: 6px; }
+.policy-edit__tools .btn--icon { width: 44px; height: 44px; }
+.policy-edit .textarea { background: var(--white); }
+@media (max-width: 560px) {
+  .policy-edit__head { flex-wrap: wrap; }
+  .policy-edit__tools { margin-left: 44px; }
+}
+
+/* Admin → Website Content → Executive Committee: one row per member */
+.exec-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.exec-row__photo { width: 48px; height: 48px; border-radius: 50%; overflow: hidden; background: var(--stone); }
+.exec-row__photo .portrait { width: 100%; height: 100%; aspect-ratio: auto; object-fit: cover; object-position: center top; }
+.exec-row__face { position: relative; width: 48px; height: 48px; }
+.exec-row__unphoto {
+  position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 1px solid var(--line-2); border-radius: 50%; background: var(--white); color: var(--ink-2); cursor: pointer; box-shadow: var(--shadow-1);
+}
+.exec-row__unphoto:hover { color: var(--bad); border-color: var(--bad); }
+.exec-row__unphoto svg { width: 13px; height: 13px; }
+.exec-row__actions { display: flex; gap: 6px; }
+.exec-row__actions > label.btn { min-width: 156px; }
+@media (max-width: 560px) {
+  .exec-row { grid-template-columns: 48px minmax(0, 1fr); }
+  .exec-row__actions { grid-column: 2; }
+}
 .exec-card__body { padding: 16px 16px 20px; border-top: 3px solid var(--sandstone); }
 .exec-card h3 { margin: 0 0 4px; font-size: 1.15rem; }
 .exec-card__role { margin: 0; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sandstone); }
@@ -681,8 +732,15 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .jcard__room { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--sandstone); background: var(--sandstone-50); border: 1px solid var(--sandstone-100); border-radius: 99px; padding: 2px 10px; }
 .jcard__room svg, .jcard__loc svg { width: 12px; height: 12px; flex: none; }
 .jcard__loc { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
-.jcard__leave { align-self: flex-start; margin-top: 8px; font-size: 11px; font-weight: 700; color: #fff; background: var(--warn); border-radius: 99px; padding: 2px 9px; }
+.jcard__leaves { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; }
+.jcard__leave { font-size: 11px; font-weight: 700; color: #fff; background: var(--warn); border: 1px solid var(--warn); border-radius: 99px; padding: 1px 9px; white-space: nowrap; }
+.jcard__leave--soon { color: var(--warn); background: var(--warn-100); border-color: #EBD3A6; }
+.jcard__leaves-more { font-size: 11px; color: var(--muted); }
 .jcard--leave { border-color: #E2C38C; }
+.head-judge__leaves { margin-top: 14px; gap: 6px; }
+.head-judge__leaves .jcard__leave { font-size: 12px; padding: 2px 11px; }
+.head-judge__leaves .jcard__leave--soon { color: #F3D9A4; background: rgba(255,255,255,0.08); border-color: rgba(243,217,164,0.35); }
+.head-judge__leaves .jcard__leaves-more { color: #C9CED4; }
 .head-judge__photo { width: 128px; height: 160px; }
 @media (max-width: 560px) {
   .jcard { gap: 12px; padding: 12px; }
@@ -717,7 +775,60 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .msg__subject { margin: 10px 0 0; font-weight: 600; color: var(--ink); }
 .msg__body { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); max-width: 75ch; }
 .msg__reply { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.msg__email { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; user-select: all; }
+.msg__email svg { width: 14px; height: 14px; flex: none; }
+.reply-to { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.reply-to span { color: var(--muted); }
+.reply-quote { margin: 0; padding: 4px 0 4px 14px; border-left: 3px solid var(--line-2); color: var(--muted); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; }
+.reply-quote strong { display: block; color: var(--ink-2); margin-bottom: 4px; }
 @media (max-width: 760px) {
   .msg { padding: 14px 16px; }
   .msg__head { flex-direction: column; }
 }
+
+/* ── E-Tickets → Prices: a new ticket type being added ─────────────── */
+.ticket-new { padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--white); }
+.ticket-new__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.ticket-new__head strong { font-size: var(--fs-sm); }
+
+/* ── Admin Users: the row buttons (Reset password · Disable · Delete) ──── */
+/* The ghost buttons have their own padding, so the cell's left padding is dropped to keep
+   the table from scrolling sideways on 1280px screens (not on phones, where rows stack). */
+@media (min-width: 721px) {
+  .table td.user-actions { padding-left: 0; padding-right: 8px; }
+}
+
+/* ── Reports → PDF: the printable report (the print window; "Save as PDF") ───────────── */
+.report-sheet { display: none; }
+@page report { size: A4 landscape; margin: 11mm 12mm 12mm; }
+@media print {
+  body.print-report { background: #fff; }
+  body.print-report > :not(.report-sheet) { display: none !important; }
+  body.print-report > .report-sheet { display: block; page: report; }
+}
+.report-sheet {
+  color: var(--ink); font-family: var(--sans); font-size: 8.5pt; line-height: 1.35;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.report-sheet__head { display: flex; align-items: center; gap: 4mm; padding-bottom: 3mm; border-bottom: 0.6mm solid var(--sandstone); }
+.report-sheet__head img { width: 14mm; height: 14mm; flex: none; }
+.report-sheet__head div { display: flex; flex-direction: column; color: var(--muted); font-size: 8pt; line-height: 1.4; }
+.report-sheet__head strong { color: var(--ink); font-family: var(--serif); font-size: 14pt; font-weight: 600; line-height: 1.15; }
+.report-sheet__pa { color: var(--sandstone-700); font-size: 9pt; }
+.report-sheet__title { display: flex; align-items: baseline; justify-content: space-between; gap: 8mm; margin: 5mm 0 3mm; }
+.report-sheet h1 { margin: 0; font-family: var(--serif); font-size: 16pt; font-weight: 600; line-height: 1.2; }
+.report-sheet__title p { margin: 0; color: var(--muted); font-size: 9pt; text-align: right; }
+.report-sheet table { width: 100%; border-collapse: collapse; }
+.report-sheet th {
+  padding: 1.6mm 1.8mm; background: #16202A; color: #fff; font-size: 7.5pt; font-weight: 600;
+  text-align: left; vertical-align: bottom;
+}
+.report-sheet td { padding: 1.3mm 1.6mm; border-bottom: 0.2mm solid #E2D9CB; vertical-align: top; overflow-wrap: break-word; }
+.report-sheet tr { break-inside: avoid; }
+.report-sheet tbody tr:nth-child(even) td { background: #FBF8F3; }
+.report-sheet .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.report-sheet td.date { white-space: nowrap; }
+.report-sheet .sn { width: 7mm; color: var(--muted); }
+.report-sheet tr.is-total td { background: #fff; border-top: 0.4mm solid var(--ink); font-weight: 600; }
+.report-sheet__empty { margin: 8mm 0; color: var(--muted); font-size: 10pt; }
+.report-sheet__foot { display: flex; justify-content: space-between; gap: 6mm; margin-top: 3mm; color: var(--muted); font-size: 7.5pt; }

@@ -1,17 +1,11 @@
 import { useState } from 'react';
 import { ArrowUpRight, CalendarDays, CheckCircle2, Gavel, Info, LayoutGrid, List, MapPin, Phone, Scale, Search } from 'lucide-react';
 import { useApi } from '../../lib/api';
-import { daysFrom, fmtDate, fmtDay, relative } from '../../lib/dates';
+import { addDays, daysFrom, fmtDate, fmtDay, iso, parse, relative, today } from '../../lib/dates';
 import { Async, PageHero } from '../../components/ui';
 
 const crumbs = (label) => [{ label: 'Legal Resources', to: '/resources' }, { label }];
 
-const STATIONS = ['All', 'SAS Nagar', 'Dera Bassi', 'Kharar'];
-const STATION_INFO = {
-  'SAS Nagar': 'Judicial Courts Complex, Sector 76',
-  'Dera Bassi': 'Sub-Divisional Courts, Dera Bassi',
-  Kharar: 'Sub-Divisional Courts, Kharar',
-};
 const HEAD_GROUP = 'District and Sessions Judge';
 const DEFAULT_SOURCE = 'https://sasnagar.dcourts.gov.in/list-of-judges/';
 
@@ -24,6 +18,37 @@ const courtLabel = (o) => {
   if (d.startsWith(g.toLowerCase().replace(/s$/, '').slice(0, 18))) return null;
   return g;
 };
+// Leave on an officer's card: back-to-back leave days joined into one period, the next few shown as chips.
+const LEAVE_CHIPS = 3;
+const leavePeriods = (leaves) => {
+  const out = [];
+  for (const l of [...leaves].sort((a, b) => a.from.localeCompare(b.from))) {
+    const last = out[out.length - 1];
+    if (last && l.from <= iso(addDays(parse(last.to), 1))) { if (l.to > last.to) last.to = l.to; }
+    else out.push({ from: l.from, to: l.to });
+  }
+  return out;
+};
+const dayMonth = (s, t) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', ...(s.slice(0, 4) !== t.slice(0, 4) && { year: 'numeric' }) }).format(parse(s));
+const leaveLabel = ({ from, to }, t) => {
+  if (from <= t) return to === t ? 'On leave today' : `On leave till ${dayMonth(to, t)}`;
+  if (from === to) return `On leave ${dayMonth(from, t)}`;
+  if (from.slice(0, 7) === to.slice(0, 7)) return `On leave ${Number(from.slice(8))}–${dayMonth(to, t)}`;
+  return `On leave ${dayMonth(from, from.slice(0, 4) === to.slice(0, 4) ? from : t)} – ${dayMonth(to, t)}`; // e.g. 28 Dec – 3 Jan 2027
+};
+
+function LeaveChips({ periods, className = '' }) {
+  const t = iso(today());
+  const list = (periods ?? []).filter((p) => p.to >= t);
+  if (!list.length) return null;
+  return (
+    <div className={`jcard__leaves ${className}`}>
+      {list.slice(0, LEAVE_CHIPS).map((p) => <span key={p.from} className={`jcard__leave${p.from <= t ? '' : ' jcard__leave--soon'}`}>{leaveLabel(p, t)}</span>)}
+      {list.length > LEAVE_CHIPS && <span className="jcard__leaves-more">+{list.length - LEAVE_CHIPS} more</span>}
+    </div>
+  );
+}
+
 const shortLoc = (o) => (o.location || o.station || '').replace(/,\s*(SAS Nagar|Dera Bassi)$/i, '').replace(/^Kharar$/, 'Kharar courts');
 
 function OfficerPhoto({ o, className = 'officer__photo' }) {
@@ -32,7 +57,7 @@ function OfficerPhoto({ o, className = 'officer__photo' }) {
     : <span className={`${className} officer__photo--none`} aria-label="No photo" />;
 }
 
-function OfficerCard({ o, onLeave }) {
+function OfficerCard({ o, onLeave, leave }) {
   const label = courtLabel(o);
   return (
     <article className={`jcard${onLeave ? ' jcard--leave' : ''}`}>
@@ -45,7 +70,7 @@ function OfficerCard({ o, onLeave }) {
           {o.room && <span className="jcard__room"><Gavel /> Room <b>{o.room}</b></span>}
           <span className="jcard__loc"><MapPin /> {shortLoc(o)}</span>
         </div>
-        {onLeave && <span className="jcard__leave">On leave today</span>}
+        <LeaveChips periods={leave} />
       </div>
     </article>
   );
@@ -53,7 +78,8 @@ function OfficerCard({ o, onLeave }) {
 
 export function Judges() {
   const res = useApi('/judges');
-  const leaves = useApi('/judges/leaves?when=today');
+  const stationsQ = useApi('/judges/stations'); // CourtStation table: names, order and address line
+  const leaves = useApi('/judges/leaves?when=upcoming'); // today's and later leave
   const [station, setStation] = useState('All');
   const [q, setQ] = useState('');
   const [view, setView] = useState('grid');
@@ -62,11 +88,17 @@ export function Judges() {
   const officersSource = res.data?.source?.url || DEFAULT_SOURCE;
   const officersUpdated = res.data?.source?.updated;
   const leaveNow = new Set((leaves.data ?? []).filter((l) => l.today).map((l) => l.officer));
+  const leaveOf = new Map();
+  for (const l of leaves.data ?? []) leaveOf.set(l.officer, [...(leaveOf.get(l.officer) ?? []), l]);
+  for (const [k, v] of leaveOf) leaveOf.set(k, leavePeriods(v));
   const match = (o) => !q || `${o.name} ${o.designation} ${o.group} ${o.room ?? ''} ${o.location ?? ''}`.toLowerCase().includes(q.toLowerCase());
   const list = allOfficers.filter((o) => (station === 'All' || o.station === station) && match(o));
   const head = !q && list.find((o) => o.group === HEAD_GROUP);
-  // Stations come from the officers themselves (any new station is listed after the usual three).
-  const stationNames = [...STATIONS.slice(1), ...new Set(allOfficers.map((o) => o.station).filter((s) => s && !STATIONS.includes(s)))];
+  // Stations in the database's order, then any other station an officer still has (e.g. one hidden later).
+  const listed = stationsQ.data?.stations ?? [];
+  const stationInfo = Object.fromEntries(listed.map((s) => [s.name, s.address]));
+  const stationNames = [...new Set([...listed.map((s) => s.name), ...allOfficers.map((o) => o.station).filter(Boolean)])];
+  const tabs = ['All', ...stationNames];
   const sections = stationNames
     .map((s) => ({ station: s, officers: list.filter((o) => o.station === s && o !== head) }))
     .filter((s) => s.officers.length);
@@ -83,7 +115,7 @@ export function Judges() {
         <div className="wrap officers-band__inner">
           <div><b>{res.data ? allOfficers.length : '–'}</b><span>Judicial officers</span></div>
           <div><b>{res.data ? groups.length : '–'}</b><span>Courts &amp; categories</span></div>
-          <div><b>{res.data ? stationNames.length : 3}</b><span>Court stations</span></div>
+          <div><b>{res.data && stationsQ.data ? stationNames.length : '–'}</b><span>Court stations</span></div>
         </div>
       </div>
 
@@ -92,7 +124,7 @@ export function Judges() {
           <div className="officers-bar">
             <div className="input-icon officers-bar__search"><Search /><input className="input" type="search" placeholder="Search by name, court, room or location…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search judicial officers" /></div>
             <div className="station-tabs" role="group" aria-label="Court station">
-              {STATIONS.map((t) => (
+              {tabs.map((t) => (
                 <button key={t} aria-pressed={station === t} onClick={() => setStation(t)}>
                   <span>{t}</span><span className="station-tabs__n">{count(t)}</span>
                 </button>
@@ -118,6 +150,7 @@ export function Judges() {
                   {head.room && <span><Gavel /> Court Room {head.room}</span>}
                   {head.location && <span><MapPin /> {head.location}</span>}
                 </div>
+                <LeaveChips periods={leaveOf.get(head.id)} className="head-judge__leaves" />
               </div>
             </article>
           )}
@@ -127,13 +160,13 @@ export function Judges() {
               <header className="station-sec__head">
                 <div>
                   <h2>{s.station}</h2>
-                  {STATION_INFO[s.station] && <span>{STATION_INFO[s.station]}</span>}
+                  {stationInfo[s.station] && <span>{stationInfo[s.station]}</span>}
                 </div>
                 <span className="station-sec__n">{s.officers.length + (head && head.station === s.station ? 1 : 0)} officers</span>
               </header>
               {view === 'grid' ? (
                 <div className="jcard-grid">
-                  {s.officers.map((o) => <OfficerCard key={o.id} o={o} onLeave={leaveNow.has(o.id)} />)}
+                  {s.officers.map((o) => <OfficerCard key={o.id} o={o} onLeave={leaveNow.has(o.id)} leave={leaveOf.get(o.id)} />)}
                 </div>
               ) : (
                 <div className="card table-wrap">

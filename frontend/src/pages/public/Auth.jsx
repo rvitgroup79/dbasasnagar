@@ -105,11 +105,6 @@ export function Login() {
           </form>
 
           <p className="auth__switch">Not registered yet? <Link to="/register">Register as a member</Link></p>
-          {import.meta.env.DEV && (
-            <p className="auth__switch" style={{ marginTop: 8, fontSize: 'var(--fs-xs)' }}>
-              Demo logins (password <b>Demo@1234</b>): president, secretary, treasurer, office · advocate P/1337/2015
-            </p>
-          )}
         </div>
       </main>
     </div>

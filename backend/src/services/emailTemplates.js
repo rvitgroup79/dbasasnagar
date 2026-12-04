@@ -2,6 +2,7 @@
 // styles (no <style>, no images) so they look the same in Gmail, Outlook and phone
 // mail apps. Each has a plain-text version for mail apps that don't show HTML.
 //   memberSignInEmail({ name, enrolmentNo, password, office }) → { subject, text, html }
+//   contactReplyEmail({ subject, reply, original, office })     → { subject, text, html }
 // `office` is the Bar office's details from Site Settings ({ address, phone, email });
 // fields not saved there are left out.
 import { config } from '../config/env.js';
@@ -101,4 +102,42 @@ ${button(loginUrl, 'Sign in to the Advocate e-Diary')}
   ].join('\n');
 
   return { subject, text, html: layout({ title: subject, preheader: `Your sign-in details: enrolment no. ${enrolmentNo} and a temporary password.`, body, office, why }) };
+}
+
+/**
+ * The Bar office's reply to a message sent from the website's Contact page. `reply` is the
+ * text exactly as the office wrote it (greeting and sign-off included); the person's own
+ * message is quoted under it. original: { subject, message, sentOn } (sentOn e.g. "04 Dec 2026 at 14:49").
+ */
+export function contactReplyEmail({ subject, reply, original, office }) {
+  const why = `You are receiving this email because you sent a message to the ${ORG} from the Contact page of its website.`;
+  const paras = (s) => String(s ?? '').split(/\r?\n\s*\r?\n/).map((p) => p.trim()).filter(Boolean);
+  const withBreaks = (s) => esc(s).replace(/\r?\n/g, '<br>');
+
+  const body = `
+${paras(reply).map((p) => `<p style="margin:0 0 14px;">${withBreaks(p)}</p>`).join('\n')}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:26px;"><tr>
+<td style="border-left:3px solid ${C.line};padding:4px 0 4px 16px;font:13px/1.6 ${SANS};color:${C.muted};">
+<div style="font-weight:bold;color:${C.ink2};margin-bottom:6px;">Your message of ${esc(original.sentOn)}</div>
+${original.subject ? `<div style="margin-bottom:6px;color:${C.ink2};">${esc(original.subject)}</div>` : ''}
+<div>${withBreaks(String(original.message ?? '').trim())}</div>
+</td></tr></table>`;
+
+  const text = [
+    String(reply ?? '').trim(),
+    '',
+    `----- Your message of ${original.sentOn} -----`,
+    ...original.subject ? [original.subject] : [],
+    String(original.message ?? '').trim(),
+    '',
+    '--',
+    `Bar office, ${ORG}`,
+    ...lines(office?.address).length ? [lines(office.address).join(', ')] : [],
+    ...[office?.phone?.trim() && `Phone: ${office.phone.trim()}`, office?.email?.trim() && `Email: ${office.email.trim()}`].filter(Boolean),
+    '',
+    why,
+  ].join('\n');
+
+  const preheader = `Reply from the Bar office${original.subject ? ` to “${original.subject}”` : ' to your message'}.`;
+  return { subject, text, html: layout({ title: subject, preheader, body, office, why }) };
 }

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zOptDate, zOptText, zRupees, zText } from '../../lib/http.js';
 import { monthStart, toDate, today, ymd } from '../../lib/dates.js';
-import { paidUpFilter } from '../../lib/members.js';
+import { advName, paidUpFilter } from '../../lib/members.js';
 import { can } from '../../config/permissions.js';
 import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
@@ -58,24 +58,34 @@ router.get('/payments', viewOrRecord, async (req, res) => {
   res.json({ ...wrap(rows.map(paymentOut), total), totalPaid: sum._sum.amount ?? 0 });
 });
 
-/** Collections register as Excel — same filters as the list. */
+// Columns of the collections register: [header, key, Excel width, type for the PDF].
+const COLLECTION_COLUMNS = [
+  ['Date', 'date', 12, 'date'], ['Receipt No', 'receiptNo', 15], ['Member', 'member', 30], ['Enrolment No', 'enrolment', 15], ['Period', 'period', 18],
+  ['Method', 'method', 14], ['Reference / UTR', 'reference', 20], ['Amount', 'amount', 12, 'money'], ['Status', 'status', 20], ['Recorded by', 'recordedBy', 22],
+];
+
+/** Collections register as Excel — same filters as the list. ?format=json: the same rows, for the printable PDF on the Reports page. */
 router.get('/payments/export', view, async (req, res) => {
   const rows = await prisma.payment.findMany({ where: paymentWhere(req.query), include, orderBy: { createdAt: 'asc' } });
+  let sum = 0;
+  const lines = rows.map(paymentOut).map((p) => {
+    if (p.statusCode === 'PAID') sum += p.amount;
+    const line = { ...p, member: p.member ? advName(p.member.name) : '', enrolment: p.member?.enrolment };
+    return Object.fromEntries(COLLECTION_COLUMNS.map(([, key]) => [key, line[key] ?? null]));
+  });
+  const totals = [{ member: 'Total paid', amount: sum }];
+  if (req.query.format === 'json') {
+    await logActivity(req, { module: 'Subscriptions', action: 'Exported PDF', detail: `${rows.length} payments` });
+    return res.json({ columns: COLLECTION_COLUMNS.map(([header, key, , type]) => ({ header, key, type })), rows: lines, totals });
+  }
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Collections');
-  ws.columns = [
-    ['Date', 'date', 12], ['Receipt No', 'receiptNo', 15], ['Member', 'member', 30], ['Enrolment No', 'enrolment', 15], ['Period', 'period', 18],
-    ['Method', 'method', 14], ['Reference / UTR', 'reference', 20], ['Amount', 'amount', 12], ['Status', 'status', 20], ['Recorded by', 'recordedBy', 22],
-  ].map(([header, key, width]) => ({ header, key, width }));
+  ws.columns = COLLECTION_COLUMNS.map(([header, key, width]) => ({ header, key, width }));
   ws.getRow(1).font = { bold: true };
   ws.getColumn('amount').numFmt = '#,##0';
-  let sum = 0;
-  for (const p of rows.map(paymentOut)) {
-    if (p.statusCode === 'PAID') sum += p.amount;
-    ws.addRow({ ...p, member: p.member ? `Adv. ${p.member.name}` : '', enrolment: p.member?.enrolment });
-  }
-  ws.addRow({ member: 'Total paid', amount: sum }).font = { bold: true };
+  lines.forEach((l) => ws.addRow(l));
+  totals.forEach((t) => { ws.addRow(t).font = { bold: true }; });
   await logActivity(req, { module: 'Subscriptions', action: 'Exported Excel', detail: `${rows.length} payments` });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="dba-collections-${today()}.xlsx"`);

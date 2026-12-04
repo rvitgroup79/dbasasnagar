@@ -3,12 +3,16 @@
 // Photos are saved in public/images/judges/. Update after every transfer order
 // (Admin → Judges, Leave & Lok Adalat).
 
+import { GROUP } from '../../src/config/courtGroups.js';
+
 export const officersSource = 'https://sasnagar.dcourts.gov.in/list-of-judges/';
 export const officersUpdated = '2026-12-01';
 
+// `group` is one of GROUP from src/config/courtGroups.js — the list the group seeder (npm run db:seed:court-groups)
+// puts in the CourtGroup table. The demo seed links each officer to that group's row in the database.
 export const judicialOfficers = [
   {
-    "group": "District and Sessions Judge",
+    "group": GROUP.DISTRICT_SESSIONS_JUDGE,
     "officers": [
       {
         "id": "atul-kasana",
@@ -21,7 +25,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Additional District and Sessions Judges",
+    "group": GROUP.ADDL_DISTRICT_SESSIONS_JUDGES,
     "officers": [
       {
         "id": "hardip-singh",
@@ -74,7 +78,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "NIA Exclusive Court SAS Nagar (Punjab)",
+    "group": GROUP.NIA_COURT,
     "officers": [
       {
         "id": "dinesh-kumar-wadhwa",
@@ -87,7 +91,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Special Court (PC Act)",
+    "group": GROUP.SPECIAL_COURT_PC_ACT,
     "officers": [
       {
         "id": "jagdeep-kaur-virk",
@@ -108,7 +112,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "CBI Courts SAS Nagar(Punjab)",
+    "group": GROUP.CBI_COURTS,
     "officers": [
       {
         "id": "baljinder-singh-sra",
@@ -137,7 +141,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Fast Track Special Court (Rape & POCSO Cases), SAS Nagar",
+    "group": GROUP.FAST_TRACK_POCSO,
     "officers": [
       {
         "id": "vikrant-kumar",
@@ -150,7 +154,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Family Court, SAS Nagar",
+    "group": GROUP.FAMILY_COURT,
     "officers": [
       {
         "id": "balwinder-kumar-ii",
@@ -171,7 +175,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Industrial Tribunal",
+    "group": GROUP.INDUSTRIAL_TRIBUNAL,
     "officers": [
       {
         "id": "kamal-varinder",
@@ -184,7 +188,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Civil Judge (Senior Division)",
+    "group": GROUP.CIVIL_JUDGE_SR_DIV,
     "officers": [
       {
         "id": "rupinder-singh",
@@ -197,7 +201,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Chief Judicial Magistrate",
+    "group": GROUP.CJM,
     "officers": [
       {
         "id": "ravneet-singh",
@@ -210,7 +214,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Secretary, District Legal Services Authority, SAS Nagar",
+    "group": GROUP.DLSA_SECRETARY,
     "officers": [
       {
         "id": "megha-dhaliwal",
@@ -223,7 +227,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Additional Civil Judge (Senior Division)",
+    "group": GROUP.ADDL_CIVIL_JUDGE_SR_DIV,
     "officers": [
       {
         "id": "manpreet-kaur-ii",
@@ -236,7 +240,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Civil Judge (Junior Division)",
+    "group": GROUP.CIVIL_JUDGE_JR_DIV,
     "officers": [
       {
         "id": "abhay-rajan-shukla",
@@ -313,7 +317,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Sub Division, Dera Bassi",
+    "group": GROUP.SUB_DIVISION_DERA_BASSI,
     "officers": [
       {
         "id": "navreet-kaur",
@@ -398,7 +402,7 @@ export const judicialOfficers = [
     ]
   },
   {
-    "group": "Sub Division, Kharar",
+    "group": GROUP.SUB_DIVISION_KHARAR,
     "officers": [
       {
         "id": "hasan-deep-singh-bajwa",
@@ -477,6 +481,7 @@ export const judicialOfficers = [
 ];
 
 // Station of each group: SAS Nagar (Sector 76 complex), Dera Bassi or Kharar.
+// These must be CourtStation names (src/config/courtStations.js): the demo seed links each officer to its row.
 export const stationOf = (group) => (/Dera Bassi/i.test(group) ? 'Dera Bassi' : /Kharar/i.test(group) ? 'Kharar' : 'SAS Nagar');
 export const allOfficers = judicialOfficers.flatMap((g) => g.officers.map((o) => ({ ...o, group: g.group, station: stationOf(g.group) })));
 export const officerById = (id) => allOfficers.find((o) => o.id === id);

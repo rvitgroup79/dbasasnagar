@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Save, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { api, formData, useApi } from '../../lib/api';
 import { AppHead, Async, useToast } from '../../components/ui';
@@ -14,6 +14,7 @@ const TABS = [
   ['past', 'Past Office Bearers'],
   ['facilities', 'Facilities'],
   ['rules', 'Rules & Bye-laws'],
+  ['policies', 'Website policies'],
   ['credits', 'Photo credits'],
 ];
 
@@ -25,7 +26,17 @@ const EMPTY = {
   about: { headline: '', summary: '', intro: '', more: [], objectives: [], stats: [], pillars: [], timeline: [] },
   presidentMessage: { name: '', photo: '', role: '', term: '', short: '', body: [] },
   officeBearers: [], executiveCommittee: [], pastOfficeBearers: [], ticker: [], facilities: [], rules: [], photoCredits: [],
+  policies: { sections: [], creditsIntro: '' }, // the server sends the built-in text until it is saved
 };
+
+/** Website policies: every section needs a title and text (the server checks the same). */
+function policyProblem(p) {
+  for (const [i, sct] of (p?.sections ?? []).entries()) {
+    if (!/[\p{L}\p{N}]/u.test(sct.title ?? '')) return `Website policies, section ${i + 1}: enter a title.`;
+    if (!(sct.body ?? []).length) return `Website policies, section ${i + 1} (“${sct.title.trim()}”): write the text.`;
+  }
+  return null;
+}
 
 const paras = (t) => t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 const lines = (t) => t.split('\n').map((p) => p.trim()).filter(Boolean);
@@ -33,8 +44,46 @@ const lines = (t) => t.split('\n').map((p) => p.trim()).filter(Boolean);
 /** Textarea bound to an array of paragraphs (blank line between) or lines. */
 function ArrayText({ id, value = [], onChange, rows = 6, by = 'para' }) {
   const join = by === 'para' ? '\n\n' : '\n';
+  const split = by === 'para' ? paras : lines;
   const [text, setText] = useState(value.join(join));
-  return <textarea id={id} className="textarea" rows={rows} value={text} onChange={(e) => { setText(e.target.value); onChange((by === 'para' ? paras : lines)(e.target.value)); }} />;
+  // Rows are matched by position: when the list changes under this box (e.g. a row above is
+  // removed), show the new row's text instead of keeping what was typed for the old one.
+  const [prev, setPrev] = useState(value);
+  if (value !== prev) {
+    setPrev(value);
+    if (JSON.stringify(value) !== JSON.stringify(split(text))) setText(value.join(join));
+  }
+  return <textarea id={id} className="textarea" rows={rows} value={text} onChange={(e) => { setText(e.target.value); onChange(split(e.target.value)); }} />;
+}
+
+/** Website policies sections: each a card with its title and text, in page order. */
+function PolicySections({ sections, onChange }) {
+  const upd = (i, p) => onChange(sections.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const move = (i, by) => { const next = [...sections]; [next[i], next[i + by]] = [next[i + by], next[i]]; onChange(next); };
+  // Text box height follows the text (5 to 14 rows).
+  const rowsFor = (body = []) => Math.min(14, Math.max(5, body.reduce((n, p) => n + Math.ceil(p.length / 95) + 1, 0)));
+  return (
+    <div className="grid" style={{ gap: 14, maxWidth: 960 }}>
+      {sections.length === 0 && <p className="muted" style={{ margin: 0 }}>No sections. Only the photo credits are shown.</p>}
+      {sections.map((sct, i) => (
+        <section key={i} className="policy-edit">
+          <div className="policy-edit__head">
+            <span className="policy-edit__no" aria-hidden="true">{i + 1}</span>
+            <div className="field" style={{ flex: 1 }}><label htmlFor={`pol-t-${i}`}>Section {i + 1} title</label>
+              <input id={`pol-t-${i}`} className="input" value={sct.title ?? ''} maxLength={120} placeholder="e.g. Refund policy" onChange={(e) => upd(i, { title: e.target.value })} />
+            </div>
+            <div className="policy-edit__tools">
+              <button type="button" className="btn btn--icon" aria-label="Move up" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></button>
+              <button type="button" className="btn btn--icon" aria-label="Move down" title="Move down" disabled={i === sections.length - 1} onClick={() => move(i, 1)}><ArrowDown /></button>
+              <button type="button" className="btn btn--icon" aria-label="Remove section" title="Remove section" onClick={() => onChange(sections.filter((_, j) => j !== i))}><Trash2 /></button>
+            </div>
+          </div>
+          <div className="field"><label htmlFor={`pol-b-${i}`}>Text</label><ArrayText id={`pol-b-${i}`} rows={rowsFor(sct.body)} value={sct.body} onChange={(body) => upd(i, { body })} /></div>
+        </section>
+      ))}
+      <div><button type="button" className="btn btn--ghost" onClick={() => onChange([...sections, { title: '', body: [] }])}><Plus /> Add a section</button></div>
+    </div>
+  );
 }
 
 /** Repeating rows with remove buttons and an "add" button. */
@@ -112,6 +161,8 @@ function Editor({ data, onSaved }) {
   const save = async (e) => {
     e?.preventDefault();
     if (!dirty.length) { toast('No changes to save.'); return; }
+    const problem = dirty.includes('policies') && policyProblem(work.policies);
+    if (problem) { setTab('policies'); toast.error(problem); return; }
     setBusy(true);
     const saved = {};
     try {
@@ -138,7 +189,7 @@ function Editor({ data, onSaved }) {
 
   return (
     <div className="card">
-      <div className="tabs" role="tablist" style={{ padding: '0 12px' }}>
+      <div className="tabs tabs--wrap" role="tablist" style={{ padding: '0 12px' }}>
         {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
 
@@ -227,14 +278,24 @@ function Editor({ data, onSaved }) {
 
         {tab === 'executive' && (
           <div className="grid" style={{ gap: 10, maxWidth: 760 }}>
-            {work.executiveCommittee.map((m, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '48px 1fr auto', gap: 10, alignItems: 'center' }}>
-                <div style={{ borderRadius: '50%', overflow: 'hidden', width: 48, height: 48 }}><PersonPhoto name={m.name} /></div>
-                <input className="input" value={m.name ?? ''} onChange={(e) => setBlock('executiveCommittee')((x) => x.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)))} aria-label="Executive member name" placeholder="Adv. full name" />
-                <button type="button" className="btn btn--icon" style={{ height: 44, width: 44 }} aria-label="Remove" onClick={() => setBlock('executiveCommittee')((x) => x.filter((_, j) => j !== i))}><Trash2 /></button>
-              </div>
-            ))}
+            {work.executiveCommittee.map((m, i) => {
+              const upd = (p) => setBlock('executiveCommittee')((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)));
+              return (
+                <div key={i} className="exec-row">
+                  <div className="exec-row__face">
+                    <div className="exec-row__photo"><PersonPhoto name={m.name} photo={m.photo} /></div>
+                    {m.photo && <button type="button" className="exec-row__unphoto" aria-label="Remove photo" title="Remove photo" onClick={() => upd({ photo: undefined })}><X /></button>}
+                  </div>
+                  <input className="input" value={m.name ?? ''} onChange={(e) => upd({ name: e.target.value })} aria-label="Executive member name" placeholder="Adv. full name" />
+                  <div className="exec-row__actions">
+                    <PhotoButton label={m.photo ? 'Change photo' : 'Upload photo'} onUploaded={(url) => upd({ photo: url })} />
+                    <button type="button" className="btn btn--icon" style={{ height: 44, width: 44 }} aria-label="Remove member" title="Remove member" onClick={() => setBlock('executiveCommittee')((x) => x.filter((_, j) => j !== i))}><Trash2 /></button>
+                  </div>
+                </div>
+              );
+            })}
             <div><button type="button" className="btn btn--ghost" onClick={() => setBlock('executiveCommittee')((x) => [...x, { name: '', role: 'Executive Member' }])}><Plus /> Add executive member</button></div>
+            <p className="muted" style={{ fontSize: 'var(--fs-sm)', margin: 0 }}>Photos: JPG, PNG or WebP, up to 8 MB. A head-and-shoulders photo looks best. After uploading, press <b>Save changes</b> to publish.</p>
             <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Photo albums are managed in <Link to="/admin/gallery">Photo Gallery</Link>.</p>
           </div>
         )}
@@ -266,6 +327,20 @@ function Editor({ data, onSaved }) {
               <div className="field"><label>Rules (one per line)</label><ArrayText by="line" rows={4} value={r.points} onChange={(points) => upd({ points })} /></div>
             </>)}
           </Rows>
+        )}
+
+        {tab === 'policies' && (
+          <div className="grid" style={{ gap: 18 }}>
+            <p className="muted" style={{ margin: 0, fontSize: 'var(--fs-sm)', maxWidth: 960 }}>
+              Shown on the <a href="/policies" target="_blank" rel="noreferrer">Website policies</a> page (linked as “Disclaimer &amp; privacy” at the bottom of every page), in this order.
+              Leave a blank line between paragraphs. Write <b>[office email]</b> where the Bar office’s email address should appear: it comes from <Link to="/admin/settings">Site Settings</Link>.
+            </p>
+            <PolicySections sections={work.policies.sections} onChange={(sections) => patch('policies')({ sections })} />
+            <div className="field" style={{ maxWidth: 960 }}><label htmlFor="pol-credits">Photo credits: text above the table</label>
+              <textarea id="pol-credits" className="textarea" rows={3} maxLength={1000} value={work.policies.creditsIntro ?? ''} onChange={(e) => patch('policies')({ creditsIntro: e.target.value })} />
+              <span className="field__hint">The list of photographs is edited in the <button type="button" className="link-btn" style={{ padding: 0 }} onClick={() => setTab('credits')}>Photo credits</button> tab.</span>
+            </div>
+          </div>
         )}
 
         {tab === 'credits' && (

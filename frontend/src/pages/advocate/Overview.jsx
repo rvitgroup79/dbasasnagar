@@ -20,7 +20,9 @@ export default function Overview() {
 
   const overviewQ = useApi('/diary/overview');
   const weekQ = useApi(`/diary/cases${qs({ from: iso(t), to: iso(addDays(t, 6)) })}`);
-  const payQ = useApi('/payments/mine');
+  // A Bar office login without an enrolment no. (e.g. the super admin) has no subscription.
+  const officeOnly = Boolean(user?.isAdmin && !user?.enrolment);
+  const payQ = useApi(officeOnly ? null : '/payments/mine');
   const noticesQ = useApi('/notices?pageSize=3');
   const holidaysQ = useApi('/holidays?upcoming=10');
   const refresh = () => { overviewQ.reload(); weekQ.reload(); };
@@ -38,7 +40,7 @@ export default function Overview() {
   }
   const live = (counts.total ?? 0) - (counts.disposed ?? 0);
   const todayCount = counts.today ?? 0;
-  const firstName = (user?.name || '').split(' ')[0];
+  const firstName = (user?.name || '').replace(/^Adv\.\s*/, '').split(' ')[0]; // "Adv. Ranjodh Singh" → "Ranjodh"
   const pay = payQ.data;
   const nextHoliday = holidays.find((x) => daysFrom(x.end || x.date) > 0);
   const noticeItems = noticesQ.data?.items || noticesQ.data || [];
@@ -116,7 +118,7 @@ export default function Overview() {
         </div>
 
         <div className="grid">
-          <div className="card sub-card jaali-bg">
+          {!officeOnly && <div className="card sub-card jaali-bg">
             <div className="card__pad">
               <div className="muted" style={{ fontSize: 'var(--fs-xs)', textTransform: 'uppercase', letterSpacing: '0.12em', fontWeight: 600 }}>Subscription</div>
               {payQ.error && !pay ? <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Could not load your subscription.</p>
@@ -134,7 +136,7 @@ export default function Overview() {
                 </>}
               {!pay?.lifeMember && <Link to="/diary/payments" className="btn btn--primary btn--block">{pay?.duesPending ? `Pay for ${new Date().toLocaleString('en-IN', { month: 'long' })}` : 'Pay subscription'}</Link>}
             </div>
-          </div>
+          </div>}
           <div className="card">
             <div className="card__head"><h3>Latest notices</h3><Link to="/notices" className="link-arrow">All <ArrowRight /></Link></div>
             <Async state={noticesQ}>{() => (

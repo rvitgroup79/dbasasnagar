@@ -335,11 +335,45 @@ model JudicialOfficer {
   room        String?
   location    String?
   photo       String?
-  group       String       // District and Sessions Judge, ADJ, CJM…
-  station     String       @default("SAS Nagar") // SAS Nagar / Kharar / Dera Bassi
+  groupId     Int          // District and Sessions Judge, ADJ, CJM… — a CourtGroup row
+  group       CourtGroup   @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  stationId   Int          // SAS Nagar / Dera Bassi / Kharar — a CourtStation row
+  station     CourtStation @relation(fields: [stationId], references: [id], onDelete: Restrict)
   sortOrder   Int          @default(0)
   active      Boolean      @default(true)
   leaves      JudgeLeave[]
+
+  @@index([groupId])
+  @@index([stationId])
+}
+
+/// Groups of judicial officers (District and Sessions Judge, Civil Judge (Junior Division)…):
+/// the Group list in Admin → Judicial Officers and the headings officers are listed under, in
+/// this order. Every officer belongs to one. Filled by `npm run db:seed:court-groups` from
+/// src/config/courtGroups.js. Renaming a group renames it for all its officers; hide one with active = false.
+model CourtGroup {
+  id        Int               @id @default(autoincrement())
+  name      String            @unique
+  sortOrder Int               @default(0)
+  active    Boolean           @default(true) // false = no longer offered when adding an officer; officers already in it keep it
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  officers  JudicialOfficer[]
+}
+
+/// Court stations (SAS Nagar, Dera Bassi, Kharar): the Station list in Admin → Judicial Officers
+/// and the station tabs of the public List of Judicial Officers. Every officer belongs to one.
+/// Filled by `npm run db:seed:court-stations` from src/config/courtStations.js. Renaming a
+/// station renames it for all its officers; hide one with active = false.
+model CourtStation {
+  id        Int               @id @default(autoincrement())
+  name      String            @unique
+  address   String?           // shown under the station's heading on the public list
+  sortOrder Int               @default(0)
+  active    Boolean           @default(true) // false = no longer offered when adding an officer; officers already there keep it
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  officers  JudicialOfficer[]
 }
 
 /// "Judges on leave" — posted by the Secretary.

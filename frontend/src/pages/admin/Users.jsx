@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Ban, Check, Minus, Plus, RotateCcw, Search, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { Ban, Check, KeyRound, Minus, Plus, RotateCcw, Search, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
@@ -162,6 +162,20 @@ export default function Users() {
     setBusy(u.id);
     try { const r = await api.post(`/admin/users/${u.id}/disable`); toast(r.status === 'SUSPENDED' ? `${r.name} can no longer sign in.` : `${r.name} can sign in again.`); q.reload(); } catch (err) { toast.error(err); } finally { setBusy(null); }
   };
+  // A new one-time password for someone who has forgotten theirs (not for yourself: My Account).
+  const resetPassword = async (u) => {
+    const ok = await confirm({
+      title: `Reset the password of ${u.name}?`,
+      message: `Their current password stops working at once. A new temporary password is shown to you once: give it to them; they sign in with “${u.login}” and change it after signing in.${u.status === 'SUSPENDED' ? ' Their account is disabled: enable it as well before they can sign in.' : ''}`,
+      confirmLabel: 'Reset password',
+    });
+    if (!ok) return;
+    setBusy(u.id);
+    try {
+      const r = await api.post(`/admin/users/${u.id}/reset-password`);
+      setTemp({ title: 'Password reset — temporary password', who: `${r.user.name} · login ${r.user.login}`, password: r.temporaryPassword });
+    } catch (err) { toast.error(err); } finally { setBusy(null); }
+  };
   const remove = async (u) => {
     const ok = await confirm({
       title: `Delete ${u.name}?`,
@@ -201,9 +215,10 @@ export default function Users() {
                           </td>
                           <td data-label="Last sign-in">{u.last}</td>
                           <td data-label="Status">{u.status === 'SUSPENDED' ? <span className="badge badge--bad">Disabled</span> : <StatusBadge status="Active" />}</td>
-                          <td data-label="" className="right">
+                          <td data-label="" className="right user-actions">
                             {!self && (
-                              <span style={{ display: 'inline-flex', gap: 4 }}>
+                              <span style={{ display: 'inline-flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
+                                <button className="btn btn--ghost btn--sm" disabled={busy === u.id} onClick={() => resetPassword(u)}><KeyRound /> Reset password</button>
                                 <button className="btn btn--ghost btn--sm" disabled={busy === u.id} onClick={() => toggle(u)}>{u.status === 'SUSPENDED' ? <><RotateCcw /> Enable</> : <><Ban /> Disable</>}</button>
                                 {/* A member holding an office goes back to being an advocate (their member account stays);
                                     an office login with no enrolment no. is deleted. */}
@@ -223,13 +238,13 @@ export default function Users() {
             <PermissionTable roles={roles} permissions={permissions} />
             {adding && (
               <AddUser roles={roles} onClose={() => setAdding(false)}
-                onCreated={(r) => { setAdding(false); setTemp({ who: `${r.user.name} · login ${r.user.login}`, password: r.temporaryPassword }); q.reload(); }}
+                onCreated={(r) => { setAdding(false); setTemp({ title: 'Admin user added — temporary password', who: `${r.user.name} · login ${r.user.login}`, password: r.temporaryPassword }); q.reload(); }}
                 onPromoted={() => { setAdding(false); q.reload(); }} />
             )}
           </>
         )}
       </Async>
-      {temp && <TempPasswordModal title="Admin user added — temporary password" who={temp.who} password={temp.password} onClose={() => setTemp(null)} />}
+      {temp && <TempPasswordModal title={temp.title} who={temp.who} password={temp.password} onClose={() => setTemp(null)} />}
     </>
   );
 }

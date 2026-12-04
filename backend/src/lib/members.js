@@ -27,6 +27,9 @@ export const paidUpFilter = () => ({
   ],
 });
 
+/** "Adv. Name" for registers and exports; a name saved with "Adv." already is not doubled. */
+export const advName = (name = '') => `Adv. ${String(name).replace(/^Adv\.\s*/i, '')}`;
+
 export function normaliseMobile(m) {
   if (!m) return null;
   const digits = String(m).replace(/\D/g, '');

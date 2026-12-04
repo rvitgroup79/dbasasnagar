@@ -42,6 +42,9 @@ function view(o) {
   };
 }
 
+/** Same as what the website shows, e.g. for the live preview on Site Settings. */
+export const officeView = view;
+
 const LOADING = view({});
 const OfficeCtx = createContext(null);
 
