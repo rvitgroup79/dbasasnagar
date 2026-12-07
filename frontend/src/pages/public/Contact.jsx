@@ -75,7 +75,7 @@ export default function Contact() {
             </a>
           )}
           {hours.length > 0 && (
-            <div className="contact-tile">
+            <div className="contact-tile contact-tile--hours">
               <span className="contact-tile__icon"><Clock /></span>
               <span className="contact-tile__label">Office hours</span>
               <span className="contact-tile__value">

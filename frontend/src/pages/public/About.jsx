@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import {
   ArrowRight, BookOpen, Building2, Car, ChevronDown, Coffee, HeartHandshake, Landmark, MonitorSmartphone,
   Phone, Printer, Search, Users,
@@ -26,9 +26,19 @@ const ABOUT_TABS = [
 
 /** Tabs shared by all "About Us" pages so people can move between them easily. */
 export function SubNav() {
+  const rowRef = useRef(null);
+  const { pathname } = useLocation();
+  // Phones: the tabs are a sideways strip — bring the current one into view
+  // (scrolls the strip only, never the page).
+  useEffect(() => {
+    const row = rowRef.current;
+    const tab = row?.querySelector('a.active');
+    if (!tab || row.scrollWidth <= row.clientWidth) return;
+    row.scrollLeft = Math.max(0, tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2);
+  }, [pathname]);
   return (
     <nav className="subnav" aria-label="About Us">
-      <div className="wrap">
+      <div className="wrap" ref={rowRef}>
         {ABOUT_TABS.map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
       </div>
     </nav>
@@ -81,7 +91,7 @@ export function About() {
       <PageHero crumbs={[{ label: 'About Us' }]} eyebrow="About Us" title="About the Association"
         lede={about.summary} photo="/images/courts-complex-front.webp" />
       <SubNav />
-      <section className="section">
+      <section className="section about-intro">
         <div className="wrap about-grid">
           <div className="prose">
             <p className="prose__lead">{about.intro}</p>
@@ -111,7 +121,7 @@ export function About() {
           </div>
         </div>
       </section>
-      {about.pillars.length > 0 && <section className="section--tight">
+      {about.pillars.length > 0 && <section className="section--tight about-pillars">
         <div className="wrap">
           <div className="eyebrow">What we stand for</div>
           <h2 className="h-sub">{about.headline}</h2>
@@ -139,12 +149,12 @@ export function PresidentsMessage() {
     <>
       <PageHero crumbs={crumbs("President's Message")} eyebrow="About Us" title="President's Message" lede={[m.role, m.term].filter(Boolean).join(' · ')} />
       <SubNav />
-      <section className="section">
+      <section className="section letter-section">
         <div className="wrap">
           <article className="letter">
             <div className="letter__head">
               <PersonPhoto name={m.name} photo={m.photo} />
-              <div><strong className="serif" style={{ fontSize: '1.5rem', display: 'block' }}>{m.name}</strong><span className="muted">{m.role}</span></div>
+              <div><strong className="serif letter__name">{m.name}</strong><span className="muted">{m.role}</span></div>
             </div>
             {m.body.length === 0 && <p className="muted">The President's message will be published here.</p>}
             {m.body.map((p, i) => <p key={i}>{p}</p>)}
@@ -265,21 +275,21 @@ export function PastOfficeBearers() {
         <div className="wrap" style={{ maxWidth: 960 }}>
           <div className="card">
             <div className="table-wrap">
-              <table className="table table--stack">
+              <table className="table table--stack terms-table">
                 <thead><tr><th>Term</th><th>President</th><th>Secretary</th></tr></thead>
                 <tbody>
                   {curPresident && (
                     <tr className="row-current">
-                      <td data-label="Term" className="mono strong">{term} <span className="badge badge--ok" style={{ marginLeft: 6 }}>Current</span></td>
-                      <td data-label="President"><div className="member-cell"><PersonPhoto name={curPresident.name} photo={curPresident.photo} className="mini-portrait" /><span className="strong">{curPresident.name}</span></div></td>
-                      <td data-label="Secretary">{curSecretary ? <div className="member-cell"><PersonPhoto name={curSecretary.name} photo={curSecretary.photo} className="mini-portrait" /><span>{curSecretary.name}</span></div> : '—'}</td>
+                      <td data-label="Term" className="term"><span className="mono strong">{term}</span> <span className="badge badge--ok" style={{ marginLeft: 6 }}>Current</span></td>
+                      <td data-label="President"><div className="member-cell"><PersonPhoto name={curPresident.name} photo={curPresident.photo} className="mini-portrait" /><span><span className="strong">{curPresident.name}</span><span className="term-role">President</span></span></div></td>
+                      <td data-label="Secretary">{curSecretary ? <div className="member-cell"><PersonPhoto name={curSecretary.name} photo={curSecretary.photo} className="mini-portrait" /><span>{curSecretary.name}<span className="term-role">Secretary</span></span></div> : '—'}</td>
                     </tr>
                   )}
                   {pastOfficeBearers.map((p, i) => (
                     <tr key={`${p.term}-${i}`}>
-                      <td data-label="Term" className="mono strong">{p.term}</td>
-                      <td data-label="President"><div className="member-cell"><PersonPhoto name={p.president} className="mini-portrait" /><span>{p.president}</span></div></td>
-                      <td data-label="Secretary"><div className="member-cell"><PersonPhoto name={p.secretary} className="mini-portrait" /><span>{p.secretary}</span></div></td>
+                      <td data-label="Term" className="term"><span className="mono strong">{p.term}</span></td>
+                      <td data-label="President"><div className="member-cell"><PersonPhoto name={p.president} className="mini-portrait" /><span>{p.president}<span className="term-role">President</span></span></div></td>
+                      <td data-label="Secretary"><div className="member-cell"><PersonPhoto name={p.secretary} className="mini-portrait" /><span>{p.secretary}<span className="term-role">Secretary</span></span></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -318,11 +328,11 @@ export function Rules() {
       <PageHero crumbs={crumbs('Rules & Bye-laws')} eyebrow="About Us" title="Rules & Bye-laws"
         lede="The constitution of the Association — membership, subscription, elections and the use of the Bar Room and library." />
       <SubNav />
-      <section className="section">
+      <section className="section rules-section">
         <div className="wrap" style={{ maxWidth: 900 }}>
           <div className="toolbar" style={{ marginBottom: 20 }}>
             <div className="input-icon grow"><Search /><input className="input" placeholder="Search the rules" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the rules" /></div>
-            <button className="btn" type="button" onClick={print} disabled={!rules.length} title={rules.length ? undefined : 'No rules to print yet'}><Printer /> Print / save as PDF</button>
+            <button className="btn rules-print" type="button" onClick={print} disabled={!rules.length} aria-label="Print / save as PDF" title={rules.length ? 'Print / save as PDF' : 'No rules to print yet'}><Printer /> <span className="rules-print__text">Print / save as PDF</span></button>
           </div>
           <div className="help-steps">
             {list.map((r, i) => (
@@ -382,7 +392,7 @@ export function Facilities() {
       <PageHero crumbs={crumbs('Facilities')} eyebrow="About Us" title="Facilities for members"
         lede="What the Association provides for its members in the Judicial Courts Complex, Sector 76." photo="/images/courts-entrance.webp" />
       <SubNav />
-      <section className="section">
+      <section className="section facilities-section">
         <div className="wrap">
           <div className="facility-grid">
             {facilities.length === 0 && <Empty>Facilities will be listed here.</Empty>}

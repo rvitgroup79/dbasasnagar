@@ -44,7 +44,7 @@ export function EventsList() {
                 {upcoming.map((e) => (
                   <Link key={e.id} to={`/events/${e.id}`} className="card event-up">
                     <DateBlock date={e.date} />
-                    <span>
+                    <span className="event-up__body">
                       {e.kind && <span className="badge badge--sandstone badge--plain">{e.kind}</span>}
                       <strong>{e.title}</strong>
                       {e.place && <span className="muted"><MapPin size={13} style={{ display: 'inline', verticalAlign: -2 }} /> {e.place}</span>}
@@ -56,7 +56,7 @@ export function EventsList() {
             </>
           )}
 
-          <div className="section-head" style={{ marginTop: 48, marginBottom: 20 }}>
+          <div className="section-head events-head" style={{ marginTop: 48, marginBottom: 20 }}>
             <h2 className="h-sub" style={{ margin: 0 }}>Past events</h2>
             <div className="toolbar">{kinds.map((k) => <button key={k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{k === 'all' ? 'All' : k}</button>)}</div>
           </div>
@@ -107,15 +107,16 @@ export function EventDetail() {
           <Link to="/events" className="crumbs" style={{ color: '#fff' }}><ArrowLeft size={14} /> All news & events</Link>
           {e.kind && <span className="badge badge--sandstone badge--plain">{e.kind}</span>}
           <h1>{e.title}</h1>
-          <p><CalendarDays size={16} /> {fmtDate(e.date)}{e.place && <> &nbsp;·&nbsp; <MapPin size={16} /> {e.place}</>}</p>
+          {/* Date and place each stay whole: on a narrow phone the place moves to its own line */}
+          <p><span><CalendarDays size={16} /> {fmtDate(e.date)}</span>{e.place && <span><MapPin size={16} /> {e.place}</span>}</p>
         </div>
       </section>
-      <section className="section">
+      <section className="section event-body">
         <div className="wrap about-grid">
           <article className="prose">
             {e.summary && <p className="prose__lead">{e.summary}</p>}
             {(e.body ?? []).map((p, i) => <p key={i}>{p}</p>)}
-            <div className="form-actions" style={{ marginTop: 28 }}>
+            <div className="form-actions event-actions" style={{ marginTop: 28 }}>
               <button className="btn" onClick={share}><Share2 /> Share</button>
               <Link to="/gallery" className="btn btn--ghost">Photo gallery</Link>
             </div>

@@ -56,7 +56,7 @@ export default function Overview() {
         </>}
       />
 
-      <div className="grid grid-4" style={{ marginBottom: 20 }}>
+      <div className="grid grid-4 grid-4--counts" style={{ marginBottom: 20 }}>
         <Stat icon={Gavel} label="Today" value={overviewQ.data ? todayCount : '…'} foot="listed for hearing" />
         <Stat icon={CalendarClock} label="Next 7 days" value={overviewQ.data ? counts.thisWeek ?? 0 : '…'} foot="hearings" />
         <Stat icon={Scale} label="Active cases" value={overviewQ.data ? live : '…'} foot={`${counts.disposed ?? 0} disposed`} />

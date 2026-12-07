@@ -19,9 +19,9 @@ const TOPICS = [
   {
     icon: Smartphone, title: 'How to put the app icon on your phone or computer', sub: 'Open the website like an app — no Play Store needed.',
     steps: [
-      'Android (Chrome): open the website, tap the menu (⋮) and choose “Install app” or “Add to Home screen”. You can also tap the “Install app” button in the menu of this website.',
+      'Android (Chrome): open the website, tap the menu (⋮) and choose “Install app” or “Add to Home screen”. You can also tap the “Install app” button at the bottom of this website, when it is shown.',
       'iPhone (Safari): open the website, tap the Share button (□↑) and choose “Add to Home Screen”.',
-      'Computer (Chrome or Edge): click the install icon at the right end of the address bar, or the “Install app” button at the top of this website.',
+      'Computer (Chrome or Edge): click the install icon at the right end of the address bar, or the “Install app” button at the bottom of this website.',
       'The DBA icon now sits with your other apps. It opens straight into the Advocate e-Diary.',
     ],
     link: ['/login', 'Go to login'],
@@ -86,9 +86,9 @@ const TOPICS = [
   {
     icon: Type, title: 'Text too small?', sub: 'Make every page bigger.',
     steps: [
-      'At the very top of the page, next to “Text size”, click A+ or A++.',
-      'The website remembers your choice on this device.',
-      'On a phone you can also pinch with two fingers to zoom.',
+      'On a phone: pinch the page with two fingers to zoom in.',
+      'On a computer: hold Ctrl and press + (on a Mac, ⌘ and +). Ctrl and 0 goes back to normal size.',
+      'Most browsers remember the zoom for this website on your device.',
     ],
   },
 ];

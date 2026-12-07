@@ -214,7 +214,7 @@ export default function Home() {
       </section>
 
       {/* ── Gallery ───────────────────────────────────── */}
-      <section className="section section--paper2">
+      <section className="section section--paper2 home-gallery">
         <div className="wrap">
           <div className="section-head">
             <div><div className="eyebrow">Photo Gallery</div><h2>Events &amp; the courts complex</h2></div>

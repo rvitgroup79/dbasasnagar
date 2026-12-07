@@ -10,7 +10,7 @@ export default function NewsTabs() {
     ['/events', 'News & Events', pathname.startsWith('/events')],
   ];
   return (
-    <nav className="subnav" aria-label="Notices and news">
+    <nav className="subnav subnav--fit" aria-label="Notices and news">
       <div className="wrap">
         {tabs.map(([to, label, on]) => <Link key={to} to={to} className={on ? 'active' : undefined} aria-current={on ? 'page' : undefined}>{label}</Link>)}
       </div>

@@ -72,7 +72,7 @@ export default function Directory() {
               <div className="input-icon grow">
                 <Search />
                 <input
-                  className="input" value={q} placeholder="Search by name, enrolment no., email, mobile or address…"
+                  className="input" value={q} placeholder="Name, enrolment no. or mobile…"
                   onChange={(e) => { setQ(e.target.value); setParams(e.target.value ? { q: e.target.value } : {}, { replace: true }); }}
                   aria-label="Search members"
                 />
@@ -87,8 +87,8 @@ export default function Directory() {
                 <option value="junior">Sort: Most recent enrolment</option>
               </select>
               <div className="segmented" role="group" aria-label="View">
-                <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid /> Cards</button>
-                <button aria-pressed={view === 'list'} onClick={() => setView('list')}><List /> List</button>
+                <button aria-pressed={view === 'grid'} onClick={() => setView('grid')} title="Cards"><LayoutGrid /><span className="segmented__text">Cards</span></button>
+                <button aria-pressed={view === 'list'} onClick={() => setView('list')} title="List"><List /><span className="segmented__text">List</span></button>
               </div>
             </div>
 

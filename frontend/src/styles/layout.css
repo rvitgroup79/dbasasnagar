@@ -91,6 +91,17 @@
   animation: fade 0.15s ease;
 }
 .mobile-nav__top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+/* On narrow phones the name wraps instead of pushing the Close button off the screen. */
+.mobile-nav__top .brand { flex: 1 1 auto; }
+.mobile-nav__top > .btn { flex: none; }
+/* The link list is taller than the screen and the panel scrolls: nothing above it may be squashed. */
+.mobile-nav > * { flex-shrink: 0; }
+.mobile-nav__close { width: 44px; height: 44px; padding: 0; justify-content: center; }
+/* The full seal, as in the header, ringed in white on the dark panel */
+.mobile-nav__top .brand__mark { filter: none; box-shadow: 0 0 0 2px rgba(255,255,255,0.9); }
+.mobile-nav__top .brand__pa { color: #E9B9A6; }
+.mobile-nav__close svg { width: 20px; height: 20px; }
+.mobile-nav__actions { display: grid; gap: 10px; margin-bottom: 20px; }
 .mobile-nav__list { display: flex; flex-direction: column; }
 .mobile-nav__list a {
   display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,0.08);
@@ -133,8 +144,8 @@
 .footer-bottom { border-top: 1px solid rgba(255,255,255,0.08); }
 .footer-bottom .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-block: 20px; font-size: var(--fs-xs); color: #7F8994; }
 .footer-bottom a { color: #9DA6B0; }
-@media (max-width: 1000px) { .footer-main { grid-template-columns: 1fr 1fr; } .footer-about { grid-column: 1 / -1; } }
-@media (max-width: 560px) { .footer-main { grid-template-columns: 1fr; gap: 32px; padding-block: 48px 32px; } }
+@media (max-width: 1000px) { .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); } .footer-about { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .footer-main { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 48px 32px; } }
 
 /* ── Inner page hero ────────────────────────────────────── */
 .page-hero { background: var(--night); color: #fff; overflow: hidden; }
@@ -156,7 +167,7 @@
 .crumbs a:hover { color: #fff; }
 .crumbs svg { width: 12px; height: 12px; }
 @media (max-width: 860px) {
-  .page-hero .wrap { grid-template-columns: 1fr; gap: 24px; padding-block: 40px 44px; }
+  .page-hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 40px 44px; }
   .page-hero__aside { justify-self: start; }
   .page-hero__photo { width: 100%; opacity: 0.18; -webkit-mask-image: none; mask-image: none; }
 }
@@ -221,8 +232,12 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
 .sidebar-scrim { display: none; }
 
 @media (max-width: 1000px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 280px; z-index: 70; transform: translateX(-100%); transition: transform 0.22s ease; }
+  /* Fit the menu to the visible screen (top to bottom), not 100vh: on phones 100vh is the height
+     with the browser's toolbars hidden, so the last rows — Sign out and the account card — sat
+     behind the bottom toolbar and could not be scrolled to. Scrolling the menu also stays in the menu. */
+  .sidebar { height: auto; overscroll-behavior: contain; }
   .sidebar.open { transform: none; box-shadow: var(--shadow-3); }
   .sidebar-scrim.open { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(22,32,42,0.45); }
   .app-menu-btn { display: inline-flex; }
@@ -233,19 +248,25 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
 
 /* Grid helpers */
 .grid { display: grid; gap: 20px; }
+/* Grid items may shrink below their content's width (a table, a long email), so a narrow screen
+   wraps or scrolls them inside their box instead of widening the whole page. */
+.grid > *, .split > * { min-width: 0; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; gap: 20px; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; }
-@media (max-width: 1100px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .split { grid-template-columns: 1fr; } }
-@media (max-width: 760px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
-@media (max-width: 480px) { .grid-4 { grid-template-columns: 1fr 1fr; gap: 12px; } }
+@media (max-width: 1100px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .split { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .grid-3, .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
 
 @media (max-width: 640px) {
   .masthead .brand { flex: 1 1 auto; }
   .masthead .brand__name { white-space: normal; line-height: 1.15; }
   .masthead__right { flex: none; gap: 8px; }
-  .menu-btn.btn--lg { height: 44px; padding: 0 14px; }
+  /* Phones: just the ☰ icon (the bottom bar has a labelled Menu too), so the name and
+     "S.A.S. Nagar (Mohali), Punjab" have room; the menu's ✕ sits in the same place. */
+  .menu-btn.btn--lg { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .menu-btn__text { display: none; }
 }
 @media (max-width: 380px) { .brand--large .brand__mark { width: 38px; height: 38px; } .brand--large .brand__sub { display: none; } }
 
@@ -290,7 +311,8 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
   .brand__pa { font-size: 0.85rem; margin-top: 2px; }
 }
 @media (max-width: 640px) {
-  .masthead__inner { min-height: 76px; }
+  .masthead__inner { min-height: 76px; gap: 12px; }
+  .masthead__right > .masthead__main { display: none; } /* its e-Diary / New member buttons are hidden on phones */
   .brand--large .brand__mark { width: 54px; height: 54px; }
   .brand--large .brand__name { font-size: 1.1rem; }
   .brand__pa { font-size: 0.78rem; }
@@ -375,13 +397,13 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
   .footer-head__inner { flex-direction: column; align-items: flex-start; }
   .footer-reach { justify-content: flex-start; }
 }
-@media (max-width: 1000px) { .footer-main { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1000px) { .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .site-footer .footer-head .brand--large { gap: 14px; }
   .site-footer .footer-head .brand--large .brand__mark { width: 80px; height: 80px; }
   .site-footer .footer-head .brand--large .brand__name { font-size: 1.25rem; white-space: normal; }
   .footer-reach, .footer-reach__item { width: 100%; }
-  .footer-main { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
+  .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
   .footer-office { grid-column: 1 / -1; }
   .footer-bottom .wrap { flex-direction: column; align-items: flex-start; }
 }
@@ -391,7 +413,7 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
 .footer-head__inner { flex-direction: column; align-items: stretch; gap: 28px; }
 .footer-reach { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .footer-reach__item strong { overflow-wrap: anywhere; }
-@media (max-width: 860px) { .footer-reach { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .footer-reach { grid-template-columns: minmax(0, 1fr); } }
 
 /* Footer v6: links only, no logo band */
 .footer-main { padding-block: 56px 44px; }
@@ -399,7 +421,7 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
 .footer-credit { color: #9DA6B0; white-space: nowrap; }
 .footer-credit a { color: #fff; font-weight: 600; }
 .footer-credit a:hover { color: #E9B9A6; }
-@media (max-width: 900px) { .footer-bottom .wrap { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .footer-bottom .wrap { grid-template-columns: minmax(0, 1fr); } }
 
 /* Footer v7 */
 .footer-office .footer-contact { margin-bottom: 16px; gap: 12px; }
@@ -413,9 +435,20 @@ a.sidebar__user:hover { background: rgba(255,255,255,0.06); }
 /* Install-app button (shows only when the browser allows install) */
 .masthead__install { background: transparent; }
 @media (max-width: 1000px) { .masthead__install { display: none; } }
-.mobile-nav .btn--block + .btn--block { margin-top: 10px; }
-.mobile-nav > .btn--light.btn--block { margin-bottom: 10px; }
-.footer-install { margin-left: 8px; }
+/* Contact form + Install app: one row, same height and line */
+.footer-office__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .footer-install svg { width: 14px; height: 14px; }
 
 .sidebar__signout { width: 100%; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; }
+
+/* Footer links: a link that wraps keeps its › beside the first line */
+.site-footer ul li a { align-items: baseline; }
+/* Footer on phones: Courts & Legal across the full width in two columns (not one column with
+   half the width empty), and the two office buttons as even, easy-to-tap halves. */
+@media (max-width: 640px) {
+  .footer-courts { grid-column: 1 / -1; }
+  .footer-courts ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+}
+@media (max-width: 560px) {
+  .footer-office__actions > .btn { flex: 1 1 0; min-width: 0; height: 44px; justify-content: center; }
+}

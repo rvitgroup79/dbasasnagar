@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
-  BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Download, Globe, HelpCircle, Home,
+  BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Download, Globe, Home,
   Image, Landmark, Mail, MapPin, Megaphone, Menu, MessageSquareQuote, Phone, Users, UserRound, X,
   History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee, ShieldCheck,
 } from 'lucide-react';
@@ -26,23 +26,6 @@ export const PUBLIC_NAV = [
   { to: '/contact', label: 'Contact', icon: Phone, desc: 'Address, map and phone' },
 ];
 
-/* ── Text size (A- A A+) — familiar from government websites ── */
-const SIZES = [['A−', '93.75%', 'Smaller text'], ['A', '100%', 'Normal text'], ['A+', '112.5%', 'Larger text'], ['A++', '125%', 'Largest text']];
-function TextSize() {
-  const [size, setSize] = useState(() => { try { return localStorage.getItem('textSize') || '100%'; } catch { return '100%'; } });
-  useEffect(() => {
-    document.documentElement.style.fontSize = size;
-    try { localStorage.setItem('textSize', size); } catch { /* storage blocked — size still applies for this visit */ }
-  }, [size]);
-  return (
-    <div className="textsize" role="group" aria-label="Text size">
-      <span className="utility__hide">Text size</span>
-      {SIZES.map(([l, v, t]) => (
-        <button key={v} aria-pressed={size === v} title={t} aria-label={t} onClick={() => setSize(v)}>{l}</button>
-      ))}
-    </div>
-  );
-}
 
 
 function MobileItem({ item: n }) {
@@ -61,7 +44,15 @@ function MobileItem({ item: n }) {
 function Header({ open, setOpen }) {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const { phoneHref } = useOffice();
+  // A tap on any link in the menu closes it — also a link to the page already open, where the
+  // address does not change and the close-on-navigation effect alone would leave the menu open
+  // (that page then goes back to its top).
+  const closeOnLink = (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    setOpen(false);
+    if (a.origin === window.location.origin && a.pathname === window.location.pathname) window.scrollTo(0, 0);
+  };
 
   return (
     <>
@@ -83,7 +74,7 @@ function Header({ open, setOpen }) {
                 </>
               )}
             </div>
-            <button className="btn btn--lg menu-btn" onClick={() => setOpen(true)} aria-label="Open menu"><Menu /> Menu</button>
+            <button className="btn btn--lg menu-btn" onClick={() => setOpen(true)} aria-label="Open menu" title="Menu"><Menu /> <span className="menu-btn__text">Menu</span></button>
           </div>
         </div>
       </header>
@@ -98,34 +89,27 @@ function Header({ open, setOpen }) {
       </nav>
 
       {open && (
-        <div className="mobile-nav" role="dialog" aria-modal="true" aria-label="Menu">
+        <div className="mobile-nav" role="dialog" aria-modal="true" aria-label="Menu" onClick={closeOnLink}>
           <div className="mobile-nav__top">
-            <Brand light />
-            <button className="btn btn--light" onClick={() => setOpen(false)}><X /> Close</button>
+            <Brand light large />
+            <button className="btn btn--light mobile-nav__close" onClick={() => setOpen(false)} aria-label="Close menu" title="Close menu"><X /></button>
           </div>
-          <TextSize />
-          <InstallApp className="btn btn--light btn--lg btn--block" label="Install app on this phone" />
-          {user ? (
-            <>
-              <Link to="/diary" className="btn btn--primary btn--lg btn--block" style={{ marginBottom: user.isAdmin ? 8 : 20 }}><BookOpen /> My e-Diary</Link>
-              {user.isAdmin && <Link to="/admin" className="btn btn--light btn--lg btn--block" style={{ marginBottom: 20 }}><ShieldCheck /> Admin panel</Link>}
-            </>
-          ) : (
-            <Link to="/login" className="btn btn--primary btn--lg btn--block" style={{ marginBottom: 20 }}><BookOpen /> Advocate e-Diary Login</Link>
-          )}
+          <div className="mobile-nav__actions">
+            {user ? (
+              <>
+                <Link to="/diary" className="btn btn--primary btn--lg btn--block"><BookOpen /> My e-Diary</Link>
+                {user.isAdmin && <Link to="/admin" className="btn btn--light btn--lg btn--block"><ShieldCheck /> Admin panel</Link>}
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="btn btn--primary btn--lg btn--block"><BookOpen /> Advocate e-Diary Login</Link>
+                <Link to="/register" className="btn btn--light btn--lg btn--block"><UserRound /> New member</Link>
+              </>
+            )}
+          </div>
           <nav className="mobile-nav__list">
             {PUBLIC_NAV.map((n) => <MobileItem key={n.to} item={n} />)}
-            <Link to="/help">
-              <span className="mobile-nav__icon"><HelpCircle /></span>
-              <span><strong>Help — how to use this website</strong></span>
-              <ChevronRight />
-            </Link>
           </nav>
-          {phoneHref && (
-            <div className="mobile-nav__foot">
-              <a href={phoneHref} className="btn btn--light btn--lg btn--block"><Phone /> Call the Bar office</a>
-            </div>
-          )}
         </div>
       )}
     </>
@@ -181,7 +165,7 @@ function Footer() {
             <li><Link to="/events">News &amp; Events</Link></li>
           </ul>
         </div>
-        <div>
+        <div className="footer-courts">
           <h4>Courts &amp; Legal</h4>
           <ul>
             <li><Link to="/judicial-officers">Judicial Officers</Link></li>
@@ -206,15 +190,17 @@ function Footer() {
               </tbody>
             </table>
           )}
-          <Link to="/contact" className="btn btn--sm footer-office__btn">Contact form <ChevronRight /></Link>
-          <InstallApp className="btn btn--sm footer-office__btn footer-install" label="Install app" />
+          <div className="footer-office__actions">
+            <Link to="/contact" className="btn btn--sm footer-office__btn">Contact form <ChevronRight /></Link>
+            <InstallApp className="btn btn--sm footer-office__btn footer-install" label="Install app" />
+          </div>
         </div>
       </div>
 
       {/* Band 3: legal line */}
       <div className="footer-bottom">
         <div className="wrap">
-          <span>© {year} District Bar Association, S.A.S. Nagar (Mohali). All rights reserved.<em className="footer-line">{site.footerLine}</em></span>
+          <span>© {year} District Bar Association, S.A.S.{'\u00a0'}Nagar{'\u00a0'}(Mohali). All{'\u00a0'}rights{'\u00a0'}reserved.<em className="footer-line">{site.footerLine}</em></span>
           <nav aria-label="Footer">
             <Link to="/sitemap">Site map</Link>
             <Link to="/policies">Disclaimer &amp; privacy</Link>

@@ -11,7 +11,7 @@ export const HOLIDAY_TYPES = {
   association: { label: 'Association', tone: 'green' },
 };
 
-// The 2026 list (and January 2027).
+// The 2027 list. LIST_YEAR is the year the dates below are written for.
 
 const LIST_YEAR = 2027;
 
@@ -60,10 +60,12 @@ const list = [
   { date: '2027-12-28', name: 'Shaheedi Sabha, Sri Fatehgarh Sahib', type: 'gazetted' },
 ];
 
-// The demo moves the list to the year the seed is run, so the calendar is never
-// empty. Fixed-date holidays stay right; festivals that follow the lunar calendar
-// will be some days off in other years — the real list is published from the admin panel.
-const years = today().getFullYear() - LIST_YEAR;
+// A list for a PAST year is moved forward to the year the seed is run, so the demo calendar
+// is never empty (fixed-date holidays stay right; festivals that follow the lunar calendar
+// will be some days off — the real list is published from the admin panel).
+// A list for this year or a later one is saved with its own dates: never moved back, so the
+// 2027 list run in 2026 stays in 2027 (it used to be moved back to 2026).
+const years = Math.max(0, today().getFullYear() - LIST_YEAR);
 const moveYear = (s) => s && `${Number(s.slice(0, 4)) + years}${s.slice(4)}`;
 
 export const holidays = [

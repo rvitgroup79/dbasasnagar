@@ -41,7 +41,7 @@ function VerifyQueue({ onChange }) {
       <Async state={q}>
         {(d) => (d.items.length ? (
           <div className="table-wrap">
-            <table className="table table--stack">
+            <table className="table table--stack table--wide">
               <thead><tr><th>Member</th><th>Period</th><th>UTR / reference</th><th className="right">Amount</th><th className="right">Decision</th></tr></thead>
               <tbody>
                 {d.items.map((p) => (
@@ -200,7 +200,7 @@ export default function Subscriptions() {
               {(d) => (
                 <>
                   <div className="table-wrap">
-                    <table className="table table--stack">
+                    <table className="table table--stack table--wide">
                       <thead><tr><th>Member</th><th>Period</th><th>Method</th><th className="right">Amount</th><th>Status</th></tr></thead>
                       <tbody>
                         {d.items.map((r) => (

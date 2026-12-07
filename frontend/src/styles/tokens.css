@@ -70,7 +70,7 @@
   --shadow-3: 0 24px 60px -20px rgba(22, 32, 42, 0.35);
 
   /* Layout */
-  --wrap: 1200px;
+  --wrap: 1380px; /* public website content width (1300px of content + side margins) */
   --gutter: clamp(16px, 4vw, 40px);
   --header-h: 72px;
 

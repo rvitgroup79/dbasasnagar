@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, ChevronLeft, ChevronRight, Images, X } from 'lucide-react';
 import { useApi } from '../../lib/api';
@@ -40,16 +40,28 @@ export function GalleryAlbum() {
   const a = res.data;
   const photos = a?.photos ?? [];
   const [open, setOpen] = useState(null);
+  const isOpen = open !== null;
   useEffect(() => {
-    if (open === null) return undefined;
+    if (!isOpen) return undefined;
     const k = (e) => {
       if (e.key === 'Escape') setOpen(null);
       if (e.key === 'ArrowRight') setOpen((i) => (i + 1) % photos.length);
       if (e.key === 'ArrowLeft') setOpen((i) => (i - 1 + photos.length) % photos.length);
     };
     document.addEventListener('keydown', k);
-    return () => document.removeEventListener('keydown', k);
-  }, [open, photos.length]);
+    document.body.style.overflow = 'hidden'; // the page behind the photo does not scroll
+    return () => { document.removeEventListener('keydown', k); document.body.style.overflow = ''; };
+  }, [isOpen, photos.length]);
+  // Phones: swipe left / right on the open photo for the next / previous one.
+  const touchX = useRef(null);
+  const onTouchStart = (e) => { touchX.current = e.touches.length === 1 ? e.touches[0].clientX : null; };
+  const onTouchEnd = (e) => {
+    if (touchX.current === null || photos.length < 2) return;
+    const dx = e.changedTouches[0].clientX - touchX.current;
+    touchX.current = null;
+    if (Math.abs(dx) < 50) return;
+    setOpen((i) => (dx < 0 ? (i + 1) % photos.length : (i - 1 + photos.length) % photos.length));
+  };
   if (res.error?.status === 404) return <NotFound />;
   if (res.error && !a) return <section className="section--tight"><div className="wrap"><ErrorState error={res.error} onRetry={res.reload} /></div></section>;
   if (!a) return <section className="section--tight"><div className="wrap"><Loading label="Loading album…" /></div></section>;
@@ -74,7 +86,7 @@ export function GalleryAlbum() {
         </div>
       </section>
       {open !== null && (
-        <div className="lightbox" role="dialog" aria-modal="true" aria-label={a.photos[open].title} onClick={() => setOpen(null)}>
+        <div className="lightbox" role="dialog" aria-modal="true" aria-label={a.photos[open].title} onClick={() => setOpen(null)} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
           <button className="btn btn--light" onClick={() => setOpen(null)}><X /> Close</button>
           <img src={a.photos[open].src} alt={a.photos[open].title} onClick={(e) => e.stopPropagation()} />
           <strong>{a.photos[open].title}</strong>

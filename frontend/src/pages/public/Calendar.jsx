@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Info } from 'lucide-react';
 import { HOLIDAY_TYPES } from '../../config/constants';
@@ -41,6 +41,21 @@ export default function Calendar() {
   }, [cursor]);
 
   const move = (n) => setCursor(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+  // This month's entries, listed under the grid on phones (where the days only show coloured bars).
+  const monthStart = iso(new Date(cursor.y, cursor.m, 1));
+  const monthEnd = iso(new Date(cursor.y, cursor.m + 1, 0));
+  const inMonth = holidays.filter((h) => h.date <= monthEnd && (h.end || h.date) >= monthStart);
+
+  // The full list opens at the next holiday, not at January (past ones stay above, faded).
+  const listRef = useRef(null);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || list.scrollHeight <= list.clientHeight) return;
+    const next = list.querySelector('li:not(.is-past)');
+    if (!next) return;
+    const head = list.querySelector('h4')?.offsetHeight ?? 0; // the sticky year heading
+    list.scrollTop += next.getBoundingClientRect().top - list.getBoundingClientRect().top - head;
+  }, [holidays]);
   const years = [...new Set(holidays.map((h) => h.date.slice(0, 4)))];
   const tIso = iso(t);
   // Printed: this year and later (all years if there are only past ones), one page each.
@@ -99,6 +114,17 @@ export default function Calendar() {
                   );
                 })}
               </div>
+              {res.data && (
+                <ul className="cal-month-list" aria-label={`Holidays in ${monthName(cursor.y, cursor.m)}`}>
+                  {inMonth.length ? inMonth.map((h) => (
+                    <li key={h.id} className={daysFrom(h.end || h.date) < 0 ? 'is-past' : ''}>
+                      <i style={{ background: LEGEND_COLORS[typeOf(h.type).tone] }} />
+                      <span className="mono">{fmtShort(h.date)}{h.end ? ` – ${fmtShort(h.end)}` : ` · ${fmtDay(h.date)}`}</span>
+                      <span>{h.name}</span>
+                    </li>
+                  )) : <li className="cal-month-list__none">No holidays this month.</li>}
+                </ul>
+              )}
               <div className="cal-legend">
                 {Object.values(HOLIDAY_TYPES).map((v) => <span key={v.label}><i style={{ background: LEGEND_COLORS[v.tone] }} />{v.label}</span>)}
                 <span><i style={{ background: 'var(--night)', borderRadius: '50%' }} />Today</span>
@@ -108,7 +134,7 @@ export default function Calendar() {
             <div className="card" style={{ overflow: 'hidden' }}>
               <div className="card__head"><h3>Full list</h3><span className="muted">{res.data ? `${holidays.length} entries` : ''}</span></div>
               <Async state={res}>{() => (holidays.length === 0 ? <div className="empty"><CalendarDays /><p>No holidays have been published yet.</p></div> : (
-              <div className="year-list">
+              <div className="year-list" ref={listRef}>
                 {years.map((y) => (
                   <div key={y}>
                     <h4>{y}</h4>

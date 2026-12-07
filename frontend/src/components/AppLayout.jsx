@@ -161,11 +161,20 @@ export default function AppLayout({ role }) {
     await logout();
     nav('/login', { replace: true });
   };
+  // A tap on any link in the menu closes it — also a link to the page already open, where the
+  // address does not change and the close-on-navigation effect alone would leave the menu open
+  // (that page then goes back to its top).
+  const closeOnLink = (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    setOpen(false);
+    if (a.origin === window.location.origin && a.pathname === window.location.pathname) window.scrollTo(0, 0);
+  };
 
   return (
     <div className="app">
       <div className={`sidebar-scrim${open ? ' open' : ''}`} onClick={() => setOpen(false)} />
-      <aside className={`sidebar${open ? ' open' : ''}`} aria-label={`${cfg.label} navigation`}>
+      <aside className={`sidebar${open ? ' open' : ''}`} aria-label={`${cfg.label} navigation`} onClick={closeOnLink}>
         <Brand light product={role !== 'admin'} to={role === 'admin' ? '/admin' : '/diary'} />
         <div className="sidebar__role"><ShieldCheck /> Signed in as {role === 'admin' || officeOnly ? user.roleLabel.toLowerCase() : 'advocate'}</div>
         <nav>

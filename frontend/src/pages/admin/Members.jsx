@@ -84,7 +84,7 @@ function ApprovalQueue({ onChange }) {
     <div className="card" style={{ marginBottom: 20 }}>
       <div className="card__head"><h3>Registrations awaiting approval <span className="badge badge--warn" style={{ marginLeft: 8 }}>{items.length}</span></h3><span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Step 1: Secretary recommends · Step 2: President (Super admin) gives final approval</span></div>
       <div className="table-wrap">
-        <table className="table table--stack">
+        <table className="table table--stack table--wide">
           <thead><tr><th>Applicant</th><th>Enrolment no.</th><th>Member since</th><th>Document</th><th>Stage</th><th className="right">Decision</th></tr></thead>
           <tbody>
             {items.map((p) => {
@@ -103,7 +103,7 @@ function ApprovalQueue({ onChange }) {
                   <td data-label="Stage">{p.stage === 'secretary'
                     ? <span className="badge badge--warn">1 · Awaiting Secretary</span>
                     : <><span className="badge badge--info">2 · Awaiting President</span><span className="sub">Recommended by {p.recommendedBy || 'Secretary'}{p.recommendedAt ? ` · ${p.recommendedAt}` : ''}</span></>}</td>
-                  <td data-label="" className="right" style={{ whiteSpace: 'nowrap' }}>
+                  <td data-label="" className="right">
                     {can('members.recommend') && <button className="btn btn--sm btn--ghost" disabled={busy === p.id} onClick={() => { setRejecting(p); setReason(''); }}><X /> Reject</button>}{' '}
                     {canAct
                       ? <button className="btn btn--sm btn--dark" disabled={busy === p.id} onClick={() => act(p, p.stage === 'secretary' ? 'recommend' : 'approve')}><Check /> {p.stage === 'secretary' ? 'Recommend' : 'Final approval'}</button>
@@ -332,7 +332,7 @@ export default function Members() {
           {(d) => (
             <>
               <div className="table-wrap">
-                <table className="table table--stack">
+                <table className="table table--stack table--wide">
                   <thead><tr><th>Member</th><th>Enrolment</th><th>Membership</th><th>Chamber</th><th>Subscription</th><th /></tr></thead>
                   <tbody>
                     {d.items.map((m) => (

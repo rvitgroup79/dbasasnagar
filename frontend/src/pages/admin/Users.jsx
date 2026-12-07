@@ -197,7 +197,7 @@ export default function Users() {
           <>
             <div className="card" style={{ marginBottom: 20 }}>
               <div className="table-wrap">
-                <table className="table table--stack">
+                <table className="table table--stack table--wide">
                   <thead><tr><th>User</th><th>Login</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
                   <tbody>
                     {users.map((u) => {

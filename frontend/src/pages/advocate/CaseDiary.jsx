@@ -121,7 +121,7 @@ export default function CaseDiary() {
 
         <Async state={casesQ}>{() => (
         <div className="table-wrap">
-          <table className="table table--stack">
+          <table className="table table--stack table--wide">
             <thead>
               <tr><th>Pr. Date</th><th>Court</th><th>Case title</th><th>Case status</th><th>Next date</th><th className="right">Actions</th></tr>
             </thead>

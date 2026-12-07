@@ -161,7 +161,7 @@ export default function Payments() {
             <div className="card__head"><h3>Payment history</h3><span className="muted">{inr(total)} paid this year</span></div>
             <Async state={mineQ}>{() => (
               <div className="table-wrap">
-                <table className="table table--stack">
+                <table className="table table--stack table--wide">
                   <thead><tr><th>Date</th><th>Period</th><th>Method</th><th className="right">Amount</th><th>Status</th><th /></tr></thead>
                   <tbody>
                     {payments.map((x) => (

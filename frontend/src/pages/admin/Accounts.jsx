@@ -264,7 +264,7 @@ export default function Accounts() {
           {(d) => (
             <>
               <div className="table-wrap">
-                <table className="table table--stack">
+                <table className="table table--stack table--wide">
                   <thead><tr><th>Date</th><th>Voucher</th><th>Head</th><th>Particulars</th><th>Mode</th><th className="right">Income</th><th className="right">Expenditure</th>{canManage && <th />}</tr></thead>
                   <tbody>
                     {d.items.map((r) => (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowLeft, Download, Eye, FileText, Loader2, MessageCircle, Printer, Search } from 'lucide-react';
@@ -31,6 +31,18 @@ export default function Notices() {
   const pages = data?.pages ?? 1;
   const go = (p) => { setPage(p); window.scrollTo({ top: 300 }); };
 
+  // On phones the categories are one row that scrolls sideways: keep the chosen one in view.
+  const chipsRef = useRef(null);
+  useEffect(() => {
+    const row = chipsRef.current;
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const chip = row.querySelector('[aria-pressed="true"]');
+    if (!chip) return;
+    const r = row.getBoundingClientRect();
+    const c = chip.getBoundingClientRect();
+    if (c.left < r.left || c.right > r.right) row.scrollLeft += c.left - r.left - (r.width - c.width) / 2;
+  }, [tag]);
+
   return (
     <>
       <PageHero
@@ -43,9 +55,11 @@ export default function Notices() {
       <NewsTabs />
       <section className="section--tight">
         <div className="wrap">
-          <div className="toolbar" style={{ marginBottom: 24 }}>
-            <div className="input-icon grow" style={{ maxWidth: 360 }}><Search /><input className="input" placeholder="Search by number or subject" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search notices" /></div>
-            {tags.map((t) => <button key={t} className="chip" aria-pressed={tag === t} onClick={() => setTag(t)}>{t}</button>)}
+          <div className="toolbar filter-toolbar" style={{ marginBottom: 24 }}>
+            <div className="input-icon grow"><Search /><input className="input" placeholder="Search by number or subject" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search notices" /></div>
+            <div className="chip-row" ref={chipsRef} role="group" aria-label="Category">
+              {tags.map((t) => <button key={t} className="chip" aria-pressed={tag === t} onClick={() => setTag(t)}>{t}</button>)}
+            </div>
             {res.loading && data && <Loader2 className="spin" size={16} aria-label="Updating" />}
           </div>
           {res.error && !data ? <ErrorState error={res.error} onRetry={res.reload} /> : !data ? <Loading label="Loading notices…" /> : (
@@ -107,8 +121,8 @@ export function NoticeDetail() {
   };
   return (
     <>
-      <PageHero crumbs={[{ label: 'Notices', to: '/notices' }, { label: n.no }]} eyebrow={`Notification no. ${n.no}`} title={n.title} />
-      <section className="section">
+      <PageHero className="page-hero--notice" crumbs={[{ label: 'Notices', to: '/notices' }, { label: n.no }]} eyebrow={`Notification no. ${n.no}`} title={n.title} />
+      <section className="section notice-page">
         <div className="wrap" style={{ maxWidth: 860 }}>
           <Link to="/notices" className="link-arrow" style={{ marginBottom: 20, color: 'var(--muted)' }}><ArrowLeft /> All notices</Link>
           <NoticeLetter n={n} />

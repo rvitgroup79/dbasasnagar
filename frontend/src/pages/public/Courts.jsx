@@ -122,7 +122,7 @@ export function Judges() {
       <section className="section--tight">
         <div className="wrap">
           <div className="officers-bar">
-            <div className="input-icon officers-bar__search"><Search /><input className="input" type="search" placeholder="Search by name, court, room or location…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search judicial officers" /></div>
+            <div className="input-icon officers-bar__search"><Search /><input className="input" type="search" placeholder="Search by name, court or room…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search judicial officers" /></div>
             <div className="station-tabs" role="group" aria-label="Court station">
               {tabs.map((t) => (
                 <button key={t} aria-pressed={station === t} onClick={() => setStation(t)}>
@@ -143,9 +143,11 @@ export function Judges() {
             <article className="head-judge">
               <div className="head-judge__frame"><OfficerPhoto o={head} className="head-judge__photo" /></div>
               <div className="head-judge__body">
-                <span className="head-judge__eyebrow">Head of the District Judiciary</span>
-                <h2>Hon'ble {head.name}</h2>
-                <p>{head.designation}, SAS Nagar</p>
+                <div className="head-judge__title">
+                  <span className="head-judge__eyebrow">Head of the District Judiciary</span>
+                  <h2>Hon'ble {head.name}</h2>
+                  <p>{head.designation}, SAS Nagar</p>
+                </div>
                 <div className="head-judge__meta">
                   {head.room && <span><Gavel /> Court Room {head.room}</span>}
                   {head.location && <span><MapPin /> {head.location}</span>}
@@ -193,7 +195,7 @@ export function Judges() {
             : <div className="officers-empty"><Gavel /><p>The list of judicial officers has not been published yet.</p></div>)}
           </>)}</Async>
 
-          <p className="officers-source"><Info /> As published on the <a href={officersSource} target="_blank" rel="noreferrer">District Court website</a>{officersUpdated ? <> — list as on {fmtDate(officersUpdated)}</> : null}. Updated by the Bar office after every transfer order.</p>
+          <p className="officers-source"><Info /><span>As published on the <a href={officersSource} target="_blank" rel="noreferrer">District Court website</a>{officersUpdated ? <> — list as on {fmtDate(officersUpdated)}</> : null}. Updated by the Bar office after every transfer order.</span></p>
         </div>
       </section>
     </>
@@ -225,15 +227,15 @@ export function LokAdalat() {
               <div className="card__head"><h3>Schedule {year}</h3><span className="muted">NALSA</span></div>
               <Async state={res}>{() => (lokAdalat.length === 0 ? <div className="empty"><CalendarDays /><p>The Lok Adalat schedule has not been published yet.</p></div> : (
               <div className="table-wrap">
-                <table className="table">
+                <table className="table table--stack lok-table">
                   <thead><tr><th>Sr. no.</th><th>Lok Adalat</th><th>Date</th><th>Status</th></tr></thead>
                   <tbody>
                     {lokAdalat.map((l, i) => (
                       <tr key={l.id}>
-                        <td className="mono">{i + 1}.</td>
-                        <td className="strong">{l.no} National Lok Adalat</td>
-                        <td className="mono">{fmtDate(l.date)} ({fmtDay(l.date)})</td>
-                        <td>{daysFrom(l.date) < 0 ? <span className="badge badge--ink">Held</span> : l === next ? <span className="badge badge--ok">Next</span> : <span className="badge badge--info">Scheduled</span>}</td>
+                        <td data-label="Sr. no." className="mono">{i + 1}.</td>
+                        <td data-label="Lok Adalat" className="strong">{l.no} National Lok Adalat</td>
+                        <td data-label="Date" className="mono">{fmtDate(l.date)} ({fmtDay(l.date)})</td>
+                        <td data-label="Status">{daysFrom(l.date) < 0 ? <span className="badge badge--ink">Held</span> : l === next ? <span className="badge badge--ok">Next</span> : <span className="badge badge--info">Scheduled</span>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -251,7 +253,7 @@ export function LokAdalat() {
             </div>
             <div className="card card__pad">
               <h3>How to refer a case</h3>
-              <ol className="rule-points" style={{ padding: 0 }}>
+              <ol className="rule-points lok-steps">
                 <li><span className="mono">1</span>Move an application before the court where the case is pending, or approach the DLSA for a pre-litigation matter.</li>
                 <li><span className="mono">2</span>The court refers the case to the Lok Adalat bench; both parties receive a notice.</li>
                 <li><span className="mono">3</span>An award passed on settlement is final — no appeal lies, and court fee paid is refunded.</li>

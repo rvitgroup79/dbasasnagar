@@ -9,6 +9,7 @@ import { api, formData, useApi } from '../../lib/api';
 import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { Loading, useToast } from '../../components/ui';
+import { site } from '../../config/site';
 
 function Visual({ quote, by }) {
   return (
@@ -20,6 +21,20 @@ function Visual({ quote, by }) {
         <span>{by}</span>
       </div>
     </aside>
+  );
+}
+
+/** The copyright line at the foot of the sign-in and register panels, as in the site footer. */
+function AuthLegal() {
+  return (
+    <footer className="auth__legal">
+      <p>© {new Date().getFullYear()} District Bar Association, S.A.S.{'\u00a0'}Nagar{'\u00a0'}(Mohali). All rights reserved.</p>
+      <nav aria-label="Legal">
+        <Link to="/sitemap">Site map</Link>
+        <Link to="/policies">Disclaimer &amp; privacy</Link>
+        <span>Designed by <a href={site.designer.href} target="_blank" rel="noreferrer">{site.designer.name}</a></span>
+      </nav>
+    </footer>
   );
 }
 
@@ -71,14 +86,15 @@ export function Login() {
       <Visual quote="Next dates, case history and the Bar's notices — ready before you reach the courts." by="Advocate e-Diary · District Bar Association, SAS Nagar" />
       <main className="auth__panel">
         <div className="auth__box">
-          <div className="auth__mobile-brand"><Brand /></div>
+          <div className="auth__mobile-brand"><Brand large /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Sign in</h1>
           <p>Use the enrolment number, mobile number or email registered with the Bar office.</p>
 
-          <div className="segmented" role="group" aria-label="Account type" style={{ marginBottom: 24, width: '100%' }}>
+          <div className="segmented auth-seg" role="group" aria-label="Account type" style={{ marginBottom: 24, width: '100%' }}>
             <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'advocate'} onClick={() => switchTo('advocate')}><User /> Advocate</button>
-            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'admin'} onClick={() => switchTo('admin')}><ShieldCheck /> Bar office (admin)</button>
+            {/* "(admin)" is left out on narrow phones, so the label stays on one line */}
+            <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'admin'} onClick={() => switchTo('admin')}><ShieldCheck /><span>Bar office<span className="auth-seg__extra"> (admin)</span></span></button>
           </div>
 
           <form onSubmit={submit} className="grid" style={{ gap: 18 }}>
@@ -102,10 +118,13 @@ export function Login() {
             <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={!token || busy}>
               <LogIn /> {busy ? 'Signing in…' : `Sign in to ${role === 'admin' ? 'admin panel' : 'Advocate Diary'}`}
             </button>
+            {/* Says why the button is still pale once the fields are filled */}
+            {!token && <p className="auth__hint">Tick “I'm not a robot” to sign in.</p>}
           </form>
 
           <p className="auth__switch">Not registered yet? <Link to="/register">Register as a member</Link></p>
         </div>
+        <AuthLegal />
       </main>
     </div>
   );
@@ -258,23 +277,23 @@ export function Register() {
       <Visual quote="One registration gives you the case diary, the directory listing and the Bar's WhatsApp notices." by="Membership is verified against the Bar Council enrolment register." />
       <main className="auth__panel">
         <div className="auth__box auth__box--wide">
-          <div className="auth__mobile-brand"><Brand /></div>
+          <div className="auth__mobile-brand"><Brand large /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Register as a member</h1>
           <p>The Secretary checks every registration, and the President gives the final approval. You can sign in once it is approved.</p>
 
           {/* maxLength values match the API's limits (backend/src/routes/auth.js registerSchema).
               noValidate: checkRegistration() shows every problem under its field, instead of the browser's one-at-a-time bubbles. */}
-          <form ref={formRef} onSubmit={submit} onInput={clearFieldError} noValidate>
+          <form ref={formRef} className="register-form" onSubmit={submit} onInput={clearFieldError} noValidate>
             <div className="form-grid">
               <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv.” — it is added to your name automatically.</span>}</div>
-              <div className="field"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/1234/2015" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
-              <div className="field"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+              <div className="field field--half"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/1234/2015" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
+              <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
               <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
               <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
               <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
-              <div className="field"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
-              <div className="field"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
+              <div className="field field--half"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
+              <div className="field field--half"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
               <div className="field"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber') || <span className="field__hint">Up to 20 characters.</span>}</div>
               <div className="field"><label htmlFor="r-area">Main practice area</label>
                 <select id="r-area" name="practiceArea" className="select" {...invalid('practiceArea')}>{areas.map((a) => <option key={a}>{a}</option>)}</select>
@@ -317,6 +336,7 @@ export function Register() {
           </form>
           <p className="auth__switch">Already registered? <Link to="/login">Sign in</Link></p>
         </div>
+        <AuthLegal />
       </main>
     </div>
   );
