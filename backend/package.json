@@ -17,6 +17,7 @@
     "db:seed:court-stations": "node prisma/seed-court-stations.js",
     "db:seed:court-groups": "node prisma/seed-court-groups.js",
     "db:seed:policies": "node prisma/seed-policies.js",
+    "db:seed:legal-links": "node prisma/seed-legal-links.js",
     "db:seed:admin": "node prisma/seed-admin.js",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",

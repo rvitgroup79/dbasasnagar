@@ -15,6 +15,7 @@ import { seedCourtGroups } from './seed-court-groups.js';
 import { seedCourtStations } from './seed-court-stations.js';
 import { seedCourts } from './seed-courts.js';
 import { seedFormCategories } from './seed-form-categories.js';
+import { seedLegalLinks } from './seed-legal-links.js';
 import { seedPlans } from './seed-plans.js';
 import { seedPolicies } from './seed-policies.js';
 import { seedPracticeAreas } from './seed-practice-areas.js';
@@ -56,6 +57,7 @@ async function main() {
   await seedCourtStations(); // stations for Admin → Judicial Officers (adds missing ones, keeps the rest)
   await seedCourtGroups(); // officer groups for Admin → Judicial Officers (adds missing ones, keeps the rest)
   await seedPolicies(); // Website policies page text (adds it if missing, keeps text already saved)
+  await seedLegalLinks(); // Legal Resources page links (adds them if the table is empty, keeps links already saved)
 
   const existing = await prisma.user.findUnique({ where: { username } });
   if (existing) {

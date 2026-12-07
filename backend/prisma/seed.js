@@ -6,6 +6,7 @@
 //   - the roles & permissions tables, including grants changed in the database
 //   - the practice areas table
 //   - the subscription plans table (amounts changed in the admin panel stay)
+//   - the legal links table (the Legal Resources page links, as edited in Admin → Legal Links)
 // Logins (password: SEED_PASSWORD, default Demo@1234):
 //   president / secretary / treasurer / office      → admin panel (a kept super admin replaces "president")
 //   P/1337/2015 (Adv. Harleen Kaur Gill)            → Advocate e-Diary
@@ -21,6 +22,7 @@ import { syncCourts } from '../src/services/courts.js';
 import { syncFormCategories } from '../src/services/formCategories.js';
 import { syncCourtStations } from '../src/services/courtStations.js';
 import { syncCourtGroups } from '../src/services/courtGroups.js';
+import { fillLegalLinks } from '../src/services/legalLinks.js';
 
 // SAMPLE data (copied from the original frontend design files).
 import * as association from './seed-data/association.js';
@@ -50,7 +52,7 @@ const d = (s) => (s ? toDate(s) : null);
 const stripAdv = (n) => n.replace(/^Adv\.\s*/, '');
 
 // What survives a re-seed (see the top of this file). Everything else is demo data.
-const KEEP_TABLES = ['_prisma_migrations', 'User', 'RoleDefinition', 'Permission', 'RolePermission', 'PracticeArea', 'SubscriptionPlan', 'Court', 'FormCategory', 'CourtStation', 'CourtGroup'];
+const KEEP_TABLES = ['_prisma_migrations', 'User', 'RoleDefinition', 'Permission', 'RolePermission', 'PracticeArea', 'SubscriptionPlan', 'Court', 'FormCategory', 'CourtStation', 'CourtGroup', 'LegalLink'];
 const KEEP_USERS = { role: 'PRESIDENT', enrolmentNo: null }; // super admin logins (not members)
 
 /** Empty every table except KEEP_TABLES, and remove every user except KEEP_USERS. Returns the kept users. */
@@ -78,6 +80,7 @@ async function main() {
   await syncFormCategories(prisma); // the demo forms use these categories
   await syncCourtStations(prisma); // the demo judicial officers use these stations
   await syncCourtGroups(prisma); // … and these groups
+  await fillLegalLinks(prisma); // the Legal Resources page links (only if the table is still empty)
   const hash = await bcrypt.hash(PASSWORD, 10);
 
   // ── Settings & plans ──

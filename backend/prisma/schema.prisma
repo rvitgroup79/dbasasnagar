@@ -405,6 +405,32 @@ model ContentBlock {
   updatedAt DateTime @updatedAt
 }
 
+/// Where a link is shown on the Legal Resources page (/resources).
+enum LegalLinkSection {
+  search // "Judgments & statutes" cards (a link to indiankanoon.org gets the search box)
+  courts // "Court portals & case status" cards
+  fees   // "Pay court fee online" cards
+  quick  // "All important links": plain lists under group headings
+}
+
+/// The links on the Legal Resources page, edited in Admin → Legal Links.
+/// Filled the first time by `npm run db:seed:legal-links` (src/config/legalLinks.js).
+model LegalLink {
+  id        Int              @id @default(autoincrement())
+  section   LegalLinkSection
+  group     String? // quick links: the heading it is listed under, e.g. "Legal services"
+  label     String
+  url       String
+  note      String? // cards: the line under the name
+  icon      String? // cards: the icon's name (one of LINK_ICONS in src/config/legalLinks.js)
+  sortOrder Int              @default(0) // order within the section (quick links: groups follow their first link)
+  active    Boolean          @default(true) // false = hidden from the website, kept in the admin panel
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([section, sortOrder])
+}
+
 // ── Subscriptions & payments ─────────────────────────────────
 
 enum PlanPeriod {

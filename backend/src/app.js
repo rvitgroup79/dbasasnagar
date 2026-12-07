@@ -12,6 +12,7 @@ import auth from './routes/auth.js';
 import diary from './routes/diary.js';
 import directory from './routes/directory.js';
 import judges from './routes/judges.js';
+import legalLinks from './routes/legalLinks.js';
 import me from './routes/me.js';
 import notices from './routes/notices.js';
 import payments, { razorpayWebhook } from './routes/payments.js';
@@ -48,6 +49,7 @@ export function createApp() {
   app.use('/api/diary', diary);
   app.use('/api/notices', notices);
   app.use('/api/judges', judges);
+  app.use('/api/legal-links', legalLinks); // the Legal Resources page links (Admin → Legal Links)
   app.use('/api/payments', payments);
   app.use('/api/admin', admin);
   app.use('/api', site); // events, gallery, holidays, lok-adalat, forms, content, settings, contact

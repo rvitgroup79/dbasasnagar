@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
-import { ADMIN_ROLES, PERMISSIONS, PERMISSION_INFO, ROLE_LABEL, ROLE_NOTE, can, permissionsFor } from '../../config/permissions.js';
+import { ADMIN_ROLES, PERMISSIONS, PERMISSION_INFO, ROLE_LABEL, ROLE_NOTE, can, defaultCan, permissionsFor } from '../../config/permissions.js';
 import { HttpError, ilike, notFound, paging, parse, zText } from '../../lib/http.js';
 import { addDays, financialYear, istDateTime, monthEnd, monthStart, toDate, today, ymd } from '../../lib/dates.js';
 import { membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
@@ -12,6 +12,7 @@ import { prisma } from '../../lib/prisma.js';
 import { requireAdmin, requirePermission } from '../../middleware/auth.js';
 import { logActivity } from '../../services/activity.js';
 import { mailEnabled } from '../../services/mail.js';
+import { loadPermissions, syncRolesAndPermissions } from '../../services/permissions.js';
 import { razorpayConfigured } from '../../services/payments.js';
 import { whatsappConfigured } from '../../services/whatsapp.js';
 import accounts from './accounts.js';
@@ -194,14 +195,79 @@ const userOut = (u) => ({
   status: u.status, last: u.lastLoginAt ? istDateTime(u.lastLoginAt) : 'Never',
 });
 
-router.get('/users', requirePermission('users.manage'), async (_req, res) => {
+// What each role can do. The President changes it for the Secretary, Treasurer and Office staff
+// (Admin Users → "What each role can do" → Edit permissions); the President always has everything.
+// "Admin users and roles" stays President-only: whoever has it can change roles — make someone
+// President, too — and so could give themselves every permission.
+const EDITABLE_ROLES = ['SECRETARY', 'TREASURER', 'OFFICE_STAFF'];
+const LOCKED_PERMISSIONS = ['users.manage'];
+const PERMISSION_KEYS = Object.keys(PERMISSIONS);
+const rolesOut = () => ADMIN_ROLES.map((r) => ({
+  id: r, label: ROLE_LABEL[r], note: ROLE_NOTE[r],
+  permissions: PERMISSION_KEYS.filter((p) => can(r, p)), // in force now (the database, else the defaults)
+  defaults: PERMISSION_KEYS.filter((p) => defaultCan(r, p)), // src/config/permissions.js, for "Reset to defaults"
+  editable: EDITABLE_ROLES.includes(r),
+}));
+
+router.get('/users', requirePermission('users.manage'), async (req, res) => {
   const rows = await prisma.user.findMany({ where: { role: { in: ADMIN_ROLES } }, orderBy: [{ role: 'desc' }, { name: 'asc' }] });
   res.json({
     users: rows.map(userOut),
-    roles: ADMIN_ROLES.map((r) => ({ id: r, label: ROLE_LABEL[r], note: ROLE_NOTE[r], permissions: Object.keys(PERMISSIONS).filter((p) => can(r, p)) })),
+    roles: rolesOut(),
     // Every permission, in config order, for the "What each role can do" table.
-    permissions: Object.keys(PERMISSIONS).map((id) => ({ id, ...PERMISSION_INFO[id] })),
+    permissions: PERMISSION_KEYS.map((id) => ({ id, ...PERMISSION_INFO[id], locked: LOCKED_PERMISSIONS.includes(id) })),
+    canEditPermissions: req.user.role === 'PRESIDENT',
   });
+});
+
+/**
+ * Save what the Secretary, Treasurer and Office staff can do: { grants: { SECRETARY: [keys], TREASURER: [...], OFFICE_STAFF: [...] } },
+ * each role's full list. President only. Takes effect at once (other API processes within a minute);
+ * a locked permission keeps its current grants whatever is sent.
+ */
+router.put('/roles/permissions', requirePermission('users.manage'), async (req, res) => {
+  if (req.user.role !== 'PRESIDENT') throw new HttpError(403, 'Only the President can change what each role can do.');
+  const keys = z.array(z.enum(PERMISSION_KEYS, { error: 'Unknown permission.' })).max(PERMISSION_KEYS.length);
+  const { grants } = parse(z.object({ grants: z.object(Object.fromEntries(EDITABLE_ROLES.map((r) => [r, keys]))) }), req.body);
+
+  // Grants link to the Permission and RoleDefinition rows: if the seeder has not filled them yet
+  // (an empty database runs on the defaults), add them first — with the default grants.
+  const [permsIn, rolesIn] = await Promise.all([
+    prisma.permission.count({ where: { key: { in: PERMISSION_KEYS } } }),
+    prisma.roleDefinition.count({ where: { role: { in: ADMIN_ROLES } } }),
+  ]);
+  if (permsIn < PERMISSION_KEYS.length || rolesIn < ADMIN_ROLES.length) await syncRolesAndPermissions(prisma);
+
+  const current = await prisma.rolePermission.findMany({ where: { role: { in: EDITABLE_ROLES } }, select: { role: true, permissionKey: true } });
+  const has = new Set(current.map((g) => `${g.role}|${g.permissionKey}`));
+  const add = [];
+  const remove = [];
+  for (const role of EDITABLE_ROLES) {
+    const want = new Set(grants[role]);
+    for (const key of PERMISSION_KEYS) {
+      if (LOCKED_PERMISSIONS.includes(key)) continue;
+      const now = has.has(`${role}|${key}`);
+      if (want.has(key) && !now) add.push({ role, permissionKey: key });
+      if (!want.has(key) && now) remove.push({ role, permissionKey: key });
+    }
+  }
+  if (add.length || remove.length) {
+    await prisma.$transaction([
+      ...(remove.length ? [prisma.rolePermission.deleteMany({ where: { OR: remove } })] : []),
+      ...(add.length ? [prisma.rolePermission.createMany({ data: add, skipDuplicates: true })] : []),
+    ]);
+    await loadPermissions(); // in force now in this API process
+    // "Secretary: + Post notices, − View income and expenses; Treasurer: …"
+    const detail = EDITABLE_ROLES.map((role) => {
+      const parts = [
+        ...add.filter((g) => g.role === role).map((g) => `+ ${PERMISSION_INFO[g.permissionKey].label}`),
+        ...remove.filter((g) => g.role === role).map((g) => `− ${PERMISSION_INFO[g.permissionKey].label}`),
+      ];
+      return parts.length ? `${ROLE_LABEL[role]}: ${parts.join(', ')}` : null;
+    }).filter(Boolean).join('; ');
+    await logActivity(req, { module: 'Admin users', action: 'Changed role permissions', detail });
+  }
+  res.json({ changed: add.length + remove.length, roles: rolesOut() });
 });
 
 /** Give an existing member an admin role (e.g. new Secretary after elections), or take it away (role ADVOCATE). */
