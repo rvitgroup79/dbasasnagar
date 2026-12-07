@@ -1222,3 +1222,77 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .visit .form-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .visit .form-actions .btn { width: 100%; justify-content: center; }
 }
+
+/* ── Admin → Legal Links ───────────────────────────────── */
+.legal-links__tools { display: inline-flex; gap: 2px; justify-content: flex-end; white-space: nowrap; }
+.legal-links__tools .btn { width: 34px; height: 34px; }
+.legal-links__icon { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--sandstone-50); color: var(--sandstone); }
+.legal-links__icon svg { width: 17px; height: 17px; }
+.legal-links td:first-child { min-width: 220px; }
+.legal-links tr.is-hidden td:not(:last-child) > * { opacity: 0.55; } /* hidden links greyed (the buttons stay clear) */
+.legal-links tr.is-hidden td:nth-last-child(2) > * { opacity: 1; } /* … but not their "Hidden" badge */
+.legal-links tbody tr.legal-links__group,
+.legal-links tbody tr.legal-links__group:hover { background: var(--paper-2); }
+.legal-links tr.legal-links__group td { padding-top: 8px; padding-bottom: 8px; font-size: var(--fs-sm); }
+
+/* Icon picker in the Add / Edit link form */
+.icon-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.icon-pick legend { padding: 0; margin-bottom: 6px; }
+.icon-pick__list { display: flex; flex-wrap: wrap; gap: 8px; }
+.icon-pick__opt { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 10px; background: var(--white); color: var(--ink-2); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.icon-pick__opt svg { width: 20px; height: 20px; }
+.icon-pick__opt:hover { border-color: var(--ink-2); }
+.icon-pick__opt:has(input:checked) { border-color: var(--sandstone); background: var(--sandstone-50); color: var(--sandstone); box-shadow: inset 0 0 0 1px var(--sandstone); }
+.icon-pick__opt:has(input:focus-visible) { outline: 2px solid var(--sandstone); outline-offset: 2px; }
+
+@media (max-width: 720px) {
+  /* Stacked rows: the link on the left, a group heading as a band with its buttons on the right */
+  .table--stack.legal-links td:first-child { min-width: 0; text-align: left; }
+  .table--stack.legal-links tr.legal-links__group { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; }
+  .table--stack.legal-links tr.legal-links__group td { padding: 0; text-align: left; }
+  /* A link: name, then its note full width under it, then the status badge and the buttons on one line */
+  .table--stack.legal-links tr:not(.legal-links__group) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; align-items: center; }
+  .table--stack.legal-links tr:not(.legal-links__group) > td { grid-column: 1 / -1; }
+  .table--stack.legal-links tr:not(.legal-links__group) > td:nth-last-child(2) { grid-column: 1; justify-content: flex-start; }
+  .table--stack.legal-links tr:not(.legal-links__group) > td:last-child { grid-column: 2; }
+  .table--stack.legal-links td:nth-last-child(2)::before { display: none; } /* "Status": the badge says it */
+  .table--stack.legal-links td[data-label='Line under the name'] { display: block; text-align: left; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
+  .table--stack.legal-links td[data-label='Line under the name']::before { display: none; }
+  .table--stack.legal-links .legal-links__icon ~ * { min-width: 0; }
+  .table--stack.legal-links tr:has(.legal-links__icon) td[data-label='Line under the name'] { padding-left: 46px; } /* lined up with the name, past the icon */
+}
+
+/* ── Admin Users → What each role can do → Edit permissions ── */
+.perm-table td.perm-table__cell { text-align: center; }
+.perm-table td.perm-table__cell.is-changed { background: var(--sandstone-50); } /* ticked or unticked, not saved yet */
+.perm-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; cursor: pointer; }
+.perm-toggle:hover { background: var(--paper-2); }
+.perm-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--sandstone); cursor: pointer; }
+.perm-table .sub svg { display: inline-block; margin: 0 3px 0 0; vertical-align: -1px; }
+/* The save bar (like Site Settings): stays at the bottom of the screen while editing */
+.perm-edit-bar {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 24px; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(6px);
+  border-top: 1px solid var(--line); border-radius: 0 0 var(--r-lg) var(--r-lg); box-shadow: 0 -6px 18px rgba(26, 30, 35, 0.06);
+}
+.perm-edit-bar__count { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--muted); }
+.perm-edit-bar__count:has(i) { color: var(--warn); font-weight: 600; }
+.perm-edit-bar__count i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.perm-edit-bar__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+@media (max-width: 640px) {
+  /* Phones: the permission names stay readable and in view while the role columns scroll sideways */
+  .perm-table th:first-child,
+  .perm-table tr:not(.perm-table__group) > td:first-child { position: sticky; left: 0; z-index: 1; min-width: 150px; background: var(--white); }
+  /* its lines drawn inside (a fixed cell's background would cover the table's own borders) */
+  .perm-table th:first-child, .perm-table tr:not(.perm-table__group) > td:first-child { box-shadow: inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line); }
+  .perm-table tbody tr:last-child > td:first-child { box-shadow: inset -1px 0 0 var(--line); }
+  .perm-table thead th:first-child { background: var(--paper); }
+  .perm-table__group-name { position: sticky; left: 16px; } /* the group heading stays in view too */
+  .perm-table th.perm-table__role { min-width: 112px; }
+}
+@media (max-width: 560px) {
+  .perm-edit-bar { padding: 12px 16px; }
+  .perm-edit-bar__actions { width: 100%; }
+  .perm-edit-bar__actions .btn { flex: 1 1 auto; justify-content: center; }
+}

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Ban, Check, KeyRound, Minus, Plus, RotateCcw, Search, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { Ban, Check, KeyRound, Lock, Minus, Pencil, Plus, RotateCcw, Save, Search, ShieldCheck, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
@@ -7,8 +7,16 @@ import { AppHead, Async, Drawer, StatusBadge, useConfirm, useToast } from '../..
 import { PersonPhoto } from '../../components/PersonCard';
 import { TempPasswordModal } from './Members';
 
-/** "What each role can do": roles, notes and permissions all come from the API (backend/src/config/permissions.js). */
-function PermissionTable({ roles, permissions = [] }) {
+/**
+ * "What each role can do": roles, notes and permissions all come from the API (the database, with the
+ * defaults in backend/src/config/permissions.js). The President can change the Secretary, Treasurer and
+ * Office staff columns: Edit permissions → tick → Save. The President always has everything.
+ */
+function PermissionTable({ roles, permissions = [], canEdit, onSaved }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [draft, setDraft] = useState(null); // while editing: { ROLE: Set of permission ids } for the editable roles
+  const [busy, setBusy] = useState(false);
   // An API older than this page sends no permission list: keep the section, say why it is empty.
   if (!permissions.length) {
     return (
@@ -25,9 +33,66 @@ function PermissionTable({ roles, permissions = [] }) {
     if (g) g.items.push(p);
     else groups.push({ name: p.group, items: [p] });
   });
+
+  const editing = Boolean(draft);
+  const editable = roles.filter((r) => r.editable);
+  const canChange = (r, p) => editing && r.editable && !p.locked;
+  const allowed = (r, p) => (canChange(r, p) ? draft[r.id].has(p.id) : r.permissions.includes(p.id));
+  const isChanged = (r, p) => canChange(r, p) && allowed(r, p) !== r.permissions.includes(p.id);
+  const changes = editing ? editable.flatMap((r) => permissions.filter((p) => isChanged(r, p)).map((p) => ({ r, p, on: allowed(r, p) }))) : [];
+  const n = (k) => `${k} ${k === 1 ? 'change' : 'changes'}`;
+
+  const begin = () => setDraft(Object.fromEntries(editable.map((r) => [r.id, new Set(r.permissions)])));
+  const flip = (r, p) => setDraft((d) => {
+    const next = new Set(d[r.id]);
+    if (next.has(p.id)) next.delete(p.id); else next.add(p.id);
+    return { ...d, [r.id]: next };
+  });
+  // The defaults (backend/src/config/permissions.js), ticked for review: nothing is saved until "Save".
+  const toDefaults = () => setDraft(Object.fromEntries(editable.map((r) => [r.id, new Set(r.defaults)])));
+  const cancel = async () => {
+    if (changes.length && !(await confirm({ title: 'Discard your changes?', message: `${n(changes.length)} not saved will be lost.`, confirmLabel: 'Discard', danger: true }))) return;
+    setDraft(null);
+  };
+  const save = async () => {
+    const byRole = editable.map((r) => ({ r, items: changes.filter((c) => c.r.id === r.id) })).filter((x) => x.items.length);
+    const ok = await confirm({
+      title: `Save ${n(changes.length)}?`,
+      message: (
+        <>
+          {byRole.map(({ r, items }) => (
+            <Fragment key={r.id}><strong>{r.label}:</strong> {items.map((c) => `${c.on ? '+' : '−'} ${c.p.label}`).join(', ')}<br /></Fragment>
+          ))}
+          <br />This applies at once. Anyone already signed in with these roles sees the change in their menu after reloading the page.
+        </>
+      ),
+      confirmLabel: 'Save',
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await api.put('/admin/roles/permissions', { grants: Object.fromEntries(editable.map((x) => [x.id, [...draft[x.id]]])) });
+      toast(r.changed ? `Permissions saved (${n(r.changed)}).` : 'Nothing to save — the permissions were already like this.');
+      setDraft(null);
+      onSaved();
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="card">
-      <div className="card__head"><h3>What each role can do</h3></div>
+    <div className={`card perm-card${editing ? ' is-editing' : ''}`}>
+      <div className="card__head">
+        <div>
+          <h3>What each role can do</h3>
+          {editing
+            ? <span className="muted">Tick what the Secretary, Treasurer and Office staff may do. The President always has everything.</span>
+            : !canEdit && <span className="muted">Only the President can change these.</span>}
+        </div>
+        {canEdit && !editing && <button className="btn btn--sm" onClick={begin}><Pencil /> Edit permissions</button>}
+      </div>
       <div className="table-wrap">
         <table className="table perm-table">
           <thead>
@@ -39,13 +104,17 @@ function PermissionTable({ roles, permissions = [] }) {
           <tbody>
             {groups.map((g) => (
               <Fragment key={g.name}>
-                <tr className="perm-table__group"><td colSpan={roles.length + 1}>{g.name}</td></tr>
+                <tr className="perm-table__group"><td colSpan={roles.length + 1}><span className="perm-table__group-name">{g.name}</span></td></tr>
                 {g.items.map((p) => (
                   <tr key={p.id}>
-                    <td>{p.label}</td>
+                    <td>{p.label}{editing && p.locked && <span className="sub"><Lock size={11} /> Stays with the President: it lets a role change anyone’s access</span>}</td>
                     {roles.map((r) => (
-                      <td key={r.id} style={{ textAlign: 'center' }}>
-                        {r.permissions.includes(p.id)
+                      <td key={r.id} className={`perm-table__cell${isChanged(r, p) ? ' is-changed' : ''}`}>
+                        {canChange(r, p) ? (
+                          <label className="perm-toggle" title={`${r.label}: ${p.label}`}>
+                            <input type="checkbox" checked={allowed(r, p)} disabled={busy} onChange={() => flip(r, p)} aria-label={`${r.label}: ${p.label}`} />
+                          </label>
+                        ) : allowed(r, p)
                           ? <Check size={16} color="var(--ok)" aria-label={`${r.label}: allowed`} />
                           : <Minus size={16} color="var(--faint)" aria-label={`${r.label}: not allowed`} />}
                       </td>
@@ -57,6 +126,17 @@ function PermissionTable({ roles, permissions = [] }) {
           </tbody>
         </table>
       </div>
+      {editing && (
+        // Stays at the bottom of the screen while the table scrolls.
+        <div className="perm-edit-bar">
+          <span className="perm-edit-bar__count">{changes.length ? <><i aria-hidden="true" /> {n(changes.length)} not saved</> : 'No changes yet'}</span>
+          <div className="perm-edit-bar__actions">
+            <button className="btn btn--sm btn--ghost" onClick={toDefaults} disabled={busy}><RotateCcw /> Reset to defaults</button>
+            <button className="btn btn--sm" onClick={cancel} disabled={busy}>Cancel</button>
+            <button className="btn btn--sm btn--primary" onClick={save} disabled={busy || !changes.length}><Save /> {busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -193,7 +273,7 @@ export default function Users() {
       <AppHead title="Admin Users" sub="Who can sign in to the admin panel, and what each role can do."
         actions={<button className="btn btn--primary" onClick={() => setAdding(true)} disabled={!q.data}><UserPlus /> Add admin user</button>} />
       <Async state={q}>
-        {({ users, roles, permissions }) => (
+        {({ users, roles, permissions, canEditPermissions }) => (
           <>
             <div className="card" style={{ marginBottom: 20 }}>
               <div className="table-wrap">
@@ -235,7 +315,7 @@ export default function Users() {
                 </table>
               </div>
             </div>
-            <PermissionTable roles={roles} permissions={permissions} />
+            <PermissionTable roles={roles} permissions={permissions} canEdit={canEditPermissions} onSaved={q.reload} />
             {adding && (
               <AddUser roles={roles} onClose={() => setAdding(false)}
                 onCreated={(r) => { setAdding(false); setTemp({ title: 'Admin user added — temporary password', who: `${r.user.name} · login ${r.user.login}`, password: r.temporaryPassword }); q.reload(); }}

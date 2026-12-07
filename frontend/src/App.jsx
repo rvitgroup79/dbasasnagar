@@ -43,6 +43,7 @@ const Subscriptions = lazy(() => import('./pages/admin/Subscriptions'));
 const Accounts = lazy(() => import('./pages/admin/Accounts'));
 const AdminHolidays = lazy(() => import('./pages/admin/Holidays'));
 const AdminForms = lazy(() => import('./pages/admin/FormsAdmin'));
+const AdminLegalLinks = lazy(() => import('./pages/admin/LegalLinks'));
 const AdminEvents = lazy(() => import('./pages/admin/EventsAdmin'));
 const AdminGallery = lazy(() => import('./pages/admin/GalleryAdmin'));
 const AdminCourts = lazy(() => import('./pages/admin/CourtsAdmin'));
@@ -127,6 +128,7 @@ export default function App() {
           <Route path="courts" element={<AdminCourts />} />
           <Route path="holidays" element={<AdminHolidays />} />
           <Route path="forms" element={<AdminForms />} />
+          <Route path="legal-links" element={<AdminLegalLinks />} />
           <Route path="content" element={<Content />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="etickets" element={<ETickets />} />

@@ -71,6 +71,7 @@ const NAV = {
           { to: '/admin/courts', label: 'Judicial Officers & Leave', icon: Gavel, perm: 'judges.edit' },
           { to: '/admin/holidays', label: 'Court Holidays', icon: CalendarDays, perm: 'calendar.edit' },
           { to: '/admin/forms', label: 'Forms (PDF)', icon: FileText, perm: 'calendar.edit' },
+          { to: '/admin/legal-links', label: 'Legal Links', icon: Globe, perm: 'content.edit' },
         ],
       },
       {

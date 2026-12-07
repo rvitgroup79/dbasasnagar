@@ -51,7 +51,8 @@ export const site = {
     import.meta.env.VITE_RECAPTCHA_SITE_KEY || '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI',
 };
 
-// External links used across the site (homepage, resources, footer).
+// External links used by the homepage quick links and the footer. The Legal Resources page
+// (/resources) has its own list in the database, edited in Admin → Legal Links.
 export const links = {
   highCourt: { label: 'Punjab & Haryana High Court', href: 'https://highcourtchd.gov.in/', note: 'Cause lists, case status and orders' },
   districtCourt: { label: 'District Court, SAS Nagar', href: 'https://sasnagar.dcourts.gov.in/', note: 'eCourts district portal for Mohali' },
@@ -66,44 +67,3 @@ export const links = {
   indiaCode: { label: 'India Code', href: 'https://www.indiacode.nic.in/', note: 'Official repository of central & state Acts' },
   barCouncil: { label: 'Bar Council of Punjab & Haryana', href: 'https://bcph.co.in/', note: 'Enrolment, ID cards and council notices' },
 };
-
-// Grouped quick links (homepage footer band and Legal Resources page).
-export const linkGroups = [
-  {
-    title: 'Judicial institutions',
-    items: [
-      ['Supreme Court of India', 'https://www.sci.gov.in/'],
-      ['Punjab & Haryana High Court', 'https://highcourtchd.gov.in/'],
-      ['District Court, SAS Nagar', 'https://sasnagar.dcourts.gov.in/'],
-      ['eCourts Services', 'https://services.ecourts.gov.in/'],
-      ['e-Jagriti — Consumer Commissions', 'https://e-jagriti.gov.in/'],
-      ['National Judicial Data Grid', 'https://njdg.ecourts.gov.in/'],
-      ['Chandigarh Judicial Academy', 'https://cja.gov.in/'],
-    ],
-  },
-  {
-    title: 'Legal services',
-    items: [
-      ['National Legal Services Authority', 'https://nalsa.gov.in/'],
-      ['Punjab State Legal Services Authority', 'https://pulsa.punjab.gov.in/'],
-      ['Haryana State Legal Services Authority', 'https://haryana.nalsa.gov.in/'],
-    ],
-  },
-  {
-    title: 'Bar councils & associations',
-    items: [
-      ['Bar Council of India', 'https://www.barcouncilofindia.org/'],
-      ['Bar Council of Punjab & Haryana', 'https://bcph.co.in/'],
-      ['District Bar Association, Chandigarh', 'https://dbachd.com/'],
-    ],
-  },
-  {
-    title: 'Research & payments',
-    items: [
-      ['Indian Kanoon', 'https://indiankanoon.org/'],
-      ['India Code (bare acts)', 'https://www.indiacode.nic.in/'],
-      ['e-Court Fee (SHCIL)', 'https://www.shcilestamp.com/'],
-      ['eCourts ePay', 'https://pay.ecourts.gov.in/'],
-    ],
-  },
-];

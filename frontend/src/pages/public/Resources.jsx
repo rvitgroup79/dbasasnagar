@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { ArrowUpRight, BookMarked, Gavel, IndianRupee, Landmark, Scale, Search } from 'lucide-react';
-import { linkGroups, links } from '../../config/site';
-import { PageHero } from '../../components/ui';
+import { ArrowUpRight, Globe } from 'lucide-react';
+import { useApi } from '../../lib/api';
+import { LINK_SECTIONS, byGroup, host, isKanoon, linkIcon } from '../../config/legalLinks';
+import { Async, PageHero } from '../../components/ui';
 
-const host = (h) => new URL(h).host.replace('www.', '');
+// Links from the database (Admin → Legal Links). A section with no links shown is left out.
+const CARD_MIN_HEIGHT = { courts: 190, fees: 180 };
 
 export default function Resources() {
-  const [q, setQ] = useState('');
-  const searchKanoon = (e) => {
-    e.preventDefault();
-    if (q.trim()) window.open(`https://indiankanoon.org/search/?formInput=${encodeURIComponent(q.trim())}`, '_blank', 'noopener');
-  };
+  const res = useApi('/legal-links');
+  const sections = LINK_SECTIONS
+    .map((s) => ({ ...s, links: (res.data ?? []).filter((l) => l.section === s.key) }))
+    .filter((s) => s.links.length);
 
   return (
     <>
@@ -22,90 +23,70 @@ export default function Resources() {
         photo="/images/high-court-chandigarh.webp"
       />
 
-      <section className="section--tight">
-        <div className="wrap">
-          <div className="section-head"><div><div className="eyebrow">Legal search</div><h2>Judgments &amp; statutes</h2></div></div>
-          <div className="res-feature">
-            <div className="card res-card res-card--dark">
-              <span className="res-card__icon"><Search /></span>
-              <h3>Indian Kanoon</h3>
-              <p>Free search across Supreme Court, High Court and tribunal judgments, and central Acts.</p>
-              <form className="kanoon-search" onSubmit={searchKanoon}>
-                <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. section 138 NI Act presumption" aria-label="Search Indian Kanoon" />
-                <button className="btn btn--primary" type="submit">Search</button>
-              </form>
-              <a className="mono" href={links.indianKanoon.href} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>indiankanoon.org ↗</a>
-            </div>
-            <a className="card res-card" href={links.supremeCourt.href} target="_blank" rel="noreferrer">
-              <ArrowUpRight className="ext" />
-              <span className="res-card__icon"><Scale /></span>
-              <h3>Supreme Court of India</h3>
-              <p>Judgments, daily orders, cause lists and case status from the Supreme Court.</p>
-              <span className="mono">{host(links.supremeCourt.href)}</span>
-            </a>
-            <a className="card res-card" href={links.indiaCode.href} target="_blank" rel="noreferrer">
-              <ArrowUpRight className="ext" />
-              <span className="res-card__icon"><BookMarked /></span>
-              <h3>India Code</h3>
-              <p>Official, up-to-date text of central and state Acts, rules and notifications.</p>
-              <span className="mono">{host(links.indiaCode.href)}</span>
-            </a>
+      {sections.length === 0 ? (
+        <section className="section--tight">
+          <div className="wrap">
+            <Async state={res}>{() => <div className="empty"><Globe /><p>No links have been published yet.</p></div>}</Async>
           </div>
-        </div>
-      </section>
-
-      <section className="section--tight section--paper2">
-        <div className="wrap">
-          <div className="section-head"><div><div className="eyebrow">Courts</div><h2>Court portals &amp; case status</h2></div></div>
-          <div className="res-feature">
-            {[
-              [links.highCourt, Landmark],
-              [links.districtCourt, Gavel],
-              [links.ecourts, Search],
-              [links.njdg, BookMarked],
-              [links.dbaChd, Scale],
-            ].map(([l, Icon]) => (
-              <a key={l.href} className="card res-card" href={l.href} target="_blank" rel="noreferrer" style={{ minHeight: 190 }}>
-                <ArrowUpRight className="ext" />
-                <span className="res-card__icon"><Icon /></span>
-                <h3>{l.label}</h3>
-                <p>{l.note}</p>
-                <span className="mono">{host(l.href)}</span>
-              </a>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section--tight">
-        <div className="wrap">
-          <div className="section-head"><div><div className="eyebrow">Court fee</div><h2>Pay court fee online</h2><p>Punjab accepts e-court fee through Stock Holding Corporation of India (SHCIL). eCourts ePay covers fines and deposits.</p></div></div>
-          <div className="res-feature">
-            {[links.courtFee, links.ePay].map((l) => (
-              <a key={l.href} className="card res-card" href={l.href} target="_blank" rel="noreferrer" style={{ minHeight: 180 }}>
-                <ArrowUpRight className="ext" />
-                <span className="res-card__icon"><IndianRupee /></span>
-                <h3>{l.label}</h3>
-                <p>{l.note}</p>
-                <span className="mono">{host(l.href)}</span>
-              </a>
-            ))}
-          </div>
-        </div>
-      </section>
-      <section className="section--tight section--paper2">
-        <div className="wrap">
-          <div className="section-head"><div><div className="eyebrow">Quick links</div><h2>All important links</h2></div></div>
-          <div className="link-groups" style={{ marginTop: 0 }}>
-            {linkGroups.map((g) => (
-              <div key={g.title}>
-                <h4>{g.title}</h4>
-                <ul>{g.items.map(([l, h]) => <li key={h}><a href={h} target="_blank" rel="noreferrer">{l} <ArrowUpRight /></a></li>)}</ul>
+        </section>
+      ) : sections.map((s, i) => (
+        <section key={s.key} className={`section--tight${i % 2 ? ' section--paper2' : ''}`}>
+          <div className="wrap">
+            <div className="section-head"><div><div className="eyebrow">{s.eyebrow}</div><h2>{s.name}</h2>{s.intro && <p>{s.intro}</p>}</div></div>
+            {s.cards ? (
+              <div className="res-feature">
+                {s.links.map((l) => (s.key === 'search' && isKanoon(l.url)
+                  ? <KanoonCard key={l.id} link={l} />
+                  : <LinkCard key={l.id} link={l} minHeight={CARD_MIN_HEIGHT[s.key]} />))}
               </div>
-            ))}
+            ) : (
+              <div className="link-groups" style={{ marginTop: 0 }}>
+                {byGroup(s.links).map((g) => (
+                  <div key={g.title}>
+                    <h4>{g.title}</h4>
+                    <ul>{g.items.map((l) => <li key={l.id}><a href={l.url} target="_blank" rel="noreferrer">{l.label} <ArrowUpRight /></a></li>)}</ul>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-      </section>
+        </section>
+      ))}
     </>
+  );
+}
+
+function LinkCard({ link: l, minHeight }) {
+  const Icon = linkIcon(l.icon);
+  return (
+    <a className="card res-card" href={l.url} target="_blank" rel="noreferrer" style={minHeight ? { minHeight } : undefined}>
+      <ArrowUpRight className="ext" />
+      <span className="res-card__icon"><Icon /></span>
+      <h3>{l.label}</h3>
+      {l.note && <p>{l.note}</p>}
+      <span className="mono">{host(l.url)}</span>
+    </a>
+  );
+}
+
+/** The Indian Kanoon card: a search box that opens the results on indiankanoon.org. */
+function KanoonCard({ link: l }) {
+  const [q, setQ] = useState('');
+  const Icon = linkIcon(l.icon);
+  const search = (e) => {
+    e.preventDefault();
+    if (q.trim()) window.open(`https://indiankanoon.org/search/?formInput=${encodeURIComponent(q.trim())}`, '_blank', 'noopener');
+  };
+  return (
+    <div className="card res-card res-card--dark">
+      <span className="res-card__icon"><Icon /></span>
+      <h3>{l.label}</h3>
+      {l.note && <p>{l.note}</p>}
+      <form className="kanoon-search" onSubmit={search}>
+        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. section 138 NI Act presumption" aria-label="Search Indian Kanoon" />
+        <button className="btn btn--primary" type="submit">Search</button>
+      </form>
+      <a className="mono" href={l.url} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>{host(l.url)} ↗</a>
+    </div>
   );
 }
