@@ -6,6 +6,7 @@ import DateInput from '../../components/DateInput';
 import Recaptcha from '../../components/Recaptcha';
 import { inr, iso, today } from '../../lib/dates';
 import { api, formData, useApi } from '../../lib/api';
+import { plainName } from '../../lib/format';
 import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { Loading, useToast } from '../../components/ui';
@@ -142,7 +143,7 @@ function checkRegistration(f, { file, token }) {
   const thisYear = today().getFullYear();
 
   if (!v('name')) e.name = 'Enter your full name.';
-  else if (!v('name').replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim()) e.name = 'Enter your name without “Adv.”';
+  else if (!plainName(v('name'))) e.name = 'Enter your name without “Adv” — it is added after your name.';
   if (!v('enrolmentNo')) e.enrolmentNo = 'Enter your enrolment number.';
 
   const year = v('enrolmentYear');
@@ -286,7 +287,7 @@ export function Register() {
               noValidate: checkRegistration() shows every problem under its field, instead of the browser's one-at-a-time bubbles. */}
           <form ref={formRef} className="register-form" onSubmit={submit} onInput={clearFieldError} noValidate>
             <div className="form-grid">
-              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv.” — it is added to your name automatically.</span>}</div>
+              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
               <div className="field field--half"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/1234/2015" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
               <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
               <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>

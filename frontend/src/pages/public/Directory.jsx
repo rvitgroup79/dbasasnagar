@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { LayoutGrid, List, Loader2, Lock, Mail, MapPin, Phone, Search, X } from 'lucide-react';
 import { qs, useApi } from '../../lib/api';
+import { adv } from '../../lib/format';
 import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { ErrorState, Loading, PageHero } from '../../components/ui';
@@ -122,7 +123,7 @@ export default function Directory() {
                   <article key={m.id} className="member-card dir-card">
                     <PersonPhoto name={m.name} photo={m.photo} className="dir-card__photo" />
                     <div className="dir-card__body">
-                      <h3><Link to={`/directory/${m.id}`} className="plain-link">Adv. {m.name}</Link></h3>
+                      <h3><Link to={`/directory/${m.id}`} className="plain-link">{adv(m.name)}</Link></h3>
                       <p className="dir-card__enrol">{m.enrolment}</p>
                       <ul className="dir-card__info">
                         {m.email && <li><Mail /><a href={`mailto:${m.email}`}>{m.email}</a></li>}
@@ -144,7 +145,7 @@ export default function Directory() {
                           <td data-label="">
                             <div className="member-cell">
                               <PersonPhoto name={m.name} photo={m.photo} className="mini-portrait" />
-                              <Link className="row-link" to={`/directory/${m.id}`}>Adv. {m.name}</Link>
+                              <Link className="row-link" to={`/directory/${m.id}`}>{adv(m.name)}</Link>
                             </div>
                           </td>
                           <td data-label="Enrolment" className="mono">{m.enrolment}</td>

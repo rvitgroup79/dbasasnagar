@@ -7,6 +7,13 @@ import { Async, PageHero } from '../../components/ui';
 const crumbs = (label) => [{ label: 'Legal Resources', to: '/resources' }, { label }];
 
 const HEAD_GROUP = 'District and Sessions Judge';
+// Court stations kept off the List of Judicial Officers for now (only SAS Nagar, Mohali, is shown).
+// Their officers stay in the database and in Admin → Judicial Officers, and the API still sends them.
+// To show a station again, take its name out of this list.
+const HIDDEN_STATIONS = ['Dera Bassi', 'Kharar'];
+const shownStation = (name) => !HIDDEN_STATIONS.includes(name);
+// The sub-divisional courts named in the page's opening line: the ones shown.
+const SUB_DIVISIONS = ['Dera Bassi', 'Kharar'].filter(shownStation);
 const DEFAULT_SOURCE = 'https://sasnagar.dcourts.gov.in/list-of-judges/';
 
 // Court label on a card — shown only when it adds something to the designation.
@@ -83,7 +90,10 @@ export function Judges() {
   const [station, setStation] = useState('All');
   const [q, setQ] = useState('');
   const [view, setView] = useState('grid');
-  const groups = res.data?.groups ?? [];
+  // Only the officers of the stations shown (HIDDEN_STATIONS), and the groups that still have one.
+  const groups = (res.data?.groups ?? [])
+    .map((g) => ({ ...g, officers: g.officers.filter((o) => shownStation(o.station)) }))
+    .filter((g) => g.officers.length);
   const allOfficers = groups.flatMap((g) => g.officers);
   const officersSource = res.data?.source?.url || DEFAULT_SOURCE;
   const officersUpdated = res.data?.source?.updated;
@@ -95,10 +105,10 @@ export function Judges() {
   const list = allOfficers.filter((o) => (station === 'All' || o.station === station) && match(o));
   const head = !q && list.find((o) => o.group === HEAD_GROUP);
   // Stations in the database's order, then any other station an officer still has (e.g. one hidden later).
-  const listed = stationsQ.data?.stations ?? [];
+  const listed = (stationsQ.data?.stations ?? []).filter((s) => shownStation(s.name));
   const stationInfo = Object.fromEntries(listed.map((s) => [s.name, s.address]));
   const stationNames = [...new Set([...listed.map((s) => s.name), ...allOfficers.map((o) => o.station).filter(Boolean)])];
-  const tabs = ['All', ...stationNames];
+  const tabs = stationNames.length > 1 ? ['All', ...stationNames] : []; // no tabs when there is one station to show
   const sections = stationNames
     .map((s) => ({ station: s, officers: list.filter((o) => o.station === s && o !== head) }))
     .filter((s) => s.officers.length);
@@ -107,7 +117,9 @@ export function Judges() {
   return (
     <>
       <PageHero crumbs={[{ label: 'List of Judicial Officers' }]} eyebrow="District Courts, SAS Nagar" title="List of Judicial Officers"
-        lede="Judicial officers posted at the Judicial Courts Complex, Sector 76, and at the sub-divisional courts of Dera Bassi and Kharar."
+        lede={SUB_DIVISIONS.length
+          ? `Judicial officers posted at the Judicial Courts Complex, Sector 76, and at the sub-divisional courts of ${SUB_DIVISIONS.join(' and ')}.`
+          : 'Judicial officers posted at the Judicial Courts Complex, Sector 76, SAS Nagar (Mohali).'}
         photo="/images/courts-complex-side.webp"
         aside={<a className="btn btn--light" href={officersSource} target="_blank" rel="noreferrer">District Court website <ArrowUpRight /></a>} />
 
@@ -115,7 +127,7 @@ export function Judges() {
         <div className="wrap officers-band__inner">
           <div><b>{res.data ? allOfficers.length : '–'}</b><span>Judicial officers</span></div>
           <div><b>{res.data ? groups.length : '–'}</b><span>Courts &amp; categories</span></div>
-          <div><b>{res.data && stationsQ.data ? stationNames.length : '–'}</b><span>Court stations</span></div>
+          <div><b>{res.data && stationsQ.data ? stationNames.length : '–'}</b><span>{stationNames.length === 1 ? 'Court station' : 'Court stations'}</span></div>
         </div>
       </div>
 
@@ -123,13 +135,15 @@ export function Judges() {
         <div className="wrap">
           <div className="officers-bar">
             <div className="input-icon officers-bar__search"><Search /><input className="input" type="search" placeholder="Search by name, court or room…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search judicial officers" /></div>
-            <div className="station-tabs" role="group" aria-label="Court station">
-              {tabs.map((t) => (
-                <button key={t} aria-pressed={station === t} onClick={() => setStation(t)}>
-                  <span>{t}</span><span className="station-tabs__n">{count(t)}</span>
-                </button>
-              ))}
-            </div>
+            {tabs.length > 0 && (
+              <div className="station-tabs" role="group" aria-label="Court station">
+                {tabs.map((t) => (
+                  <button key={t} aria-pressed={station === t} onClick={() => setStation(t)}>
+                    <span>{t}</span><span className="station-tabs__n">{count(t)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="segmented" role="group" aria-label="View">
               <button aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid /> Cards</button>
               <button aria-pressed={view === 'list'} onClick={() => setView('list')}><List /> List</button>

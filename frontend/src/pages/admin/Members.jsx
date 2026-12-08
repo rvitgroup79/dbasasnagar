@@ -4,7 +4,7 @@ import { PersonPhoto } from '../../components/PersonCard';
 import { Check, Download, FileSpreadsheet, FileText, Info, MessageCircle, Search, Upload, UserPlus, Users, X } from 'lucide-react';
 import { api, download, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { adv } from '../../lib/format';
+import { adv, plainName } from '../../lib/format';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { usePracticeAreas } from '../../lib/practiceAreas';
 import { AppHead, Async, Drawer, Modal, StatusBadge, useToast } from '../../components/ui';
@@ -140,7 +140,7 @@ function checkNewMember(f) {
   const thisYear = today().getFullYear();
 
   if (!v('name')) e.name = 'Enter the member’s full name.';
-  else if (!v('name').replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim()) e.name = 'Enter the name without “Adv.”';
+  else if (!plainName(v('name'))) e.name = 'Enter the name without “Adv” — it is added after the name.';
   else if (v('name').length > 120) e.name = 'Use at most 120 characters.';
   if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number, e.g. P/1234/2015.';
   else if (v('enrolmentNo').length > 40) e.enrolmentNo = 'Use at most 40 characters.';
@@ -226,7 +226,7 @@ function AddMember({ onClose, onDone }) {
     <Drawer title="Add member" subtitle="An existing DBA member — added directly, no approval queue." onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="add-member" type="submit" disabled={busy}><UserPlus /> {busy ? (sendEmail ? 'Adding and emailing…' : 'Adding…') : 'Add member'}</button></>}>
       <form id="add-member" ref={formRef} className="form-grid" onSubmit={save} onInput={(e) => e.target.name && clearErrors([e.target.name])} noValidate>
-        <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv.”){req}</label><input id="am-n" name="name" className="input" required maxLength={120} autoComplete="off" {...invalid('name')} />{errorFor('name')}</div>
+        <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv”){req}</label><input id="am-n" name="name" className="input" required maxLength={120} autoComplete="off" {...invalid('name')} />{errorFor('name')}</div>
         <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/1234/2015" required maxLength={40} autoComplete="off" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
         <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" inputMode="numeric" maxLength={4} placeholder="e.g. 2015" autoComplete="off" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
         <div className="field"><label htmlFor="am-s">Member since{req}</label><DateInput id="am-s" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}</div>

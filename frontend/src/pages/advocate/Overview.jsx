@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowRight, BookOpen, CalendarClock, CalendarDays, Gavel
 import { qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { addDays, daysFrom, fmtDate, fmtLong, iso, parse, relative, today } from '../../lib/dates';
+import { plainName } from '../../lib/format';
 import { AppHead, Async, ErrorState, Loading, Stat, StatusBadge, useToast } from '../../components/ui';
 import CaseForm from './CaseForm';
 
@@ -40,7 +41,7 @@ export default function Overview() {
   }
   const live = (counts.total ?? 0) - (counts.disposed ?? 0);
   const todayCount = counts.today ?? 0;
-  const firstName = (user?.name || '').replace(/^Adv\.\s*/, '').split(' ')[0]; // "Adv. Ranjodh Singh" → "Ranjodh"
+  const firstName = plainName(user?.name).split(' ')[0]; // "Ranjodh Singh Adv" → "Ranjodh"
   const pay = payQ.data;
   const nextHoliday = holidays.find((x) => daysFrom(x.end || x.date) > 0);
   const noticeItems = noticesQ.data?.items || noticesQ.data || [];

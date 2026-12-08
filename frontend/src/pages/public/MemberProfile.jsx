@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, Briefcase, Droplet, Lock, Mail, MapPin, Phone, Share2 } from 'lucide-react';
 import { qs, useApi } from '../../lib/api';
+import { adv } from '../../lib/format';
 import { ErrorState, Loading, useToast } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
 import NotFound from './NotFound';
@@ -30,7 +31,7 @@ export default function MemberProfile() {
               <PersonPhoto name={m.name} photo={m.photo} className="profile-photo" />
               <div>
                 <div className="eyebrow eyebrow--light">{[m.area, m.enrolledYear && `Enrolled ${m.enrolledYear}`, m.lifeMember && 'Life member'].filter(Boolean).join(' · ')}</div>
-                <h1 style={{ fontSize: 'var(--fs-2xl)', marginBottom: 8 }}>Adv. {m.name}</h1>
+                <h1 style={{ fontSize: 'var(--fs-2xl)', marginBottom: 8 }}>{adv(m.name)}</h1>
                 {m.focus && <p className="lede" style={{ margin: 0 }}>{m.focus}</p>}
               </div>
             </div>
@@ -78,7 +79,7 @@ export default function MemberProfile() {
                   {related.map((r) => (
                     <Link key={r.id} to={`/directory/${r.id}`} className="mini-member">
                       <PersonPhoto name={r.name} photo={r.photo} className="mini-portrait" />
-                      <span><strong>Adv. {r.name}</strong><span>{[r.experience != null && `${r.experience} yrs`, r.chamber].filter(Boolean).join(' · ')}</span></span>
+                      <span><strong>{adv(r.name)}</strong><span>{[r.experience != null && `${r.experience} yrs`, r.chamber].filter(Boolean).join(' · ')}</span></span>
                     </Link>
                   ))}
                 </div>

@@ -203,7 +203,7 @@ function Editor({ data, onSaved }) {
                 <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px 1fr 1fr 1fr auto', gap: 12, alignItems: 'end' }} className="bearer-row">
                   <div style={{ borderRadius: 8, overflow: 'hidden', width: 64 }}><PersonPhoto name={b.name} photo={b.photo} /></div>
                   <div className="field"><label>Post</label><input className="input" value={b.role ?? ''} onChange={(e) => upd({ role: e.target.value })} required /></div>
-                  <div className="field"><label>Name</label><input className="input" value={b.name ?? ''} onChange={(e) => upd({ name: e.target.value })} placeholder="Adv. full name" required /></div>
+                  <div className="field"><label>Name</label><input className="input" value={b.name ?? ''} onChange={(e) => upd({ name: e.target.value })} placeholder="Full name Adv" required /></div>
                   <div className="field"><label>Mobile (optional)</label><input className="input" type="tel" value={b.phone ?? ''} onChange={(e) => upd({ phone: e.target.value || undefined })} placeholder="+91" /></div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <PhotoButton onUploaded={(url) => upd({ photo: url })} />
@@ -220,7 +220,7 @@ function Editor({ data, onSaved }) {
 
         {tab === 'president' && (
           <div className="form-grid">
-            <div className="field"><label htmlFor="pn">President's name</label><input id="pn" className="input" value={pm.name ?? ''} onChange={(e) => patch('presidentMessage')({ name: e.target.value })} placeholder="Adv. full name" /></div>
+            <div className="field"><label htmlFor="pn">President's name</label><input id="pn" className="input" value={pm.name ?? ''} onChange={(e) => patch('presidentMessage')({ name: e.target.value })} placeholder="Full name Adv" /></div>
             <div className="field"><label>Photo</label>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 {pm.photo && <div style={{ borderRadius: 8, overflow: 'hidden', width: 44 }}><PersonPhoto name={pm.name} photo={pm.photo} /></div>}
@@ -286,7 +286,7 @@ function Editor({ data, onSaved }) {
                     <div className="exec-row__photo"><PersonPhoto name={m.name} photo={m.photo} /></div>
                     {m.photo && <button type="button" className="exec-row__unphoto" aria-label="Remove photo" title="Remove photo" onClick={() => upd({ photo: undefined })}><X /></button>}
                   </div>
-                  <input className="input" value={m.name ?? ''} onChange={(e) => upd({ name: e.target.value })} aria-label="Executive member name" placeholder="Adv. full name" />
+                  <input className="input" value={m.name ?? ''} onChange={(e) => upd({ name: e.target.value })} aria-label="Executive member name" placeholder="Full name Adv" />
                   <div className="exec-row__actions">
                     <PhotoButton label={m.photo ? 'Change photo' : 'Upload photo'} onUploaded={(url) => upd({ photo: url })} />
                     <button type="button" className="btn btn--icon" style={{ height: 44, width: 44 }} aria-label="Remove member" title="Remove member" onClick={() => setBlock('executiveCommittee')((x) => x.filter((_, j) => j !== i))}><Trash2 /></button>
@@ -304,8 +304,8 @@ function Editor({ data, onSaved }) {
           <Rows items={work.pastOfficeBearers} onChange={setBlock('pastOfficeBearers')} blank={{ term: '', president: '', secretary: '' }} addLabel="Add a term" cols="120px 1fr 1fr">
             {(p, upd) => (<>
               <div className="field"><label>Term</label><input className="input mono" value={p.term ?? ''} onChange={(e) => upd({ term: e.target.value })} placeholder="2025–26" /></div>
-              <div className="field"><label>President</label><input className="input" value={p.president ?? ''} onChange={(e) => upd({ president: e.target.value })} placeholder="Adv. full name" /></div>
-              <div className="field"><label>Secretary</label><input className="input" value={p.secretary ?? ''} onChange={(e) => upd({ secretary: e.target.value })} placeholder="Adv. full name" /></div>
+              <div className="field"><label>President</label><input className="input" value={p.president ?? ''} onChange={(e) => upd({ president: e.target.value })} placeholder="Full name Adv" /></div>
+              <div className="field"><label>Secretary</label><input className="input" value={p.secretary ?? ''} onChange={(e) => upd({ secretary: e.target.value })} placeholder="Full name Adv" /></div>
             </>)}
           </Rows>
         )}

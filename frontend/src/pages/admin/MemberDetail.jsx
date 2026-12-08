@@ -118,7 +118,7 @@ function EditDrawer({ m, onClose, onSaved }) {
     <Drawer title="Edit member" subtitle={adv(m.name)} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="edit-member" type="submit" disabled={busy}><Save /> Save</button></>}>
       <form id="edit-member" className="form-grid" onSubmit={save}>
-        <div className="field span-2"><label htmlFor="em-n">Full name</label><input id="em-n" name="name" className="input" defaultValue={m.name} required /></div>
+        <div className="field span-2"><label htmlFor="em-n">Full name (without “Adv”)</label><input id="em-n" name="name" className="input" defaultValue={m.name} required /></div>
         <div className="field"><label htmlFor="em-e">Enrolment no.</label><input id="em-e" name="enrolmentNo" className="input mono" defaultValue={m.enrolment ?? ''} required /></div>
         <div className="field"><label htmlFor="em-y">Enrolment year</label><input id="em-y" name="enrolmentYear" className="input mono" type="number" min="1950" max="2100" defaultValue={m.enrolledYear ?? ''} /></div>
         <div className="field"><label htmlFor="em-s">Member since</label><DateInput id="em-s" name="memberSince" defaultValue={m.memberSinceDate ?? ''} min="1950-01-01" max={iso(today())} /></div>

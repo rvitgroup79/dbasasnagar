@@ -1,7 +1,15 @@
-/** "Adv. Harleen Kaur Gill" → "HK" */
+// The title "Adv" goes after an advocate's name: "Harleen Kaur Gill Adv". The same rules are in
+// backend/src/lib/members.js. "Adv."/"Advocate" typed before or after a name is recognised, so
+// "Advani" or "Advait" are left alone.
+const TITLE_BEFORE = /^(?:adv(?:ocate)?\b\.?[\s,]*)+/i;
+const TITLE_AFTER = /(?:[\s,]+adv(?:ocate)?\b\.?)+$/i;
+
+/** The name without the title: "Adv. Harleen Kaur Gill" or "Harleen Kaur Gill Adv" → "Harleen Kaur Gill". */
+export const plainName = (name = '') => String(name ?? '').trim().replace(TITLE_BEFORE, '').replace(TITLE_AFTER, '').trim();
+
+/** "Harleen Kaur Gill Adv" → "HK" */
 export const initials = (name = '') =>
-  name
-    .replace(/^Adv\.\s*/, '')
+  plainName(name)
     .split(' ')
     .filter(Boolean)
     .map((p) => p[0])
@@ -9,8 +17,11 @@ export const initials = (name = '') =>
     .join('')
     .toUpperCase();
 
-/** Names are stored without the "Adv." prefix; add it for display. */
-export const adv = (name = '') => (/^Adv\./.test(name) ? name : `Adv. ${name}`);
+/** An advocate's name as shown: members are saved without the title, and "Adv" is added after the name. */
+export const adv = (name = '') => {
+  const plain = plainName(name);
+  return plain ? `${plain} Adv` : '';
+};
 
 // Numbers in words, Indian style (lakh, crore) — for receipts.
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',

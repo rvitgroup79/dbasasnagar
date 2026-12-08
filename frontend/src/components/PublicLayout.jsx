@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
   BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Download, Globe, Home,
-  Image, Landmark, Mail, MapPin, Megaphone, Menu, MessageSquareQuote, Phone, Users, UserRound, X,
+  Image, Landmark, Mail, MapPin, Megaphone, Menu, MessageSquareQuote, Phone, Users, UserRound, X, Briefcase,
   History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee, ShieldCheck,
 } from 'lucide-react';
 import Brand from './Brand';
@@ -11,8 +11,9 @@ import { links, site } from '../config/site';
 import { useAuth } from '../lib/auth';
 import { OfficeProvider, useOffice } from '../lib/office';
 
-/* One list drives the desktop bar, the mobile menu and the footer.
-   Items with `href` open an external site in a new tab. */
+/* One list drives the desktop bar and the mobile menu.
+   Items with `href` open an external site in a new tab. An item with `children` is a drop-down
+   on the desktop bar (NavDropdown) and a group with a heading in the mobile menu. */
 export const PUBLIC_NAV = [
   { to: '/', label: 'Home', end: true, icon: Home },
   { to: '/about', label: 'About Us', icon: Landmark, desc: 'History, office bearers, rules', match: ['/about', '/presidents-message', '/office-bearers', '/past-office-bearers', '/rules', '/facilities'] },
@@ -21,12 +22,71 @@ export const PUBLIC_NAV = [
   { to: '/directory', label: 'e-Directory', icon: Users, desc: 'Find any member advocate' },
   { to: '/notices', label: 'Notices & News', icon: Megaphone, desc: 'Notices, resolutions, news and events', match: ['/notices', '/events'] },
   { to: '/calendar', label: 'Holidays', icon: CalendarDays, desc: 'Court holiday calendar' },
-  { to: '/forms', label: 'Forms', icon: Download, desc: 'Forms in PDF' },
+  {
+    label: 'Services', icon: Briefcase,
+    children: [
+      { to: '/forms', label: 'Forms', icon: Download, desc: 'Vakalatnama, affidavits and more' },
+    ],
+  },
   { to: '/gallery', label: 'Gallery', icon: Image, desc: 'Photos of events and the complex' },
   { to: '/contact', label: 'Contact', icon: Phone, desc: 'Address, map and phone' },
 ];
 
 
+
+/** A menu-bar item that opens a list of pages (Services → Forms). It opens when a mouse points at it,
+ * and on a click or tap; Escape, a click outside or tabbing away closes it. */
+function NavDropdown({ item }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const button = useRef(null);
+  const openedByHover = useRef(false); // so the click that follows pointing at it keeps it open
+  const { pathname } = useLocation();
+  const menuId = `navdrop-${item.label.toLowerCase().replace(/\W+/g, '-')}`;
+  const active = item.children.some((c) => c.to && pathname.startsWith(c.to));
+
+  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      if (box.current?.contains(document.activeElement)) button.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', esc); };
+  }, [open]);
+
+  // Hover only for a mouse: a tap also sends pointerenter, and would open then close it at once.
+  const hover = (on) => (e) => {
+    if (e.pointerType !== 'mouse') return;
+    openedByHover.current = on;
+    setOpen(on);
+  };
+  const toggle = () => {
+    if (openedByHover.current) { openedByHover.current = false; setOpen(true); return; }
+    setOpen((o) => !o);
+  };
+
+  return (
+    <div className="navdrop" ref={box} onPointerEnter={hover(true)} onPointerLeave={hover(false)}
+      onBlur={(e) => { if (!box.current?.contains(e.relatedTarget)) setOpen(false); }}>
+      <button ref={button} type="button" className={`navbar__link${active ? ' active' : ''}`} aria-expanded={open} aria-controls={menuId} onClick={toggle}>
+        {item.label} <ChevronDown className="navdrop__chev" />
+      </button>
+      {open && (
+        // A click on a link closes it, also on the page already open (the address does not change).
+        <div className="navdrop__menu" id={menuId} onClick={(e) => { if (e.target.closest('a')) setOpen(false); }}>
+          {item.children.map((c) => (c.href
+            ? <a key={c.href} href={c.href} target="_blank" rel="noreferrer" className="navdrop__item">{c.label} ↗</a>
+            : <Link key={c.to} to={c.to} className={`navdrop__item${pathname.startsWith(c.to) ? ' is-current' : ''}`} aria-current={pathname.startsWith(c.to) ? 'page' : undefined}>{c.label}</Link>))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function MobileItem({ item: n }) {
   const body = (
@@ -81,10 +141,10 @@ function Header({ open, setOpen }) {
 
       <nav className="navbar" aria-label="Main">
         <div className="wrap navbar__inner">
-          {PUBLIC_NAV.map((n) => (
+          {PUBLIC_NAV.map((n) => (n.children ? <NavDropdown key={n.label} item={n} /> : (
             <NavLink key={n.to} to={n.to} end={n.end}
               className={({ isActive }) => `navbar__link${isActive || n.match?.some((p) => pathname.startsWith(p)) ? ' active' : ''}`}>{n.label}</NavLink>
-          ))}
+          )))}
         </div>
       </nav>
 
@@ -108,7 +168,12 @@ function Header({ open, setOpen }) {
             )}
           </div>
           <nav className="mobile-nav__list">
-            {PUBLIC_NAV.map((n) => <MobileItem key={n.to} item={n} />)}
+            {PUBLIC_NAV.map((n) => (n.children ? (
+              <div key={n.label} className="mobile-nav__group" role="group" aria-label={n.label}>
+                <div className="mobile-nav__heading" aria-hidden="true">{n.label}</div>
+                {n.children.map((c) => <MobileItem key={c.to || c.href} item={c} />)}
+              </div>
+            ) : <MobileItem key={n.to} item={n} />))}
           </nav>
         </div>
       )}

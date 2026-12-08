@@ -1296,3 +1296,89 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .perm-edit-bar__actions { width: 100%; }
   .perm-edit-bar__actions .btn { flex: 1 1 auto; justify-content: center; }
 }
+
+/* ── Menu bar drop-down (Services → Forms) — PublicLayout NavDropdown; .navdrop / .navdrop__item are in layout.css ── */
+.navdrop > .navbar__link { cursor: pointer; }
+.navdrop__chev { transition: transform 0.15s ease; }
+.navdrop > [aria-expanded='true'] { background: rgba(0,0,0,0.14); color: #fff; }
+.navdrop > [aria-expanded='true'] .navdrop__chev { transform: rotate(180deg); }
+/* The open list: the menu bar's colour, white text, one row per page split by thin lines. */
+.navdrop__menu {
+  min-width: 250px; padding: 0; border: 0; border-radius: 0;
+  background: var(--sandstone-700); box-shadow: 0 10px 22px rgba(22,32,42,0.28);
+}
+.navdrop__item {
+  display: flex; align-items: center; gap: 0; padding: 12px 18px; border-radius: 0;
+  font-size: var(--fs-base); font-weight: 500; line-height: 1.35; color: #fff;
+  border-top: 1px solid rgba(0,0,0,0.28);
+}
+.navdrop__item:first-child { border-top: 0; }
+.navdrop__item:hover { background: rgba(0,0,0,0.2); color: #fff; }
+.navdrop__item.is-current { background: rgba(0,0,0,0.24); color: #fff; }
+.navdrop__item:focus-visible { outline: 2px solid #F0C9BA; outline-offset: -2px; }
+.mobile-nav__group + a, .mobile-nav__group + .mobile-nav__group { margin-top: 6px; }
+/* Just above the phone menu (1001–1060px) the bar is one row only with slightly closer links. */
+@media (max-width: 1060px) {
+  .navbar__link { padding: 0 8px; }
+  .navdrop__chev { width: 14px; height: 14px; }
+}
+
+/* ── Homepage photo slider (components/HeroSlider.jsx, Home.jsx Hero) ──
+   The photos are banners (1400 × 383). Each is shown whole and clear — no dark shade, no zoom —
+   and slides in from the side (no fade). The heading is below the photo on the dark background:
+   two columns on wide screens, one on phones. */
+.hero--slider { display: flex; flex-direction: column; }
+.hslider { position: relative; overflow: hidden; background: var(--night); aspect-ratio: 1400 / 383; min-height: 210px; max-height: 520px; }
+.hslider__track { position: absolute; inset: 0; touch-action: pan-y; }
+.hslider__slide { position: absolute; inset: 0; visibility: hidden; }
+.hslider__slide.is-active, .hslider__slide[class*='is-out-'] { visibility: visible; }
+.hslider__slide.is-active { z-index: 1; }
+.hslider__slide img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; -webkit-user-drag: none; }
+.hslider__slide.is-in-next { animation: hslider-in-next 0.7s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.hslider__slide.is-out-next { animation: hslider-out-next 0.7s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.hslider__slide.is-in-prev { animation: hslider-in-prev 0.7s cubic-bezier(0.4, 0, 0.2, 1) both; }
+.hslider__slide.is-out-prev { animation: hslider-out-prev 0.7s cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes hslider-in-next { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes hslider-out-next { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes hslider-in-prev { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes hslider-out-prev { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .hslider__slide { animation: none !important; } .hslider__slide[class*='is-out-'] { visibility: hidden; } }
+
+.hslider__controls {
+  position: absolute; right: 16px; bottom: 16px; z-index: 3; display: flex; align-items: center; gap: 4px;
+  padding: 4px; border-radius: 999px; background: rgba(16, 23, 31, 0.6);
+}
+.hslider__btn {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: #fff;
+}
+.hslider__btn:hover { background: rgba(255, 255, 255, 0.16); }
+.hslider__btn svg { width: 18px; height: 18px; }
+.hslider__dots { display: flex; align-items: center; }
+.hslider__dot { display: grid; place-items: center; width: 24px; height: 34px; padding: 0; border: 0; background: transparent; }
+.hslider__dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); transition: background 0.2s, transform 0.2s; }
+.hslider__dot:hover::before { background: rgba(255, 255, 255, 0.85); }
+.hslider__dot.is-on::before { background: #fff; transform: scale(1.25); }
+.hslider__btn:focus-visible, .hslider__dot:focus-visible { outline: 2px solid #F0C9BA; outline-offset: -2px; }
+
+/* The heading, under the photo */
+.hero-slider__content { padding-block: 32px 36px; }
+.hero--slider .hero__title { max-width: none; }
+.hero--slider .hero__lede { color: #E3E7EB; }
+.hero-slider__more .hero__actions { margin-top: 4px; }
+@media (min-width: 1000px) {
+  .hero-slider__content { padding-block: 34px 38px; }
+  .hero-slider__panel { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 24px 56px; align-items: center; }
+  .hero--slider .hero__title { font-size: clamp(2.1rem, 3vw, 2.8rem); }
+  .hero-slider__lead .hero__pa { margin-bottom: 0; }
+  .hero-slider__more .hero__lede { margin-bottom: 20px; }
+}
+@media (max-width: 560px) {
+  /* Phones: swipe for the next photo; the dots and the pause button stay */
+  .hslider__btn--step { display: none; }
+  .hslider__controls { right: 8px; bottom: 8px; }
+  .hslider__btn { width: 30px; height: 30px; }
+  .hslider__dot { width: 20px; height: 30px; }
+  .hslider__dot::before { width: 8px; height: 8px; }
+}
+.hero--slider .hero__credit { z-index: 3; padding: 2px 8px; border-radius: 4px; background: rgba(16, 23, 31, 0.45); color: rgba(255, 255, 255, 0.88); }

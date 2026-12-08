@@ -77,7 +77,7 @@ const TOPICS = [
   {
     icon: Download, title: 'How to download a form', sub: 'Vakalatnama, bail bond, affidavit and others.',
     steps: [
-      'Click “Forms” in the menu.',
+      'In the menu, open “Services” and click “Forms”.',
       'Find the form and click the download arrow on its right.',
       'The PDF opens or saves on your phone or computer. Print it on A4 or legal paper.',
     ],
