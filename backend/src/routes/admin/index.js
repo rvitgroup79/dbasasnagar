@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { ADMIN_ROLES, PERMISSIONS, PERMISSION_INFO, ROLE_LABEL, ROLE_NOTE, can, defaultCan, permissionsFor } from '../../config/permissions.js';
 import { HttpError, ilike, notFound, paging, parse, zText } from '../../lib/http.js';
 import { addDays, financialYear, istDateTime, monthEnd, monthStart, toDate, today, ymd } from '../../lib/dates.js';
-import { membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
+import { membershipFilter, normaliseMobile, paidUpFilter, titleAfter } from '../../lib/members.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireAdmin, requirePermission } from '../../middleware/auth.js';
 import { logActivity } from '../../services/activity.js';
@@ -285,7 +285,7 @@ router.patch('/users/:id/role', requirePermission('users.manage'), async (req, r
 /** Create an office-staff login (no enrolment number). Returns a one-time password. */
 router.post('/users', requirePermission('users.manage'), async (req, res) => {
   const b = parse(z.object({
-    name: zText(120),
+    name: zText(120).transform(titleAfter), // "Adv. X" is saved as "X Adv"
     username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,30}$/, '3–30 letters, numbers, dot, dash or underscore'),
     role: z.enum(ADMIN_ROLES).default('OFFICE_STAFF'),
     mobile: z.string().optional().transform((v) => normaliseMobile(v)),

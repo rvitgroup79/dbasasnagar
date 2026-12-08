@@ -3,7 +3,7 @@
 // Provisional/Regular. Membership type is never sent to the public.
 import { Router } from 'express';
 import { ilike, notFound, paging } from '../lib/http.js';
-import { directoryMember } from '../lib/members.js';
+import { directoryMember, plainName } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 
 const router = Router();
@@ -14,7 +14,7 @@ router.get('/', async (req, res) => {
   const { q, area, letter, blood, sort } = req.query;
   const where = { ...baseWhere };
   const and = [];
-  const term = typeof q === 'string' ? q.trim().replace(/^Adv\.?\s*/i, '') : '';
+  const term = typeof q === 'string' ? plainName(q) : '';
   if (term) {
     const or = [{ name: ilike(term) }, { enrolmentNo: ilike(term) }, { chamber: ilike(term) }, { focus: ilike(term) }, { address: ilike(term) }, { residence: ilike(term) }];
     // Email / mobile search only for signed-in members (visitors never see them).

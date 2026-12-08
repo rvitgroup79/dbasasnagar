@@ -83,7 +83,7 @@ export const members = raw.map(([name, year, area, focus, chamber], i) => {
   return {
     id: `m${i + 1}`,
     name,
-    // m2 is the demo login (Adv. Harleen Kaur Gill) — keep her number stable.
+    // m2 is the demo login (Harleen Kaur Gill Adv) — keep her number stable.
     enrolment: i === 1 ? 'P/1337/2015' : `${prefix}/${seq}/${year}`,
     enrolledYear: year,
     experience: new Date().getFullYear() - year,
@@ -108,7 +108,7 @@ export const members = raw.map(([name, year, area, focus, chamber], i) => {
 
 export const initials = (name) =>
   name
-    .replace(/^Adv\.\s*/, '')
+    .replace(/^Adv\.\s*|\s+Adv\.?$/g, '') // "Adv. Name" or "Name Adv"
     .split(' ')
     .filter(Boolean)
     .map((p) => p[0])

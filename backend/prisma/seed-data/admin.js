@@ -75,10 +75,10 @@ export const ticketSales = Array.from({ length: 30 }, (_, i) => {
 const at = (n, time) => `${d(n)} ${time}`;
 const lastMonth = monYear(addMonths(d(0), -1)); // the Excel sheets uploaded yesterday are last month's
 export const activityLog = [
-  { at: minutesAgo(8), user: officeBearers[0].name, role: 'President', type: 'Members', action: 'Final approval', detail: 'Approved Adv. Harsimran Kaur (P/2212/2026) — membership Provisional' },
+  { at: minutesAgo(8), user: officeBearers[0].name, role: 'President', type: 'Members', action: 'Final approval', detail: 'Approved Harsimran Kaur Adv (P/2212/2026) — membership Provisional' },
   { at: minutesAgo(45), user: 'Bar office clerk', role: 'Office staff', type: 'e-Tickets', action: 'Recorded sale', detail: '146 vakalatnama tickets, 52 welfare stamps' },
   { at: minutesAgo(79), user: officeBearers[2].name, role: 'Secretary', type: 'Courts', action: 'Posted judge’s leave', detail: 'Sh. Tejpartap Singh Randhawa, ASJ, Court Room 13 — today' },
-  { at: minutesAgo(95), user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Recommended', detail: 'Adv. Nitin Saini (P/1980/2024) sent for President’s approval' },
+  { at: minutesAgo(95), user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Recommended', detail: 'Nitin Saini Adv (P/1980/2024) sent for President’s approval' },
   { at: minutesAgo(112), user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Posted resolution', detail: `Resolution DBA/RES/2026/014 — abstain from work on ${dayMonth(d(1))}` },
   { at: minutesAgo(128), user: officeBearers[0].name, role: 'President', type: 'Sign-in', action: 'Signed in', detail: 'OTP verified · Chrome on Android' },
   { at: at(-1, '17:20'), user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: `expenditure-${lastMonth}.xlsx — 38 entries imported` },
@@ -86,7 +86,7 @@ export const activityLog = [
   { at: at(-1, '15:03'), user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Sent WhatsApp', detail: 'Notice DBA/SAS/2026/048 (AGM) to 648 members' },
   { at: at(-1, '12:47'), user: 'Bar office clerk', role: 'Office staff', type: 'Holidays', action: 'Edited holiday', detail: 'Guru Tegh Bahadur Martyrdom Day — date confirmed' },
   { at: at(-2, '16:30'), user: officeBearers[0].name, role: 'President', type: 'Admin users', action: 'Changed role', detail: 'Bar office clerk → Office staff' },
-  { at: at(-2, '11:18'), user: officeBearers[4].name, role: 'Treasurer', type: 'Subscriptions', action: 'Marked paid (cash)', detail: 'Adv. Rajinder Singh — ₹1,200 yearly, receipt R-2026-1184' },
+  { at: at(-2, '11:18'), user: officeBearers[4].name, role: 'Treasurer', type: 'Subscriptions', action: 'Marked paid (cash)', detail: 'Rajinder Singh Adv — ₹1,200 yearly, receipt R-2026-1184' },
   { at: at(-3, '14:02'), user: 'Bar office clerk', role: 'Office staff', type: 'Forms', action: 'Uploaded PDF', detail: 'DBA membership application (v3)' },
   { at: at(-3, '10:40'), user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Rejected', detail: 'Duplicate registration — P/2118/2025' },
 ];

@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
 import { HttpError, parse, zOptText, zText } from '../lib/http.js';
-import { adminMember, normaliseMobile } from '../lib/members.js';
+import { adminMember, normaliseMobile, plainName } from '../lib/members.js';
 import { isDateString, toDate, today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
@@ -95,10 +95,9 @@ router.get('/me', (req, res) => {
 const required = (s) => s.trim().min(1, { error: 'This field is required.', abort: true }); // one message for an empty field
 const YEAR_RE = /^\d{4}$/;
 const yearInNumber = (enrolmentNo) => enrolmentNo.match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → '2015'
-const stripAdvTitle = (s) => s.replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim(); // the site adds "Adv." itself
 
 const registerSchema = z.object({
-  name: required(z.string()).max(120).transform(stripAdvTitle).refine(Boolean, 'Enter your name without “Adv.”'),
+  name: required(z.string()).max(120).transform(plainName).refine(Boolean, 'Enter your name without “Adv” — the site adds it after your name.'),
   enrolmentNo: required(z.string()).max(40).transform((s) => s.toUpperCase()),
   enrolmentYear: required(z.string()).regex(YEAR_RE, 'Enter the year as 4 digits, e.g. 2015.').transform(Number),
   memberSince: required(z.string()).refine(isDateString, 'Enter a valid date.'),

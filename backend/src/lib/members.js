@@ -27,8 +27,23 @@ export const paidUpFilter = () => ({
   ],
 });
 
-/** "Adv. Name" for registers and exports; a name saved with "Adv." already is not doubled. */
-export const advName = (name = '') => `Adv. ${String(name).replace(/^Adv\.\s*/i, '')}`;
+// The title "Adv" goes after an advocate's name: "Harleen Kaur Gill Adv". The same rules are in
+// frontend/src/lib/format.js. "Adv."/"Advocate" typed before or after a name is recognised, so
+// "Advani" or "Advait" are left alone.
+const TITLE_BEFORE = /^(?:adv(?:ocate)?\b\.?[\s,]*)+/i;
+const TITLE_AFTER = /(?:[\s,]+adv(?:ocate)?\b\.?)+$/i;
+
+/** The name without the title: "Adv. Harleen Kaur Gill" or "Harleen Kaur Gill Adv" → "Harleen Kaur Gill". Members are saved this way. */
+export const plainName = (name = '') => String(name ?? '').trim().replace(TITLE_BEFORE, '').replace(TITLE_AFTER, '').trim();
+
+/** An advocate's name as shown: "Harleen Kaur Gill Adv". */
+export const advName = (name = '') => {
+  const plain = plainName(name);
+  return plain ? `${plain} Adv` : '';
+};
+
+/** A name typed as text (office bearers, admin users): an "Adv." in front is moved after it; any other name is kept as typed. */
+export const titleAfter = (name) => (typeof name === 'string' && TITLE_BEFORE.test(name.trim()) ? advName(name) : name);
 
 export function normaliseMobile(m) {
   if (!m) return null;

@@ -69,7 +69,7 @@ export const about = {
 };
 
 export const presidentMessage = {
-  name: 'Adv. Ranjodh Singh Sarao',
+  name: 'Ranjodh Singh Sarao Adv',
   photo: '/images/president.webp',
   role: 'President, District Bar Association, SAS Nagar',
   term: '2026–27',
@@ -85,32 +85,32 @@ export const presidentMessage = {
 
 // Office bearers 2026–27. SAMPLE names except the President, Vice President and Secretary.
 export const officeBearers = [
-  { role: 'President', name: 'Adv. Ranjodh Singh Sarao', photo: '/images/president.webp', phone: '+91 98••• ••101', since: 2026 },
-  { role: 'Vice President', name: 'Adv. Punia', phone: '+91 98••• ••214', since: 2026 },
-  { role: 'Secretary', name: 'Adv. Harpreet Singh', phone: '+91 98••• ••336', since: 2026 },
-  { role: 'Joint Secretary', name: 'Adv. Rohit Kumar Sharma', phone: '+91 98••• ••472', since: 2026 },
-  { role: 'Finance Secretary', name: 'Adv. Navneet Singh Gill', phone: '+91 98••• ••589', since: 2026 },
-  { role: 'Library Secretary', name: 'Adv. Simran Kaur Brar', phone: '+91 98••• ••640', since: 2026 },
+  { role: 'President', name: 'Ranjodh Singh Sarao Adv', photo: '/images/president.webp', phone: '+91 98••• ••101', since: 2026 },
+  { role: 'Vice President', name: 'Punia Adv', phone: '+91 98••• ••214', since: 2026 },
+  { role: 'Secretary', name: 'Harpreet Singh Adv', phone: '+91 98••• ••336', since: 2026 },
+  { role: 'Joint Secretary', name: 'Rohit Kumar Sharma Adv', phone: '+91 98••• ••472', since: 2026 },
+  { role: 'Finance Secretary', name: 'Navneet Singh Gill Adv', phone: '+91 98••• ••589', since: 2026 },
+  { role: 'Library Secretary', name: 'Simran Kaur Brar Adv', phone: '+91 98••• ••640', since: 2026 },
 ];
 
 export const executiveCommittee = [
-  'Adv. Harjit Singh Mann', 'Adv. Priya Bansal', 'Adv. Kuldeep Singh Virk', 'Adv. Sanjeev Garg',
-  'Adv. Jasleen Kaur Sekhon', 'Adv. Vivek Chopra', 'Adv. Paramjit Singh Bajwa', 'Adv. Anjali Mittal',
-  'Adv. Lakhwinder Singh Cheema', 'Adv. Nitin Saini',
+  'Harjit Singh Mann Adv', 'Priya Bansal Adv', 'Kuldeep Singh Virk Adv', 'Sanjeev Garg Adv',
+  'Jasleen Kaur Sekhon Adv', 'Vivek Chopra Adv', 'Paramjit Singh Bajwa Adv', 'Anjali Mittal Adv',
+  'Lakhwinder Singh Cheema Adv', 'Nitin Saini Adv',
 ].map((name) => ({ role: 'Executive Member', name }));
 
 // Past presidents & secretaries. SAMPLE list for the design.
 export const pastOfficeBearers = [
-  { term: '2025–26', president: 'Adv. Baljinder Singh Sohal', secretary: 'Adv. Mohit Kaushal' },
-  { term: '2024–25', president: 'Adv. Ashok Kumar Saini', secretary: 'Adv. Gagandeep Singh Walia' },
-  { term: '2023–24', president: 'Adv. Charanjit Singh Aulakh', secretary: 'Adv. Shalini Kapoor' },
-  { term: '2022–23', president: 'Adv. Rakesh Bhardwaj', secretary: 'Adv. Hardeep Singh Kahlon' },
-  { term: '2021–22', president: 'Adv. Inderjit Singh Randhawa', secretary: 'Adv. Pankaj Arora' },
-  { term: '2020–21', president: 'Adv. Sukhdev Singh Grewal', secretary: 'Adv. Ritu Sood' },
-  { term: '2019–20', president: 'Adv. Arun Malhotra', secretary: 'Adv. Davinder Singh Bhullar' },
-  { term: '2018–19', president: 'Adv. Amrik Singh Sidhu', secretary: 'Adv. Vinay Goyal' },
-  { term: '2017–18', president: 'Adv. Sachin Jindal', secretary: 'Adv. Taranjit Singh Sandhu' },
-  { term: '2016–17', president: 'Adv. Jagdeep Singh Dhillon', secretary: 'Adv. Naveen Gupta' },
+  { term: '2025–26', president: 'Baljinder Singh Sohal Adv', secretary: 'Mohit Kaushal Adv' },
+  { term: '2024–25', president: 'Ashok Kumar Saini Adv', secretary: 'Gagandeep Singh Walia Adv' },
+  { term: '2023–24', president: 'Charanjit Singh Aulakh Adv', secretary: 'Shalini Kapoor Adv' },
+  { term: '2022–23', president: 'Rakesh Bhardwaj Adv', secretary: 'Hardeep Singh Kahlon Adv' },
+  { term: '2021–22', president: 'Inderjit Singh Randhawa Adv', secretary: 'Pankaj Arora Adv' },
+  { term: '2020–21', president: 'Sukhdev Singh Grewal Adv', secretary: 'Ritu Sood Adv' },
+  { term: '2019–20', president: 'Arun Malhotra Adv', secretary: 'Davinder Singh Bhullar Adv' },
+  { term: '2018–19', president: 'Amrik Singh Sidhu Adv', secretary: 'Vinay Goyal Adv' },
+  { term: '2017–18', president: 'Sachin Jindal Adv', secretary: 'Taranjit Singh Sandhu Adv' },
+  { term: '2016–17', president: 'Jagdeep Singh Dhillon Adv', secretary: 'Naveen Gupta Adv' },
 ];
 
 // Scrolling "Latest" strip on the homepage.

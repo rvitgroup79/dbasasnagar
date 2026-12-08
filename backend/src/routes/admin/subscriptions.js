@@ -129,7 +129,7 @@ router.post('/record', record, async (req, res) => {
     },
   });
   const paid = await markPaid(p.id, { paidAt: b.date ? new Date(`${b.date}T12:00:00+05:30`) : new Date() });
-  await logActivity(req, { module: 'Subscriptions', action: `Marked paid (${b.method.toLowerCase().replace('_', ' ')})`, detail: `Adv. ${user.name} — ₹${plan.amount} ${period.label}, receipt ${paid.receiptNo}` });
+  await logActivity(req, { module: 'Subscriptions', action: `Marked paid (${b.method.toLowerCase().replace('_', ' ')})`, detail: `${advName(user.name)} — ₹${plan.amount} ${period.label}, receipt ${paid.receiptNo}` });
   res.status(201).json(paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })));
 });
 
@@ -145,7 +145,7 @@ router.post('/payments/:id/verify', record, async (req, res) => {
   } else {
     await prisma.payment.update({ where: { id: p.id }, data: { status: 'FAILED', recordedById: req.user.id, note } });
   }
-  await logActivity(req, { module: 'Subscriptions', action: approve ? 'Verified UPI payment' : 'Rejected UPI payment', detail: `Adv. ${p.user.name} — ₹${p.amount}, UTR ${p.reference}${note ? ` (${note})` : ''}` });
+  await logActivity(req, { module: 'Subscriptions', action: approve ? 'Verified UPI payment' : 'Rejected UPI payment', detail: `${advName(p.user.name)} — ₹${p.amount}, UTR ${p.reference}${note ? ` (${note})` : ''}` });
   res.json(paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })));
 });
 

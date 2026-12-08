@@ -4,6 +4,7 @@
 import { Readable } from 'node:stream';
 import ExcelJS from 'exceljs';
 import { HttpError } from '../lib/http.js';
+import { plainName } from '../lib/members.js';
 import { isDateString, ymd } from '../lib/dates.js';
 
 /** First worksheet → array of rows (each an array of plain cell values). */
@@ -223,7 +224,7 @@ export function parseMemberRows(rows) {
   for (const { rowNumber, values } of rows) {
     if (rowNumber <= headerRow || values.every((v) => v == null || v === '')) continue;
     const get = (k) => (k in map ? values[map[k]] : null);
-    const name = text(get('name'));
+    const name = plainName(text(get('name')) ?? ''); // "Adv. X" / "X Adv" → "X": the site adds the title
     if (!name) {
       errors.push({ row: rowNumber, message: 'name is empty' });
       continue;

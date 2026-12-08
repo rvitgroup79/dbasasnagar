@@ -9,11 +9,11 @@
 //   - the legal links table (the Legal Resources page links, as edited in Admin → Legal Links)
 // Logins (password: SEED_PASSWORD, default Demo@1234):
 //   president / secretary / treasurer / office      → admin panel (a kept super admin replaces "president")
-//   P/1337/2015 (Adv. Harleen Kaur Gill)            → Advocate e-Diary
+//   P/1337/2015 (Harleen Kaur Gill Adv)             → Advocate e-Diary
 import bcrypt from 'bcryptjs';
 import { config } from '../src/config/env.js';
 import { prisma } from '../src/lib/prisma.js';
-import { normaliseMobile } from '../src/lib/members.js';
+import { normaliseMobile, plainName } from '../src/lib/members.js';
 import { financialYear, toDate, today } from '../src/lib/dates.js';
 import { syncRolesAndPermissions } from '../src/services/permissions.js';
 import { syncPracticeAreas } from '../src/services/practiceAreas.js';
@@ -49,7 +49,6 @@ if (config.isProd && process.env.SEED_FORCE !== 'true') {
 
 const PASSWORD = process.env.SEED_PASSWORD || 'Demo@1234';
 const d = (s) => (s ? toDate(s) : null);
-const stripAdv = (n) => n.replace(/^Adv\.\s*/, '');
 
 // What survives a re-seed (see the top of this file). Everything else is demo data.
 const KEEP_TABLES = ['_prisma_migrations', 'User', 'RoleDefinition', 'Permission', 'RolePermission', 'PracticeArea', 'SubscriptionPlan', 'Court', 'FormCategory', 'CourtStation', 'CourtGroup', 'LegalLink'];
@@ -95,9 +94,9 @@ async function main() {
   // ── Bar office logins ──
   const ob = association.officeBearers;
   const staff = [
-    { username: 'president', name: stripAdv(ob[0].name), role: 'PRESIDENT', photoUrl: ob[0].photo },
-    { username: 'secretary', name: stripAdv(ob[2].name), role: 'SECRETARY' },
-    { username: 'treasurer', name: stripAdv(ob[4].name), role: 'TREASURER' },
+    { username: 'president', name: plainName(ob[0].name), role: 'PRESIDENT', photoUrl: ob[0].photo },
+    { username: 'secretary', name: plainName(ob[2].name), role: 'SECRETARY' },
+    { username: 'treasurer', name: plainName(ob[4].name), role: 'TREASURER' },
     { username: 'office', name: 'Bar office clerk', role: 'OFFICE_STAFF' },
   ];
   const admins = {};
@@ -300,7 +299,7 @@ async function main() {
     data: adminData.activityLog.map((a) => ({
       at: new Date(`${a.at.replace(' ', 'T')}:00+05:30`),
       userId: byRole[a.role]?.id ?? null,
-      userName: byRole[a.role]?.name ?? stripAdv(a.user),
+      userName: byRole[a.role]?.name ?? plainName(a.user),
       role: a.role, module: a.type, action: a.action, detail: a.detail,
     })),
   });
@@ -308,7 +307,7 @@ async function main() {
   const keptPresident = kept.includes(admins.PRESIDENT);
   console.log(`Done. Password for every demo login: ${PASSWORD}`);
   console.log(`  Admin: ${admins.PRESIDENT.username ?? admins.PRESIDENT.email}${keptPresident ? ' (kept — its own password)' : ''} / secretary / treasurer / office`);
-  console.log('  Advocate: P/1337/2015 (Adv. Harleen Kaur Gill)');
+  console.log('  Advocate: P/1337/2015 (Harleen Kaur Gill Adv)');
 }
 
 main()

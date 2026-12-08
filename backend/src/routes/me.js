@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { isAdminRole } from '../config/permissions.js';
 import { HttpError, parse, zBool, zOptText, zText } from '../lib/http.js';
-import { adminMember, normaliseMobile } from '../lib/members.js';
+import { adminMember, normaliseMobile, titleAfter } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
@@ -18,7 +18,7 @@ router.get('/', async (req, res) => {
 });
 
 const profileSchema = z.object({
-  name: zText(120), // Bar office users only — see below
+  name: zText(120).transform(titleAfter), // Bar office users only — see below. "Adv. X" is saved as "X Adv".
   mobile: z.string().optional().transform((v) => (v === undefined ? undefined : normaliseMobile(v))),
   email: z.email().max(120).optional().transform((s) => s?.toLowerCase()),
   chamber: zOptText(20),

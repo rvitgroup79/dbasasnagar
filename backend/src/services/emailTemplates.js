@@ -7,6 +7,7 @@
 // fields not saved there are left out.
 import { config } from '../config/env.js';
 import { escapeHtml as esc } from './mail.js';
+import { advName } from '../lib/members.js';
 
 const C = { ink: '#1A1E23', ink2: '#3B4149', muted: '#6A6F76', line: '#E4DBCC', paper: '#F4EFE6', panel: '#FAF7F2', brand: '#A2452D', brandDark: '#6E2C1C' };
 const SANS = "Arial,'Helvetica Neue',Helvetica,sans-serif";
@@ -59,7 +60,7 @@ const row = (label, value, last = false) => `<tr>
 /** To a member added by the Bar office: how to sign in, with their temporary password. */
 export function memberSignInEmail({ name, enrolmentNo, password, office }) {
   const loginUrl = `${config.siteUrl}/login`;
-  const who = `Adv. ${String(name).replace(/^Adv\.\s*/, '')}`;
+  const who = advName(name);
   const subject = 'Welcome to the Advocate e-Diary — your sign-in details';
   const why = 'You are receiving this email because the Bar office added you as a member of the District Bar Association, SAS Nagar.';
 

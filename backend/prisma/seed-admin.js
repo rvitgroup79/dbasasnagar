@@ -1,6 +1,7 @@
 // Optional settings (backend/.env):
 //   SUPER_ADMIN_USERNAME   sign-in name                (default: president)
-//   SUPER_ADMIN_NAME       name shown in the panel     (default: Adv. Ranjodh Singh Sarao, with the President's photo)
+//   SUPER_ADMIN_NAME       name shown in the panel     (default: Ranjodh Singh Sarao Adv, with the President's photo;
+//                          "Adv. Name" is saved as "Name Adv")
 //   SUPER_ADMIN_PASSWORD   at least 8 characters (default: Demo@1234 — required in production)
 //   SUPER_ADMIN_EMAIL      optional; can also be used to sign in
 //   SUPER_ADMIN_MOBILE     optional; 10-digit mobile, can also be used to sign in
@@ -8,7 +9,7 @@ import bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import { config } from '../src/config/env.js';
 import { ROLE_LABEL } from '../src/config/permissions.js';
-import { normaliseMobile } from '../src/lib/members.js';
+import { normaliseMobile, titleAfter } from '../src/lib/members.js';
 import { prisma } from '../src/lib/prisma.js'; // also loads backend/.env
 import { officeBearers } from './seed-data/association.js';
 import { seedCourtGroups } from './seed-court-groups.js';
@@ -24,9 +25,9 @@ import { seedRoles } from './seed-roles.js';
 const env = process.env;
 const username = (env.SUPER_ADMIN_USERNAME || 'president').trim().toLowerCase();
 // Default: the President from the office bearers list — name, and photo (frontend/public).
-const DEFAULT_NAME = officeBearers[0].name; // Adv. Ranjodh Singh Sarao
+const DEFAULT_NAME = officeBearers[0].name; // Ranjodh Singh Sarao Adv
 const DEFAULT_PHOTO = officeBearers[0].photo; // only used with the default name
-const name = (env.SUPER_ADMIN_NAME || DEFAULT_NAME).trim();
+const name = titleAfter((env.SUPER_ADMIN_NAME || DEFAULT_NAME).trim()); // "Adv" after the name, as in the panel
 const email = env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || null;
 const mobile = env.SUPER_ADMIN_MOBILE?.trim() ? normaliseMobile(env.SUPER_ADMIN_MOBILE) : null;
 const DEFAULT_PASSWORD = 'Demo@1234';

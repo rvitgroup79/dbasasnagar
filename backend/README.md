@@ -33,7 +33,7 @@ Then run the frontend (`cd ../frontend && npm run dev`; add `-- --host` to open 
 | `secretary` | Secretary | Admin panel |
 | `treasurer` | Treasurer | Admin panel |
 | `office` | Office staff | Admin panel |
-| `P/1337/2015` | Advocate (Adv. Harleen Kaur Gill) | e-Diary |
+| `P/1337/2015` | Advocate (Harleen Kaur Gill Adv) | e-Diary |
 
 Advocates can sign in with their enrolment no., mobile or email.
 

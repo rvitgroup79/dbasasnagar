@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
-import { adminMember, advName, membershipFilter, normaliseMobile, paidUpFilter } from '../../lib/members.js';
+import { adminMember, advName, membershipFilter, normaliseMobile, paidUpFilter, plainName } from '../../lib/members.js';
 import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
@@ -19,7 +19,7 @@ import { paidUntil, paymentOut } from '../../services/payments.js';
 
 const router = Router();
 const withPeople = { recommendedBy: { select: { name: true } }, approvedBy: { select: { name: true } }, archivedBy: { select: { name: true } } };
-const label = (u) => `Adv. ${u.name.replace(/^Adv\.\s*/, '')}${u.enrolmentNo ? ` (${u.enrolmentNo})` : ''}`;
+const label = (u) => `${advName(u.name)}${u.enrolmentNo ? ` (${u.enrolmentNo})` : ''}`;
 
 /** Filters shared by the list and the Excel export.
  * ?status=PENDING|RECOMMENDED|APPROVED|REJECTED|SUSPENDED|queue|current (approved + suspended)
@@ -119,7 +119,7 @@ router.get('/import/template', requirePermission('members.import'), async (_req,
   ws.columns = ['Name', 'Enrolment No', 'Enrolment Year', 'Member Since', 'Mobile', 'Email', 'Chamber', 'Practice Area', 'Blood Group']
     .map((header) => ({ header, width: header === 'Name' || header === 'Email' ? 28 : 16 }));
   ws.getRow(1).font = { bold: true };
-  ws.addRow(['Adv. Example Name', 'P/1234/2015', 2015, '01-04-2016', '9876543210', 'name@example.com', '41', 'Civil', 'B+']);
+  ws.addRow(['Example Name Adv', 'P/1234/2015', 2015, '01-04-2016', '9876543210', 'name@example.com', '41', 'Civil', 'B+']);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename="dba-members-template.xlsx"');
   res.send(Buffer.from(await wb.xlsx.writeBuffer()));
@@ -319,7 +319,7 @@ router.post('/:id/restore', requirePermission('members.delete'), async (req, res
 });
 
 const editSchema = z.object({
-  name: zText(120),
+  name: zText(120).transform(plainName).refine(Boolean, 'Enter the name without “Adv” — the site adds it after the name.'), // saved without the title, as at sign-up
   enrolmentNo: zText(40).transform((s) => s.toUpperCase()),
   enrolmentYear: zInt.min(1950).max(2100),
   memberSince: zOptDate,
@@ -363,9 +363,8 @@ router.post('/:id/reset-password', requirePermission('members.edit'), async (req
  * The Add member form (frontend admin/Members.jsx, checkNewMember) checks the same rules first.
  * sendEmail: also email the member the sign-in page, their enrolment no. and the temporary password.
  */
-const stripAdvTitle = (s) => s.replace(/^(adv(ocate)?\.?(\s+|$))+/i, '').trim(); // the site adds "Adv." itself (as at sign-up)
 const createSchema = editSchema.required({ name: true, enrolmentNo: true, mobile: true }).extend({
-  name: zText(120).transform(stripAdvTitle).refine(Boolean, 'Enter the name without “Adv.”'),
+  name: zText(120).transform(plainName).refine(Boolean, 'Enter the name without “Adv” — the site adds it after the name.'),
   memberSince: z.string().trim().min(1, { error: 'This field is required.', abort: true }).refine(isDateString, 'Enter a valid date.'),
   sendEmail: zBool.optional(),
 }).superRefine((b, ctx) => {

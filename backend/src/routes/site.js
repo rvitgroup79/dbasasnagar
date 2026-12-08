@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zDate, zInt, zOptDate, zOptText, zText } from '../lib/http.js';
 import { istDateTime, isDateString, toDate, today, ymd } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
+import { titleAfter } from '../lib/members.js';
 import { can } from '../config/permissions.js';
 import { requirePermission } from '../middleware/auth.js';
 import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
@@ -411,6 +412,18 @@ export const CONTENT_KEYS = ['about', 'presidentMessage', 'officeBearers', 'exec
 // Blocks the website shows from built-in defaults until they are saved (npm run db:seed:policies puts them in the database).
 const CONTENT_DEFAULTS = { policies: DEFAULT_POLICIES };
 
+// "Adv" goes after a name: an office bearer saved as "Adv. Punia" is sent, and saved again, as "Punia Adv".
+const withName = (x) => (x && typeof x === 'object' && !Array.isArray(x) && typeof x.name === 'string' ? { ...x, name: titleAfter(x.name) } : x);
+const CONTENT_NAMES = {
+  presidentMessage: withName,
+  officeBearers: (list) => (Array.isArray(list) ? list.map(withName) : list),
+  executiveCommittee: (list) => (Array.isArray(list) ? list.map(withName) : list),
+  pastOfficeBearers: (list) => (Array.isArray(list)
+    ? list.map((p) => (p && typeof p === 'object' ? { ...p, president: titleAfter(p.president), secretary: titleAfter(p.secretary) } : p))
+    : list),
+};
+const contentOut = (key, data) => (CONTENT_NAMES[key] ? CONTENT_NAMES[key](data) : data);
+
 /** Website policies as saved: every section needs a title and text; its link (`id`) is kept, or made from the title. */
 function cleanPolicies(b) {
   if (!b || !Array.isArray(b.sections)) throw new HttpError(400, 'Send the policies as { sections: [{ title, body }], creditsIntro }.');
@@ -438,19 +451,19 @@ function cleanPolicies(b) {
 
 router.get('/content', async (_req, res) => {
   const rows = await prisma.contentBlock.findMany();
-  res.json({ ...CONTENT_DEFAULTS, ...Object.fromEntries(rows.map((r) => [r.key, r.data])) });
+  res.json({ ...CONTENT_DEFAULTS, ...Object.fromEntries(rows.map((r) => [r.key, contentOut(r.key, r.data)])) });
 });
 
 router.get('/content/:key', async (req, res) => {
   const row = await prisma.contentBlock.findUnique({ where: { key: req.params.key } });
   if (!row && !CONTENT_DEFAULTS[req.params.key]) throw notFound('Content');
-  res.json(row ? row.data : CONTENT_DEFAULTS[req.params.key]);
+  res.json(row ? contentOut(row.key, row.data) : CONTENT_DEFAULTS[req.params.key]);
 });
 
 router.put('/content/:key', requirePermission('content.edit'), async (req, res) => {
   if (!CONTENT_KEYS.includes(req.params.key)) throw new HttpError(400, `Unknown content block. Use one of: ${CONTENT_KEYS.join(', ')}`);
   if (req.body == null || typeof req.body !== 'object') throw new HttpError(400, 'Send the content as JSON.');
-  const data = req.params.key === 'policies' ? cleanPolicies(req.body) : req.body;
+  const data = req.params.key === 'policies' ? cleanPolicies(req.body) : contentOut(req.params.key, req.body);
   const row = await prisma.contentBlock.upsert({
     where: { key: req.params.key },
     update: { data },
