@@ -1,5 +1,6 @@
 // Demo data — the SAMPLE records from the original design (prisma/seed-data/),
-// loaded into the database for the demo.
+// loaded into the database for the demo. Their dates are fixed, the same as the design
+// site (written for 3 December 2026 — SAMPLE_DAY in seed-data/dates.js).
 //   npm run db:seed        (replaces all data with the demo — development only)
 // Kept, so the seed can run after `npm run db:seed:admin`:
 //   - President logins that are not members (the super admin), with their own password
@@ -14,7 +15,7 @@ import bcrypt from 'bcryptjs';
 import { config } from '../src/config/env.js';
 import { prisma } from '../src/lib/prisma.js';
 import { normaliseMobile, plainName } from '../src/lib/members.js';
-import { financialYear, toDate, today } from '../src/lib/dates.js';
+import { financialYear, toDate } from '../src/lib/dates.js';
 import { syncRolesAndPermissions } from '../src/services/permissions.js';
 import { syncPracticeAreas } from '../src/services/practiceAreas.js';
 import { syncPlans } from '../src/services/plans.js';
@@ -28,6 +29,7 @@ import { fillLegalLinks } from '../src/services/legalLinks.js';
 import * as association from './seed-data/association.js';
 import { DEFAULT_POLICIES } from '../src/config/policies.js';
 import * as adminData from './seed-data/admin.js';
+import { SAMPLE_DAY } from './seed-data/dates.js';
 import { cases } from './seed-data/cases.js';
 import { holidays } from './seed-data/holidays.js';
 import { judicialOfficers, officersSource, officersUpdated, stationOf } from './seed-data/judicialOfficers.js';
@@ -49,6 +51,9 @@ if (config.isProd && process.env.SEED_FORCE !== 'true') {
 
 const PASSWORD = process.env.SEED_PASSWORD || 'Demo@1234';
 const d = (s) => (s ? toDate(s) : null);
+// A date and time in India, 'YYYY-MM-DD HH:MM'. Sample times are fixed, like the dates
+// (seed-data/dates.js): nothing is stamped with the time the seed is run.
+const ist = (s) => (s ? new Date(`${s.replace(' ', 'T')}:00+05:30`) : null);
 
 // What survives a re-seed (see the top of this file). Everything else is demo data.
 const KEEP_TABLES = ['_prisma_migrations', 'User', 'RoleDefinition', 'Permission', 'RolePermission', 'PracticeArea', 'SubscriptionPlan', 'Court', 'FormCategory', 'CourtStation', 'CourtGroup', 'LegalLink'];
@@ -94,17 +99,17 @@ async function main() {
   // ── Bar office logins ──
   const ob = association.officeBearers;
   const staff = [
-    { username: 'president', name: plainName(ob[0].name), role: 'PRESIDENT', photoUrl: ob[0].photo },
-    { username: 'secretary', name: plainName(ob[2].name), role: 'SECRETARY' },
-    { username: 'treasurer', name: plainName(ob[4].name), role: 'TREASURER' },
-    { username: 'office', name: 'Bar office clerk', role: 'OFFICE_STAFF' },
+    { username: 'president', name: plainName(ob[0].name), role: 'PRESIDENT', photoUrl: ob[0].photo, lastLoginAt: ist('2026-12-03 09:42') },
+    { username: 'secretary', name: plainName(ob[2].name), role: 'SECRETARY', lastLoginAt: ist('2026-12-03 10:15') },
+    { username: 'treasurer', name: plainName(ob[4].name), role: 'TREASURER', lastLoginAt: ist('2026-12-02 17:05') },
+    { username: 'office', name: 'Bar office clerk', role: 'OFFICE_STAFF', lastLoginAt: ist('2026-12-03 11:02') },
   ];
   const admins = {};
   if (kept.length) admins.PRESIDENT = kept.find((u) => u.username === 'president') ?? kept[0]; // instead of the demo "president"
   for (const s of staff) {
     if (admins[s.role]) continue;
     admins[s.role] = await prisma.user.create({
-      data: { ...s, passwordHash: hash, status: 'APPROVED', showInDirectory: false, memberSince: d('2010-04-01'), lastLoginAt: new Date() },
+      data: { ...s, passwordHash: hash, status: 'APPROVED', showInDirectory: false, memberSince: d('2010-04-01'), createdAt: d('2010-04-01') },
     });
   }
 
@@ -139,6 +144,7 @@ async function main() {
         languages: m.languages,
         approvedById: admins.PRESIDENT.id,
         approvedAt: d(m.memberSinceDate),
+        createdAt: d(m.memberSinceDate),
       },
     });
     memberIds[m.id] = { id: u.id, duesPending: m.status === 'Dues pending' };
@@ -158,22 +164,23 @@ async function main() {
         passwordHash: hash,
         status: p.stage === 'president' ? 'RECOMMENDED' : 'PENDING',
         recommendedById: p.stage === 'president' ? admins.SECRETARY.id : null,
-        recommendedAt: p.stage === 'president' ? new Date() : null,
+        recommendedAt: p.stage === 'president' ? ist(p.recommended) : null,
         practiceArea: 'Civil',
+        createdAt: ist(p.submitted),
       },
     });
   }
 
   // ── Subscriptions: most members paid for the year; some have dues ──
-  const fy = financialYear(today());
+  const fy = financialYear(SAMPLE_DAY); // 2026–27
   let receipt = 1;
-  const rcpt = () => `TXN-${today().slice(2, 4)}-${String(receipt++).padStart(5, '0')}`;
+  const rcpt = () => `TXN-${SAMPLE_DAY.slice(2, 4)}-${String(receipt++).padStart(5, '0')}`;
   const paymentRows = [];
   for (const { id, duesPending } of Object.values(memberIds)) {
     if (duesPending || id === demo.id) continue;
     paymentRows.push({
       receiptNo: rcpt(), userId: id, planId: 'yearly', amount: 2000, periodLabel: `Year ${fy.label}`,
-      periodStart: d(fy.start), periodEnd: d(fy.end), method: receipt % 3 ? 'UPI' : 'CASH', status: 'PAID', paidAt: d(fy.start),
+      periodStart: d(fy.start), periodEnd: d(fy.end), method: receipt % 3 ? 'UPI' : 'CASH', status: 'PAID', paidAt: d(fy.start), createdAt: d(fy.start),
       recordedById: receipt % 3 ? null : admins.TREASURER.id,
     });
   }
@@ -184,7 +191,7 @@ async function main() {
     const end = new Date(Date.UTC(Number(yr), Number(mm), 0)).toISOString().slice(0, 10);
     paymentRows.push({
       receiptNo: p.id, userId: demo.id, planId: 'monthly', amount: p.amount, periodLabel: p.period,
-      periodStart: d(`${yr}-${mm}-01`), periodEnd: d(end), method: METHOD[p.method] ?? 'UPI', status: 'PAID', paidAt: d(p.date),
+      periodStart: d(`${yr}-${mm}-01`), periodEnd: d(end), method: METHOD[p.method] ?? 'UPI', status: 'PAID', paidAt: d(p.date), createdAt: d(p.date),
     });
   }
   await prisma.payment.createMany({ data: paymentRows });
@@ -272,11 +279,12 @@ async function main() {
 
   // ── Accounts ──
   const imports = {};
+  const uploaded = { income: '2026-12-02 17:12', expense: '2026-12-02 17:20' }; // as in the activity log
   for (const kind of ['income', 'expense']) {
     const rows = ledger.filter((l) => l.kind === kind).length;
     if (!rows) continue; // no sample entries of this kind: no import record either
     imports[kind] = await prisma.ledgerImport.create({
-      data: { kind, fileName: `${kind === 'income' ? 'income' : 'expenditure'}-${fy.start.slice(0, 4)}-${fy.end.slice(2, 4)}.xlsx`, rows, uploadedById: admins.TREASURER.id },
+      data: { kind, fileName: `${kind === 'income' ? 'income' : 'expenditure'}-${fy.start.slice(0, 4)}-${fy.end.slice(2, 4)}.xlsx`, rows, uploadedById: admins.TREASURER.id, createdAt: ist(uploaded[kind]) },
     });
   }
   await prisma.ledgerEntry.createMany({
@@ -287,8 +295,9 @@ async function main() {
   await prisma.ticketType.createMany({ data: adminData.ticketTypes.map((t) => ({ id: t.id, name: t.name, short: t.short, price: t.price })) });
   const sales = [];
   for (const day of adminData.ticketSales) {
+    const recorded = ist(`${day.date} ${day.date === SAMPLE_DAY ? '11:05' : '17:30'}`); // the sample day's sale: as in the activity log
     for (const t of adminData.ticketTypes) {
-      if (day[t.id] > 0) sales.push({ date: d(day.date), typeId: t.id, quantity: day[t.id], amount: day[t.id] * t.price, recordedById: admins.OFFICE_STAFF.id });
+      if (day[t.id] > 0) sales.push({ date: d(day.date), typeId: t.id, quantity: day[t.id], amount: day[t.id] * t.price, recordedById: admins.OFFICE_STAFF.id, createdAt: recorded });
     }
   }
   await prisma.ticketSale.createMany({ data: sales });
@@ -297,7 +306,7 @@ async function main() {
   const byRole = { President: admins.PRESIDENT, Secretary: admins.SECRETARY, Treasurer: admins.TREASURER, 'Office staff': admins.OFFICE_STAFF };
   await prisma.activityLog.createMany({
     data: adminData.activityLog.map((a) => ({
-      at: new Date(`${a.at.replace(' ', 'T')}:00+05:30`),
+      at: ist(a.at),
       userId: byRole[a.role]?.id ?? null,
       userName: byRole[a.role]?.name ?? plainName(a.user),
       role: a.role, module: a.type, action: a.action, detail: a.detail,

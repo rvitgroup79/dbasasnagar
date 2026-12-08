@@ -1,6 +1,7 @@
 // ADMIN SAMPLE DATA — activity log, e-ticket sales, judges' leave and the
 // registration approval queue. All of it will come from the Python API later.
-import { addDays, addMonths, dayMonth, iso, minutesAgo, monYear, today } from './dates.js';
+// Fixed dates, written for SAMPLE_DAY (3 December 2026) — the same as the design site.
+import { addDays, iso, parse, SAMPLE_DAY, today } from './dates.js';
 import { officeBearers } from './association.js';
 import { officerById } from './judicialOfficers.js';
 
@@ -8,8 +9,6 @@ const pickOfficer = (id) => {
   const o = officerById(id) || {};
   return { name: o.name, designation: o.designation, room: o.room, location: o.location, photo: o.photo };
 };
-
-const d = (n) => iso(addDays(today(), n));
 
 // ── Membership type ───────────────────────────────────────────
 // A member is "Provisional" for the first two years from the date they
@@ -40,17 +39,18 @@ export const adminUsers = [
 ];
 
 // ── Registrations: Secretary recommends → President approves ─
+// `submitted` and `recommended`: date and time (IST).
 export const pendingMembers = [
-  { id: 'p1', name: 'Gaurav Bhatia', enrolment: 'P/2291/2026', since: d(-2), mobile: '+91 98••• ••310', submitted: 'Today, 10:42 am', doc: 'enrolment-certificate.pdf', stage: 'secretary' },
-  { id: 'p2', name: 'Prabhjot Kaur', enrolment: 'P/2307/2026', since: d(-5), mobile: '+91 97••• ••118', submitted: 'Yesterday', doc: 'bci-id-card.jpg', stage: 'secretary' },
-  { id: 'p3', name: 'Nitin Saini', enrolment: 'P/1980/2024', since: '2025-06-01', mobile: '+91 99••• ••642', submitted: '2 days ago', doc: 'enrolment.pdf', stage: 'president', recommendedBy: officeBearers[2].name },
+  { id: 'p1', name: 'Gaurav Bhatia', enrolment: 'P/2291/2026', since: '2026-12-01', mobile: '+91 98••• ••310', submitted: '2026-12-03 10:42', doc: 'enrolment-certificate.pdf', stage: 'secretary' },
+  { id: 'p2', name: 'Prabhjot Kaur', enrolment: 'P/2307/2026', since: '2026-11-28', mobile: '+91 97••• ••118', submitted: '2026-12-02 16:48', doc: 'bci-id-card.jpg', stage: 'secretary' },
+  { id: 'p3', name: 'Nitin Saini', enrolment: 'P/1980/2024', since: '2025-06-01', mobile: '+91 99••• ••642', submitted: '2026-12-01 12:30', doc: 'enrolment.pdf', stage: 'president', recommendedBy: officeBearers[2].name, recommended: '2026-12-03 10:15' },
 ];
 
 // ── Judges' leave (posted by the Secretary) ───────────────────
 export const judgeLeaves = [
-  { id: 'l1', officer: 'sangam-kaushal', from: d(0), to: d(1), note: 'Cases adjourned; next dates from the Reader.', by: 'Secretary' },
-  { id: 'l2', officer: 'tejpartap-singh-randhawa', from: d(0), to: d(0), note: 'Urgent bail matters before the link officer, Sh. Hardip Singh, ASJ (Court Room 4).', by: 'Secretary' },
-  { id: 'l3', officer: 'ravneet-singh', from: d(3), to: d(5), note: 'Link officer: Ms. Manpreet Kaur – II, Addl. Civil Judge (Sr. Div.), Court Room 6.', by: 'Secretary' },
+  { id: 'l1', officer: 'sangam-kaushal', from: '2026-12-03', to: '2026-12-04', note: 'Cases adjourned; next dates from the Reader.', by: 'Secretary' },
+  { id: 'l2', officer: 'tejpartap-singh-randhawa', from: '2026-12-03', to: '2026-12-03', note: 'Urgent bail matters before the link officer, Sh. Hardip Singh, ASJ (Court Room 4).', by: 'Secretary' },
+  { id: 'l3', officer: 'ravneet-singh', from: '2026-12-06', to: '2026-12-08', note: 'Link officer: Ms. Manpreet Kaur – II, Addl. Civil Judge (Sr. Div.), Court Room 6.', by: 'Secretary' },
 ].map((l) => ({ ...l, ...pickOfficer(l.officer) }));
 export const leaveToday = (l) => l.from <= iso(today()) && l.to >= iso(today());
 
@@ -61,8 +61,9 @@ export const ticketTypes = [
   { id: 'wel', name: 'Advocates’ welfare stamp', short: 'Welfare stamp', price: 50 },
   { id: 'aff', name: 'Affidavit / identification ticket', short: 'Affidavit', price: 10 },
 ];
+// The 30 days up to SAMPLE_DAY: 4 November to 3 December 2026.
 export const ticketSales = Array.from({ length: 30 }, (_, i) => {
-  const day = d(-i);
+  const day = iso(addDays(parse(SAMPLE_DAY), -i));
   const dow = new Date(`${day}T00:00:00`).getDay();
   if (dow === 0) return null; // Sunday — office closed
   const k = (i * 37) % 23;
@@ -70,23 +71,20 @@ export const ticketSales = Array.from({ length: 30 }, (_, i) => {
 }).filter(Boolean);
 
 // ── Activity log ─────────────────────────────────────────────
-// Today's entries count back from the time the seed is run, so none is later
-// than now; earlier days keep fixed times.
-const at = (n, time) => `${d(n)} ${time}`;
-const lastMonth = monYear(addMonths(d(0), -1)); // the Excel sheets uploaded yesterday are last month's
+// Date and time (IST), 30 November to 3 December 2026.
 export const activityLog = [
-  { at: minutesAgo(8), user: officeBearers[0].name, role: 'President', type: 'Members', action: 'Final approval', detail: 'Approved Harsimran Kaur Adv (P/2212/2026) — membership Provisional' },
-  { at: minutesAgo(45), user: 'Bar office clerk', role: 'Office staff', type: 'e-Tickets', action: 'Recorded sale', detail: '146 vakalatnama tickets, 52 welfare stamps' },
-  { at: minutesAgo(79), user: officeBearers[2].name, role: 'Secretary', type: 'Courts', action: 'Posted judge’s leave', detail: 'Sh. Tejpartap Singh Randhawa, ASJ, Court Room 13 — today' },
-  { at: minutesAgo(95), user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Recommended', detail: 'Nitin Saini Adv (P/1980/2024) sent for President’s approval' },
-  { at: minutesAgo(112), user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Posted resolution', detail: `Resolution DBA/RES/2026/014 — abstain from work on ${dayMonth(d(1))}` },
-  { at: minutesAgo(128), user: officeBearers[0].name, role: 'President', type: 'Sign-in', action: 'Signed in', detail: 'OTP verified · Chrome on Android' },
-  { at: at(-1, '17:20'), user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: `expenditure-${lastMonth}.xlsx — 38 entries imported` },
-  { at: at(-1, '17:12'), user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: `income-${lastMonth}.xlsx — 214 entries imported` },
-  { at: at(-1, '15:03'), user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Sent WhatsApp', detail: 'Notice DBA/SAS/2026/048 (AGM) to 648 members' },
-  { at: at(-1, '12:47'), user: 'Bar office clerk', role: 'Office staff', type: 'Holidays', action: 'Edited holiday', detail: 'Guru Tegh Bahadur Martyrdom Day — date confirmed' },
-  { at: at(-2, '16:30'), user: officeBearers[0].name, role: 'President', type: 'Admin users', action: 'Changed role', detail: 'Bar office clerk → Office staff' },
-  { at: at(-2, '11:18'), user: officeBearers[4].name, role: 'Treasurer', type: 'Subscriptions', action: 'Marked paid (cash)', detail: 'Rajinder Singh Adv — ₹1,200 yearly, receipt R-2026-1184' },
-  { at: at(-3, '14:02'), user: 'Bar office clerk', role: 'Office staff', type: 'Forms', action: 'Uploaded PDF', detail: 'DBA membership application (v3)' },
-  { at: at(-3, '10:40'), user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Rejected', detail: 'Duplicate registration — P/2118/2025' },
+  { at: '2026-12-03 11:42', user: officeBearers[0].name, role: 'President', type: 'Members', action: 'Final approval', detail: 'Approved Harsimran Kaur Adv (P/2212/2026) — membership Provisional' },
+  { at: '2026-12-03 11:05', user: 'Bar office clerk', role: 'Office staff', type: 'e-Tickets', action: 'Recorded sale', detail: '146 vakalatnama tickets, 52 welfare stamps' },
+  { at: '2026-12-03 10:31', user: officeBearers[2].name, role: 'Secretary', type: 'Courts', action: 'Posted judge’s leave', detail: 'Sh. Tejpartap Singh Randhawa, ASJ, Court Room 13 — today' },
+  { at: '2026-12-03 10:15', user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Recommended', detail: 'Nitin Saini Adv (P/1980/2024) sent for President’s approval' },
+  { at: '2026-12-03 09:58', user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Posted resolution', detail: 'Resolution DBA/RES/2026/014 — abstain from work on 4 December' },
+  { at: '2026-12-03 09:42', user: officeBearers[0].name, role: 'President', type: 'Sign-in', action: 'Signed in', detail: 'OTP verified · Chrome on Android' },
+  { at: '2026-12-02 17:20', user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: 'expenditure-nov-2026.xlsx — 38 entries imported' },
+  { at: '2026-12-02 17:12', user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: 'income-nov-2026.xlsx — 214 entries imported' },
+  { at: '2026-12-02 15:03', user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Sent WhatsApp', detail: 'Notice DBA/SAS/2026/048 (AGM) to 648 members' },
+  { at: '2026-12-02 12:47', user: 'Bar office clerk', role: 'Office staff', type: 'Holidays', action: 'Edited holiday', detail: 'Guru Tegh Bahadur Martyrdom Day — date confirmed' },
+  { at: '2026-12-01 16:30', user: officeBearers[0].name, role: 'President', type: 'Admin users', action: 'Changed role', detail: 'Bar office clerk → Office staff' },
+  { at: '2026-12-01 11:18', user: officeBearers[4].name, role: 'Treasurer', type: 'Subscriptions', action: 'Marked paid (cash)', detail: 'Rajinder Singh Adv — ₹1,200 yearly, receipt R-2026-1184' },
+  { at: '2026-11-30 14:02', user: 'Bar office clerk', role: 'Office staff', type: 'Forms', action: 'Uploaded PDF', detail: 'DBA membership application (v3)' },
+  { at: '2026-11-30 10:40', user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Rejected', detail: 'Duplicate registration — P/2118/2025' },
 ];

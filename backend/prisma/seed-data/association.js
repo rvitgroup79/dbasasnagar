@@ -1,33 +1,32 @@
 // ASSOCIATION CONTENT — editable later from Admin → Website content.
 // SAMPLE: except the President, Vice President and Secretary, every name below is a
 // placeholder for the demo and must be replaced with the Association's records.
-import { addDays, addMonths, dayMonth, iso, lastOn, monthOnly, secondSaturday, today } from './dates.js';
-
-const d = (n) => iso(addDays(today(), n));
+import { addMonths, dayMonth, monthOnly } from './dates.js';
 
 // ── Demo calendar ─────────────────────────────────────────────
-// SAMPLE dates move with the day the seed is run, so the demo never looks out of
-// date. Days of the year (Independence Day, Lohri…) keep their date: the most recent one.
-export const AGM_DATE = d(16); // Annual General Meeting — a little over two weeks away
+// SAMPLE dates are fixed: the same dates as the design site (dbasasnagar.vercel.app),
+// written for 3 December 2026 (SAMPLE_DAY in dates.js). They don't move with the day the
+// seed is run.
+export const AGM_DATE = '2026-12-19'; // Annual General Meeting
 
-// National Lok Adalat — NALSA's 2026 pattern: second Saturday of March, May, September, December.
-const LOK_ADALAT_MONTHS = [3, 5, 9, 12];
-const ORDINAL = [['1st', 'first'], ['2nd', 'second'], ['3rd', 'third'], ['4th', 'fourth']];
-const thisYear = today().getFullYear();
-const lokAdalatDates = [thisYear - 1, thisYear, thisYear + 1].flatMap((year) =>
-  LOK_ADALAT_MONTHS.map((month, i) => ({ no: ORDINAL[i][0], word: ORDINAL[i][1], year, date: secondSaturday(year, month) })),
-);
-export const nextLokAdalat = lokAdalatDates.find((l) => l.date >= d(0)); // today or later
-export const lastLokAdalat = lokAdalatDates.filter((l) => l.date < d(0)).at(-1);
+// National Lok Adalats of 2026 — NALSA: second Saturday of March, May, September and December.
+export const lokAdalat = [
+  { no: '1st', date: '2026-03-14' },
+  { no: '2nd', date: '2026-05-09' },
+  { no: '3rd', date: '2026-09-12' },
+  { no: '4th', date: '2026-12-12' },
+];
+export const nextLokAdalat = { word: 'fourth', year: 2026, date: '2026-12-12' };
+export const lastLokAdalat = { word: 'third', year: 2026, date: '2026-09-12' };
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
 // Past events
 const PAST = {
-  medicalCamp: d(-12),
-  constitutionDay: lastOn(11, 26),
-  independenceDay: lastOn(8, 15),
-  treePlantation: lastOn(7, 18), // monsoon plantation drive
-  lohri: lastOn(1, 13),
+  medicalCamp: '2026-11-21',
+  constitutionDay: '2026-11-26',
+  independenceDay: '2026-08-15',
+  treePlantation: '2026-07-18', // monsoon plantation drive
+  lohri: '2026-01-13',
 };
 
 export const about = {
@@ -137,7 +136,7 @@ export const events = [
     body: [`The ${nextLokAdalat.word} National Lok Adalat of ${nextLokAdalat.year} will be held across the country on the second Saturday of ${monthOnly(nextLokAdalat.date)}.`, 'Members with matters suitable for settlement — cheque bounce, motor accident claims, matrimonial, bank recovery and compoundable criminal cases — may approach the District Legal Services Authority, SAS Nagar.'],
   },
   {
-    id: 'lecture-new-criminal-laws', date: d(2), title: 'Lecture: New criminal laws — one year on', place: 'Library hall, 3:30 pm', kind: 'Lecture', upcoming: true,
+    id: 'lecture-new-criminal-laws', date: '2026-12-05', title: 'Lecture: New criminal laws — one year on', place: 'Library hall, 3:30 pm', kind: 'Lecture', upcoming: true,
     cover: '/images/gallery/law-day.webp',
     summary: 'A talk on practice under the BNS, BNSS and BSA, with questions from members.',
     body: ['The Library Committee invites members to a lecture on practice under the Bharatiya Nyaya Sanhita, Bharatiya Nagarik Suraksha Sanhita and Bharatiya Sakshya Adhiniyam.', 'Tea will be served in the library hall after the session.'],
@@ -202,8 +201,7 @@ export const gallery = albums.flatMap((a) => a.photos.map((p) => ({ ...p, album:
 
 // Hon'ble Judges — court-wise list. Names are published by the District Court;
 
-// National Lok Adalats of the year of the next one (see the demo calendar at the top).
-export const lokAdalat = lokAdalatDates.filter((l) => l.year === nextLokAdalat.year).map(({ no, date }) => ({ no, date }));
+// National Lok Adalats: `lokAdalat` in the demo calendar at the top.
 
 export const facilities = [
   { title: 'Bar Room', text: 'Air-conditioned Bar Room with seating for members, newspapers and tea service through the day.', icon: 'Landmark' },

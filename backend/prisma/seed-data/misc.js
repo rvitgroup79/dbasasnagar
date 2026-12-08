@@ -1,61 +1,60 @@
 // SAMPLE DATA — notices, forms, payments and accounts for the design.
+// Fixed dates, the same as the design site (see the demo calendar in association.js).
 import { AGM_DATE, nextLokAdalat } from './association.js';
-import { addDays, addMonths, dayMonth, iso, monthYear, today } from './dates.js';
-
-const d = (n) => iso(addDays(today(), n));
+import { dayMonth } from './dates.js';
 
 export const notices = [
   {
-    id: 'r14', no: 'DBA/RES/2026/014', date: d(0), tag: 'Resolution',
-    title: `Resolution: members to abstain from work on ${dayMonth(d(1))}`,
-    body: `The Executive Committee, in its meeting held today, resolved that members shall abstain from court work on ${dayMonth(d(1))} in solidarity with the demand for additional court rooms. Urgent bail and remand matters are exempted.`,
+    id: 'r14', no: 'DBA/RES/2026/014', date: '2026-12-03', tag: 'Resolution',
+    title: 'Resolution: members to abstain from work on 4 December',
+    body: 'The Executive Committee, in its meeting held today, resolved that members shall abstain from court work on 4 December in solidarity with the demand for additional court rooms. Urgent bail and remand matters are exempted.',
     sentVia: 'WhatsApp + Website', reach: 646,
   },
   {
-    id: 'r13', no: 'DBA/RES/2026/013', date: d(-12), tag: 'Resolution',
+    id: 'r13', no: 'DBA/RES/2026/013', date: '2026-11-21', tag: 'Resolution',
     title: 'Resolution: welfare fund contribution revised',
-    body: `The General House resolved that the annual welfare fund contribution be revised to ₹500 from 1 January ${Number(d(-12).slice(0, 4)) + 1}. Members above 70 years of age are exempt.`,
+    body: 'The General House resolved that the annual welfare fund contribution be revised to ₹500 from 1 January 2027. Members above 70 years of age are exempt.',
     sentVia: 'WhatsApp + Website', reach: 630,
   },
   {
-    id: 'n1', no: 'DBA/SAS/2026/048', date: d(-1), tag: 'General Body',
+    id: 'n1', no: 'DBA/SAS/2026/048', date: '2026-12-02', tag: 'General Body',
     title: `Annual General Meeting on ${dayMonth(AGM_DATE)}`,
     body: 'The AGM of the Association will be held in the Bar Room at 2:00 pm. Members are requested to clear pending subscription before the meeting to be eligible to vote.',
     sentVia: 'WhatsApp + Website', reach: 642,
   },
   {
-    id: 'n2', no: 'DBA/SAS/2026/047', date: d(-4), tag: 'Courts',
+    id: 'n2', no: 'DBA/SAS/2026/047', date: '2026-11-29', tag: 'Courts',
     title: 'Revised timings for filing counter',
     body: 'The filing counter in Block B will function from 9:30 am to 4:00 pm with effect from Monday. Urgent matters after 4:00 pm through the duty officer.',
     sentVia: 'WhatsApp + Website', reach: 638,
   },
   {
-    id: 'n3', no: 'DBA/SAS/2026/046', date: d(-9), tag: 'Welfare',
+    id: 'n3', no: 'DBA/SAS/2026/046', date: '2026-11-24', tag: 'Welfare',
     title: 'Medical camp for members and staff',
     body: 'A free health check-up camp will be held near the library on Saturday from 10:00 am. Blood sugar, BP and eye check-up available.',
     sentVia: 'Website', reach: 0,
   },
   {
-    id: 'n4', no: 'DBA/SAS/2026/045', date: d(-16), tag: 'Library',
+    id: 'n4', no: 'DBA/SAS/2026/045', date: '2026-11-17', tag: 'Library',
     title: 'New volumes of AIR and PLR received',
     body: 'Current volumes of AIR, PLR and SCC have been added to the library. Members may issue them for chamber use for 48 hours.',
     sentVia: 'WhatsApp', reach: 611,
   },
 
   {
-    id: 'n5', no: 'DBA/SAS/2026/044', date: d(-24), tag: 'Elections',
+    id: 'n5', no: 'DBA/SAS/2026/044', date: '2026-11-09', tag: 'Elections',
     title: 'Provisional voter list for 2026–27 displayed',
     body: 'The provisional list of members eligible to vote has been displayed on the notice board outside the Bar office. Objections, if any, may be filed within seven days.',
     sentVia: 'WhatsApp + Website', reach: 604,
   },
   {
-    id: 'n6', no: 'DBA/SAS/2026/043', date: d(-31), tag: 'Courts',
+    id: 'n6', no: 'DBA/SAS/2026/043', date: '2026-11-02', tag: 'Courts',
     title: `National Lok Adalat on ${dayMonth(nextLokAdalat.date)}`,
     body: `The ${nextLokAdalat.word} National Lok Adalat of ${nextLokAdalat.year} will be held on Saturday, ${dayMonth(nextLokAdalat.date)}. Members may refer matters for settlement to the DLSA, SAS Nagar.`,
     sentVia: 'WhatsApp + Website', reach: 597,
   },
   {
-    id: 'n7', no: 'DBA/SAS/2026/042', date: d(-40), tag: 'General Body',
+    id: 'n7', no: 'DBA/SAS/2026/042', date: '2026-10-24', tag: 'General Body',
     title: 'No-dues certificate for chamber allotment',
     body: 'Members applying for chamber allotment must collect a no-dues certificate from the Bar office front desk before submitting their application.',
     sentVia: 'Website', reach: 0,
@@ -81,35 +80,20 @@ export const forms = [
 
 // Subscription plans are not sample data: src/config/plans.js, seeded by `npm run db:seed:plans`.
 
-// The demo advocate pays monthly: the last six months, up to this month (newest first).
-const MONTHLY = [
-  { no: '04417', day: 3, method: 'UPI' },
-  { no: '03982', day: 2, method: 'UPI' },
-  { no: '03510', day: 4, method: 'Card' },
-  { no: '03047', day: 1, method: 'UPI' },
-  { no: '02611', day: 6, method: 'Cash (office)' },
-  { no: '02198', day: 2, method: 'UPI' },
+// The demo advocate pays monthly: June to November 2026 (newest first).
+export const myPayments = [
+  { id: 'TXN-26-04417', date: '2026-11-03', period: 'November 2026', amount: 200, method: 'UPI', status: 'Paid' },
+  { id: 'TXN-26-03982', date: '2026-10-02', period: 'October 2026', amount: 200, method: 'UPI', status: 'Paid' },
+  { id: 'TXN-26-03510', date: '2026-09-04', period: 'September 2026', amount: 200, method: 'Card', status: 'Paid' },
+  { id: 'TXN-26-03047', date: '2026-08-01', period: 'August 2026', amount: 200, method: 'UPI', status: 'Paid' },
+  { id: 'TXN-26-02611', date: '2026-07-06', period: 'July 2026', amount: 200, method: 'Cash (office)', status: 'Paid' },
+  { id: 'TXN-26-02198', date: '2026-06-02', period: 'June 2026', amount: 200, method: 'UPI', status: 'Paid' },
 ];
-export const myPayments = MONTHLY.map((p, k) => {
-  const month = addMonths(iso(today()), -k); // 1st of the month
-  const day = k === 0 ? Math.min(p.day, today().getDate()) : p.day; // this month's payment: not after today
-  return {
-    id: `TXN-${month.slice(2, 4)}-${p.no}`, date: `${month.slice(0, 8)}${String(day).padStart(2, '0')}`,
-    period: monthYear(month), amount: 200, method: p.method, status: 'Paid',
-  };
-});
 
 export const INCOME_HEADS = ['Member subscriptions', 'New admission fee', 'Canteen licence fee', 'Photocopy stall licence', 'Welfare fund contribution', 'Donations'];
 export const EXPENSE_HEADS = ['Staff salaries', 'Electricity & water', 'Library & journals', 'Repairs & maintenance', 'Events & meetings', 'Stationery & printing', 'Website, hosting & WhatsApp API'];
 
-// The entries keep their day and month, in the most recent year that is not after
-// today, so the accounts always cover the last twelve months.
-const notAfterToday = (s) => {
-  const t = iso(today());
-  const sameYear = `${t.slice(0, 4)}${s.slice(4)}`;
-  return sameYear <= t ? sameYear : `${Number(t.slice(0, 4)) - 1}${s.slice(4)}`;
-};
-
+// Accounts for April–November 2026 (financial year 2026–27).
 export const ledger = [
   ['2026-04-05', 'income', 'Member subscriptions', 'April collections (UPI + office)', 98400, 'UPI/Cash'],
   ['2026-04-10', 'expense', 'Staff salaries', 'Clerk, peon & library attendant — April', 46500, 'Bank transfer'],
@@ -141,7 +125,6 @@ export const ledger = [
   ['2026-11-18', 'expense', 'Stationery & printing', 'Voter list & AGM notices', 8900, 'Cash'],
   ['2026-11-21', 'income', 'Donations', 'Library donation by senior member', 25000, 'Cheque'],
 ]
-  .map(([date, ...rest]) => [notAfterToday(date), ...rest])
   .sort((a, b) => a[0].localeCompare(b[0]))
   .map(([date, kind, head, particulars, amount, mode], i) => ({
     id: `L${String(i + 1).padStart(3, '0')}`, date, kind, head, particulars, amount, mode,

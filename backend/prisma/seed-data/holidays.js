@@ -2,7 +2,6 @@
 // is notified by the Punjab & Haryana High Court; admin will publish it here.
 // Lunar festivals can shift by a day once officially notified.
 import { AGM_DATE, nextLokAdalat } from './association.js';
-import { today } from './dates.js';
 
 export const HOLIDAY_TYPES = {
   gazetted: { label: 'Gazetted holiday', tone: 'sandstone' },
@@ -11,10 +10,7 @@ export const HOLIDAY_TYPES = {
   association: { label: 'Association', tone: 'green' },
 };
 
-// The 2027 list. LIST_YEAR is the year the dates below are written for.
-
-const LIST_YEAR = 2027;
-
+// The 2027 list. The dates are saved as written, whatever day the seed is run.
 const list = [
   { date: '2027-01-15', name: 'Parkash Gurpurab of Sri Guru Gobind Singh Ji', type: 'gazetted' },
   { date: '2027-01-26', name: 'Republic Day', type: 'gazetted' },
@@ -60,17 +56,9 @@ const list = [
   { date: '2027-12-28', name: 'Shaheedi Sabha, Sri Fatehgarh Sahib', type: 'gazetted' },
 ];
 
-// A list for a PAST year is moved forward to the year the seed is run, so the demo calendar
-// is never empty (fixed-date holidays stay right; festivals that follow the lunar calendar
-// will be some days off — the real list is published from the admin panel).
-// A list for this year or a later one is saved with its own dates: never moved back, so the
-// 2027 list run in 2026 stays in 2027 (it used to be moved back to 2026).
-const years = Math.max(0, today().getFullYear() - LIST_YEAR);
-const moveYear = (s) => s && `${Number(s.slice(0, 4)) + years}${s.slice(4)}`;
-
 export const holidays = [
-  ...list.map((h) => ({ ...h, date: moveYear(h.date), end: moveYear(h.end) })),
-  // Association days, from the demo calendar in association.js
+  ...list,
+  // Association days, from the demo calendar in association.js (December 2026)
   { date: nextLokAdalat.date, name: 'National Lok Adalat (courts working)', type: 'association' },
   { date: AGM_DATE, name: 'Annual General Meeting, DBA', type: 'association' },
 ].sort((a, b) => a.date.localeCompare(b.date));

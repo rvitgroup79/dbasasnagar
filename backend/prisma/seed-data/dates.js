@@ -1,6 +1,13 @@
 // Small date helpers. Dates are handled as local 'YYYY-MM-DD' strings
 // so they match what a <input type="date"> and the API will exchange.
 
+/**
+ * The day the sample data is written for: 3 December 2026, the same as the design site
+ * (dbasasnagar.vercel.app). Every sample date is fixed — "yesterday" in the samples is
+ * 2 December 2026 — so the seed gives the same dates whatever day it is run.
+ */
+export const SAMPLE_DAY = '2026-12-03';
+
 export const today = () => {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
