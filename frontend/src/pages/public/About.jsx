@@ -67,10 +67,10 @@ function useContent() {
 }
 
 /** Shown in place of the page body while the content loads or if it fails. */
-function ContentState({ q, title, crumbsList, sub = true }) {
+function ContentState({ q, title, crumbsList, sub = true, hero }) {
   return (
     <>
-      <PageHero crumbs={crumbsList} eyebrow="About Us" title={title} />
+      <PageHero crumbs={crumbsList} eyebrow="About Us" title={title} {...hero} />
       {sub && <SubNav />}
       <section className="section">
         <div className="wrap">{q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <Loading />}</div>
@@ -80,16 +80,17 @@ function ContentState({ q, title, crumbsList, sub = true }) {
 }
 
 const Empty = ({ children }) => <div className="card empty"><p>{children}</p></div>;
+// The About page's hero photo (styles: .page-hero--people in pages2.css).
+const ABOUT_HERO = { photo: '/images/about-advocates.webp', className: 'page-hero--people' };
 const pick = (list, role) => list.find((b) => b.role?.toLowerCase() === role.toLowerCase());
 
 export function About() {
   const { q, blocks } = useContent();
-  if (!blocks) return <ContentState q={q} title="About the Association" crumbsList={[{ label: 'About Us' }]} />;
+  if (!blocks) return <ContentState q={q} title="About the Association" crumbsList={[{ label: 'About Us' }]} hero={ABOUT_HERO} />;
   const { about, presidentMessage } = blocks;
   return (
     <>
-      <PageHero crumbs={[{ label: 'About Us' }]} eyebrow="About Us" title="About the Association"
-        lede={about.summary} photo="/images/courts-complex-front.webp" />
+      <PageHero crumbs={[{ label: 'About Us' }]} eyebrow="About Us" title="About the Association" lede={about.summary} {...ABOUT_HERO} />
       <SubNav />
       <section className="section about-intro">
         <div className="wrap about-grid">

@@ -55,36 +55,32 @@ function Ticker({ ticker }) {
   );
 }
 
-// Homepage photos (frontend/public/images/hero), from the District Court, SAS Nagar website.
+// Homepage photos: the courts complex (frontend/public/images/hero, from the District Court, SAS Nagar
+// website) and the advocates' group photo that is also on the About page.
 const HERO_SLIDES = [
-  { src: '/images/hero/courts-complex-slide-1.webp', small: '/images/hero/courts-complex-slide-1-900.webp', alt: 'Judicial Courts Complex, Sector 76, SAS Nagar, with the National Flag in front', position: '58% 50%' },
-  { src: '/images/hero/courts-complex-slide-2.webp', small: '/images/hero/courts-complex-slide-2-900.webp', alt: 'Judicial Courts Complex seen across the front lawn', position: '30% 50%' },
+  { src: '/images/about-advocates.webp', small: '/images/about-advocates-900.webp', width: 1600, alt: 'Advocates of the District Bar Association in their robes', fit: 'right' },
   { src: '/images/hero/courts-complex-slide-3.webp', small: '/images/hero/courts-complex-slide-3-900.webp', alt: 'Main entrance of the Judicial Courts Complex', position: '55% 50%' },
-  { src: '/images/hero/courts-complex-slide-4.webp', small: '/images/hero/courts-complex-slide-4-900.webp', alt: 'Front of the Judicial Courts Complex, SAS Nagar', position: '60% 50%' },
 ];
 
 function Hero() {
   return (
     <section className="hero hero--slider">
-      <HeroSlider slides={HERO_SLIDES} label="Photos of the Judicial Courts Complex" />
-      <div className="wrap hero-slider__content">
-        <div className="hero-slider__panel">
-          <div className="hero-slider__lead">
-            <div className="eyebrow eyebrow--light">{site.tagline}</div>
-            <h1 className="hero__title">District Bar Association, S.A.S.&nbsp;Nagar (Mohali)</h1>
-            <p className="hero__pa pa" lang="pa">ਜ਼ਿਲ੍ਹਾ ਬਾਰ ਐਸੋਸੀਏਸ਼ਨ, ਐਸ.ਏ.ਐਸ. ਨਗਰ (ਮੋਹਾਲੀ)</p>
-          </div>
-          <div className="hero-slider__more">
-            <p className="hero__slogan">{site.slogan}</p>
-            <p className="hero__lede">A professional home for advocates, built around service, solidarity and the rule of law.</p>
-            <div className="hero__actions">
-              <Link to="/about" className="btn btn--primary btn--lg"><Landmark /> About the Association</Link>
-              <Link to="/directory" className="btn btn--light btn--lg"><Users /> e-Directory</Link>
-            </div>
+      {/* The heading sits over the photos; the slider is behind it (see pages2.css). */}
+      <div className="wrap hero__grid">
+        <div className="hero__inner">
+          <div className="eyebrow eyebrow--light">{site.tagline}</div>
+          <h1 className="hero__title">District Bar Association, S.A.S.&nbsp;Nagar (Mohali)</h1>
+          <p className="hero__pa pa" lang="pa">ਜ਼ਿਲ੍ਹਾ ਬਾਰ ਐਸੋਸੀਏਸ਼ਨ, ਐਸ.ਏ.ਐਸ. ਨਗਰ (ਮੋਹਾਲੀ)</p>
+          <p className="hero__slogan">{site.slogan}</p>
+          <p className="hero__lede">A professional home for advocates, built around service, solidarity and the rule of law.</p>
+          <div className="hero__actions">
+            <Link to="/about" className="btn btn--primary btn--lg"><Landmark /> About the Association</Link>
+            <Link to="/directory" className="btn btn--light btn--lg"><Users /> e-Directory</Link>
           </div>
         </div>
       </div>
-      <span className="hero__credit">Judicial Courts Complex, Sector 76 · Photos: District Court, SAS Nagar</span>
+      <HeroSlider slides={HERO_SLIDES} label="Photos of the advocates and the Judicial Courts Complex" />
+      <div className="hero__shade" />
     </section>
   );
 }

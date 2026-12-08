@@ -1324,11 +1324,21 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 }
 
 /* ── Homepage photo slider (components/HeroSlider.jsx, Home.jsx Hero) ──
-   The photos are banners (1400 × 383). Each is shown whole and clear — no dark shade, no zoom —
-   and slides in from the side (no fade). The heading is below the photo on the dark background:
-   two columns on wide screens, one on phones. */
-.hero--slider { display: flex; flex-direction: column; }
-.hslider { position: relative; overflow: hidden; background: var(--night); aspect-ratio: 1400 / 383; min-height: 210px; max-height: 520px; }
+   The photos fill the hero behind the heading, with the dark shade on the left (.hero__shade,
+   pages.css) so the text stays readable. Each photo slides in from the side (no fade).
+   Layers, bottom to top: photos (0–1) · shade (2) · heading (3) · slider buttons (4). */
+.hero--slider { isolation: isolate; }
+.hero--slider .hero__shade {
+  z-index: 2; pointer-events: none;
+  /* a light shade, so the photo shows through; the text shadow below keeps the words readable */
+  background:
+    linear-gradient(90deg, rgba(16, 23, 31, 0.6) 0%, rgba(16, 23, 31, 0.4) 34%, rgba(16, 23, 31, 0.05) 60%, rgba(16, 23, 31, 0) 100%),
+    linear-gradient(0deg, rgba(16, 23, 31, 0.3) 0%, transparent 30%);
+}
+.hero--slider :is(.eyebrow, .hero__title, .hero__pa, .hero__slogan, .hero__lede) { text-shadow: 0 1px 3px rgba(16, 23, 31, 0.55), 0 2px 18px rgba(16, 23, 31, 0.6); }
+.hero--slider .hero__grid { z-index: 3; pointer-events: none; } /* the photos can still be swiped and hovered … */
+.hero--slider .hero__inner { pointer-events: auto; } /* … and the text and buttons work as usual */
+.hslider { position: absolute; inset: 0; overflow: hidden; background: var(--night); }
 .hslider__track { position: absolute; inset: 0; touch-action: pan-y; }
 .hslider__slide { position: absolute; inset: 0; visibility: hidden; }
 .hslider__slide.is-active, .hslider__slide[class*='is-out-'] { visibility: visible; }
@@ -1343,9 +1353,19 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 @keyframes hslider-in-prev { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 @keyframes hslider-out-prev { from { transform: translateX(0); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .hslider__slide { animation: none !important; } .hslider__slide[class*='is-out-'] { visibility: hidden; } }
+/* A photo of people (slide fit: 'right'; where it is cropped is set here, not in Home.jsx). Wide
+   screens: drawn 7% wider than the hero and cut on the right only, so the whole group still shows
+   and the person in the middle stands just clear of the heading. Where the hero is too tall for the
+   photo (smaller laptops), it is also cut on the right only, not on both sides, for the same reason.
+   It has the same light shade as the other photos. Phones: centred, behind the text. */
+.hslider__slide--right { overflow: hidden; }
+.hslider__slide--right img { object-position: 50% 20%; }
+@media (min-width: 961px) {
+  .hslider__slide--right img { width: 107%; max-width: none; object-position: 0% 20%; }
+}
 
 .hslider__controls {
-  position: absolute; right: 16px; bottom: 16px; z-index: 3; display: flex; align-items: center; gap: 4px;
+  position: absolute; right: 16px; bottom: 16px; z-index: 4; display: flex; align-items: center; gap: 4px;
   padding: 4px; border-radius: 999px; background: rgba(16, 23, 31, 0.6);
 }
 .hslider__btn {
@@ -1361,17 +1381,10 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .hslider__dot.is-on::before { background: #fff; transform: scale(1.25); }
 .hslider__btn:focus-visible, .hslider__dot:focus-visible { outline: 2px solid #F0C9BA; outline-offset: -2px; }
 
-/* The heading, under the photo */
-.hero-slider__content { padding-block: 32px 36px; }
-.hero--slider .hero__title { max-width: none; }
-.hero--slider .hero__lede { color: #E3E7EB; }
-.hero-slider__more .hero__actions { margin-top: 4px; }
-@media (min-width: 1000px) {
-  .hero-slider__content { padding-block: 34px 38px; }
-  .hero-slider__panel { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 24px 56px; align-items: center; }
-  .hero--slider .hero__title { font-size: clamp(2.1rem, 3vw, 2.8rem); }
-  .hero-slider__lead .hero__pa { margin-bottom: 0; }
-  .hero-slider__more .hero__lede { margin-bottom: 20px; }
+/* Narrow screens: the heading fills the width, so leave room under the buttons for the slider buttons */
+@media (max-width: 960px) {
+  .hero--slider .hero__grid { padding-bottom: 80px; }
+  .hero--slider .hero__shade { background: linear-gradient(180deg, rgba(16, 23, 31, 0.4) 0%, rgba(16, 23, 31, 0.68) 70%); }
 }
 @media (max-width: 560px) {
   /* Phones: swipe for the next photo; the dots and the pause button stay */
@@ -1381,4 +1394,20 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .hslider__dot { width: 20px; height: 30px; }
   .hslider__dot::before { width: 8px; height: 8px; }
 }
-.hero--slider .hero__credit { z-index: 3; padding: 2px 8px; border-radius: 4px; background: rgba(16, 23, 31, 0.45); color: rgba(255, 255, 255, 0.88); }
+
+/* ── About page hero: the photo of advocates (About.jsx, PageHero className="page-hero--people") ──
+   The same photo hero as the other inner pages (layout.css), but on wide screens it is a little
+   taller and the photo is shown at full strength (not dimmed), with only a short fade on its left
+   edge, so all the advocates can be seen. The photo is wide (2.4 : 1): a taller hero would zoom it
+   and cut the people at both ends, so the height stops where the whole group still fits on a
+   1920px screen. On very wide screens the photo box is cut top and bottom: keep the top of the
+   photo, so the turbans are not cut off. Phones: as on the other pages (the photo faint behind the text). */
+.page-hero--people .page-hero__photo { background-position: 50% 15%; }
+@media (min-width: 861px) {
+  .page-hero--people .wrap { min-height: clamp(420px, 23.5vw, 480px); align-items: center; }
+  .page-hero--people .page-hero__photo {
+    width: 52%; opacity: 1;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%);
+            mask-image: linear-gradient(90deg, transparent, #000 14%);
+  }
+}

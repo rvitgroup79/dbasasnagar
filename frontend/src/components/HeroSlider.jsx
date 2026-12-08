@@ -5,13 +5,16 @@ const INTERVAL = 6000; // ms each photo stays before the next one slides in
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * The homepage photos. Each photo slides in from the side (no fade) and is shown as it is, with no
- * dark shade over it. They move on by themselves every few seconds; pointing at the photos or using
+ * The homepage photos, behind the heading. Each photo slides in from the side (no fade).
+ * They move on by themselves every few seconds; pointing at the photos or using
  * the buttons holds them, and the pause button stops them (they start paused for people who ask
  * their device for less motion). Phones: swipe left or right.
  *
- * slides: [{ src, small, alt, position }] — `small` a narrower copy for phones, `position` the
- * part of the photo kept when the box is narrower than the photo (CSS object-position).
+ * slides: [{ src, small, width, alt, position, fit }] — `small` a 900px-wide copy for phones, `width`
+ * the width of `src` (default 1400), `position` the part of the photo kept when the box crops it
+ * (CSS object-position), `fit: 'right'` for a photo of people: on wide screens it is drawn a little
+ * wider and cut on the right (pages2.css, which also sets where it is cropped), so the person in the
+ * middle stands clear of the heading.
  */
 export default function HeroSlider({ slides, label }) {
   const n = slides.length;
@@ -49,9 +52,10 @@ export default function HeroSlider({ slides, label }) {
   };
 
   const slideClass = (i) => {
-    if (i === view.index) return `hslider__slide is-active${view.from !== null ? ` is-in-${view.dir}` : ''}`;
-    if (i === view.from) return `hslider__slide is-out-${view.dir}`;
-    return 'hslider__slide';
+    const base = `hslider__slide${slides[i].fit ? ` hslider__slide--${slides[i].fit}` : ''}`;
+    if (i === view.index) return `${base} is-active${view.from !== null ? ` is-in-${view.dir}` : ''}`;
+    if (i === view.from) return `${base} is-out-${view.dir}`;
+    return base;
   };
 
   return (
@@ -63,7 +67,7 @@ export default function HeroSlider({ slides, label }) {
         {slides.map((s, i) => (
           <div key={s.src} className={slideClass(i)} role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${n}`} aria-hidden={i !== view.index}>
             <img
-              src={s.src} srcSet={s.small ? `${s.small} 900w, ${s.src} 1400w` : undefined} sizes="(max-width: 760px) 731px, 100vw"
+              src={s.src} srcSet={s.small ? `${s.small} 900w, ${s.src} ${s.width ?? 1400}w` : undefined} sizes="(max-width: 760px) 731px, 100vw"
               alt={s.alt} style={s.position ? { objectPosition: s.position } : undefined}
               draggable={false} decoding="async" fetchPriority={i === 0 ? 'high' : undefined}
             />
