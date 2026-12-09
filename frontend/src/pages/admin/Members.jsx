@@ -5,6 +5,7 @@ import { Check, Download, FileSpreadsheet, FileText, Info, MessageCircle, Search
 import { api, download, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv, plainName } from '../../lib/format';
+import { enrolmentProblem } from '../../lib/enrolment';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { usePracticeAreas } from '../../lib/practiceAreas';
 import { AppHead, Async, Drawer, Modal, StatusBadge, useToast } from '../../components/ui';
@@ -92,7 +93,7 @@ function ApprovalQueue({ onChange }) {
               return (
                 <tr key={p.id}>
                   <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><span className="strong">{adv(p.name)}</span><span className="sub">{p.phone}{p.email ? ` · ${p.email}` : ''}</span></span></div></td>
-                  <td data-label="Enrolment" className="mono">{p.enrolment}</td>
+                  <td data-label="Enrolment" className="mono">{p.enrolment}{p.barMemberId && <span className="sub">{p.barMemberId}</span>}</td>
                   <td data-label="Member since">{fmtDate(p.memberSinceDate)}<span className="sub"><TypeBadge type={p.membership?.type} /></span></td>
                   <td data-label="Document">
                     {p.hasDocument
@@ -142,8 +143,9 @@ function checkNewMember(f) {
   if (!v('name')) e.name = 'Enter the member’s full name.';
   else if (!plainName(v('name'))) e.name = 'Enter the name without “Adv” — it is added after the name.';
   else if (v('name').length > 120) e.name = 'Use at most 120 characters.';
-  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number, e.g. P/1234/2015.';
+  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number, e.g. P/7890/2015 or PH/7890/2022.';
   else if (v('enrolmentNo').length > 40) e.enrolmentNo = 'Use at most 40 characters.';
+  else if (enrolmentProblem(v('enrolmentNo'))) e.enrolmentNo = enrolmentProblem(v('enrolmentNo')); // P/… before 2021, PH/… from 2021
 
   const year = v('enrolmentYear'); // optional
   const yearInNumber = v('enrolmentNo').match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
@@ -204,9 +206,10 @@ function AddMember({ onClose, onDone }) {
     setBusy(true);
     try {
       const res = await api.post('/admin/members', {
-        ...f, enrolmentYear: f.enrolmentYear || undefined, lifeMember: Boolean(f.lifeMember), showInDirectory: true, sendEmail: Boolean(f.sendEmail),
+        ...f, enrolmentYear: f.enrolmentYear || undefined, lifeMember: Boolean(f.lifeMember), afterRetirement: Boolean(f.afterRetirement), showInDirectory: true, sendEmail: Boolean(f.sendEmail),
       });
-      toast(res.email?.sent ? `${adv(res.member.name)} added — sign-in details emailed to ${res.email.to}.` : `${adv(res.member.name)} added.`);
+      const who = `${adv(res.member.name)} added as ${res.member.barMemberId}`;
+      toast(res.email?.sent ? `${who} — sign-in details emailed to ${res.email.to}.` : `${who}.`);
       onDone(res);
     } catch (err) {
       // Field problems (and "already registered") go under their fields; anything else in a toast.
@@ -227,7 +230,7 @@ function AddMember({ onClose, onDone }) {
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="add-member" type="submit" disabled={busy}><UserPlus /> {busy ? (sendEmail ? 'Adding and emailing…' : 'Adding…') : 'Add member'}</button></>}>
       <form id="add-member" ref={formRef} className="form-grid" onSubmit={save} onInput={(e) => e.target.name && clearErrors([e.target.name])} noValidate>
         <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv”){req}</label><input id="am-n" name="name" className="input" required maxLength={120} autoComplete="off" {...invalid('name')} />{errorFor('name')}</div>
-        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/1234/2015" required maxLength={40} autoComplete="off" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
+        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/7890/2015" required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/7890/2015. From 2021: PH/7890/2022. The Bar member ID is given automatically.</span>}</div>
         <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" inputMode="numeric" maxLength={4} placeholder="e.g. 2015" autoComplete="off" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
         <div className="field"><label htmlFor="am-s">Member since{req}</label><DateInput id="am-s" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}</div>
         <div className="field"><label htmlFor="am-m">Mobile{req}</label><input id="am-m" name="mobile" className="input" type="tel" required placeholder="+91" maxLength={20} autoComplete="off" {...invalid('mobile')} />{errorFor('mobile')}</div>
@@ -240,6 +243,7 @@ function AddMember({ onClose, onDone }) {
         <div className="field"><label htmlFor="am-a">Practice area</label><select id="am-a" name="practiceArea" className="select" defaultValue=""><option value="">—</option>{areas.map((a) => <option key={a}>{a}</option>)}</select></div>
         <div className="field"><label htmlFor="am-b">Blood group</label><select id="am-b" name="bloodGroup" className="select" defaultValue=""><option value="">—</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}</select></div>
         <label className="check span-2"><input type="checkbox" name="lifeMember" /> Life member</label>
+        <label className="check span-2"><input type="checkbox" name="afterRetirement" /> Joined the Bar after retirement (pays the After retirement fees)</label>
       </form>
     </Drawer>
   );
@@ -325,7 +329,7 @@ export default function Members() {
           ))}
         </div>
         <div className="toolbar" style={{ padding: 16, borderBottom: '1px solid var(--line)' }}>
-          <div className="input-icon grow"><Search /><input className="input input--sm" placeholder="Search name, enrolment no., mobile or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" /></div>
+          <div className="input-icon grow"><Search /><input className="input input--sm" placeholder="Search name, enrolment no., Bar member ID, mobile or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" /></div>
           {tab === 'dues' && can('notices.post') && <Link to="/admin/announcements" className="btn btn--sm btn--whatsapp"><MessageCircle /> Send reminder to all</Link>}
         </div>
         <Async state={list}>
@@ -338,7 +342,7 @@ export default function Members() {
                     {d.items.map((m) => (
                       <tr key={m.id}>
                         <td data-label=""><div className="member-cell"><PersonPhoto name={m.name} photo={m.photo} className="mini-portrait" /><span><Link to={`/admin/members/${m.id}`} className="row-link">{adv(m.name)}</Link><span className="sub">{m.email || m.phone}</span></span></div></td>
-                        <td data-label="Enrolment" className="mono">{m.enrolment}</td>
+                        <td data-label="Enrolment" className="mono">{m.enrolment}{m.barMemberId && <span className="sub">{m.barMemberId}</span>}</td>
                         <td data-label="Membership"><TypeBadge type={m.membership?.type} /><span className="sub">since {fmtDate(m.memberSinceDate)}</span></td>
                         <td data-label="Chamber">{m.chamber || '—'}</td>
                         <td data-label="Subscription">

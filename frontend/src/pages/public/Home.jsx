@@ -58,24 +58,26 @@ function Ticker({ ticker }) {
 // Homepage photos: the courts complex (frontend/public/images/hero, from the District Court, SAS Nagar
 // website) and the advocates' group photo that is also on the About page.
 const HERO_SLIDES = [
-  { src: '/images/about-advocates.webp', small: '/images/about-advocates-900.webp', width: 1600, alt: 'Advocates of the District Bar Association in their robes', fit: 'right' },
+  { src: '/images/about-advocates.webp', small: '/images/about-advocates-900.webp', width: 1600, alt: 'Advocates of the District Bar Association in their robes', position: '50% 20%' },
   { src: '/images/hero/courts-complex-slide-3.webp', small: '/images/hero/courts-complex-slide-3-900.webp', alt: 'Main entrance of the Judicial Courts Complex', position: '55% 50%' },
 ];
 
 function Hero() {
   return (
     <section className="hero hero--slider">
-      {/* The heading sits over the photos; the slider is behind it (see pages2.css). */}
+      {/* The heading sits on the left, over the photos; the slider is behind it (see pages2.css). */}
       <div className="wrap hero__grid">
         <div className="hero__inner">
-          <div className="eyebrow eyebrow--light">{site.tagline}</div>
-          <h1 className="hero__title">District Bar Association, S.A.S.&nbsp;Nagar (Mohali)</h1>
-          <p className="hero__pa pa" lang="pa">ਜ਼ਿਲ੍ਹਾ ਬਾਰ ਐਸੋਸੀਏਸ਼ਨ, ਐਸ.ਏ.ਐਸ. ਨਗਰ (ਮੋਹਾਲੀ)</p>
+          <div className="eyebrow eyebrow--light hero__eyebrow">
+            {site.tagline.split(' · ').map((word, i) => (
+              <Fragment key={word}>{i > 0 && <> <span className="hero__dot" aria-hidden="true">•</span> </>}{word}</Fragment>
+            ))}
+          </div>
+          <h1 className="hero__title">District Bar Association, <span className="hero__place">S.A.S.&nbsp;Nagar (Mohali)</span></h1>
           <p className="hero__slogan">{site.slogan}</p>
-          <p className="hero__lede">A professional home for advocates, built around service, solidarity and the rule of law.</p>
           <div className="hero__actions">
-            <Link to="/about" className="btn btn--primary btn--lg"><Landmark /> About the Association</Link>
-            <Link to="/directory" className="btn btn--light btn--lg"><Users /> e-Directory</Link>
+            <Link to="/about" className="btn btn--primary btn--lg hero__btn"><Users /> About the Association <ArrowRight /></Link>
+            <Link to="/directory" className="btn btn--lg hero__btn hero__btn--line"><Gavel /> e-Directory</Link>
           </div>
         </div>
       </div>

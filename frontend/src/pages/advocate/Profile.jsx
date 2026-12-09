@@ -110,7 +110,7 @@ function ProfileForm({ m, onSaved }) {
               ? <img src={m.photo} alt="" className="avatar avatar--lg" style={{ margin: '0 auto 12px', objectFit: 'cover' }} />
               : <span className="avatar avatar--lg" style={{ margin: '0 auto 12px' }}>{initials(m.name)}</span>}
             <strong className="serif" style={{ fontSize: '1.2rem' }}>{adv(m.name)}</strong>
-            <div className="muted mono" style={{ fontSize: 12 }}>{m.enrolment}</div>
+            <div className="muted mono" style={{ fontSize: 12 }}>{[m.barMemberId, m.enrolment].filter(Boolean).join(' · ')}</div>
             {membership.type && <div style={{ marginTop: 10 }}><span className={`badge badge--plain badge--${membership.type === 'Regular' ? 'green' : 'gold'}`}>{membership.type} member</span></div>}
             {m.memberSinceDate && <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>DBA member since {fmtDate(m.memberSinceDate)}</div>}
             {membership.type === 'Provisional' && membership.regularFrom && <div className="muted" style={{ fontSize: 12 }}>Regular from {fmtDate(membership.regularFrom)}</div>}

@@ -5,6 +5,7 @@ import { TempPasswordModal, TypeBadge } from './Members';
 import { daysFrom, fmtDate, inr, iso, relative, today } from '../../lib/dates';
 import { api, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { plansFor } from '../../lib/fees';
 import { adv } from '../../lib/format';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { usePracticeAreas } from '../../lib/practiceAreas';
@@ -108,6 +109,7 @@ function EditDrawer({ m, onClose, onSaved }) {
         enrolmentYear: f.enrolmentYear || undefined,
         memberSince: f.memberSince || null,
         lifeMember: Boolean(f.lifeMember),
+        afterRetirement: Boolean(f.afterRetirement),
         showInDirectory: Boolean(f.showInDirectory),
       });
       toast('Member updated.');
@@ -131,15 +133,17 @@ function EditDrawer({ m, onClose, onSaved }) {
         <div className="field"><label htmlFor="em-r">Residence</label><input id="em-r" name="residence" className="input" defaultValue={m.residence ?? ''} /></div>
         <div className="field span-2"><label htmlFor="em-ad">Office address</label><input id="em-ad" name="address" className="input" defaultValue={m.address ?? ''} /></div>
         <label className="check span-2"><input type="checkbox" name="lifeMember" defaultChecked={m.lifeMember} /> Life member (no monthly subscription)</label>
+        <label className="check span-2"><input type="checkbox" name="afterRetirement" defaultChecked={m.afterRetirement} /> Joined the Bar after retirement (pays the After retirement fees)</label>
         <label className="check span-2"><input type="checkbox" name="showInDirectory" defaultChecked={m.showInDirectory} /> Show in the e-Directory</label>
       </form>
     </Drawer>
   );
 }
 
-export function RecordPayment({ m, plans, onClose, onSaved }) {
+export function RecordPayment({ m, plans: all, onClose, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const plans = m.feeCategory ? plansFor(all, m.feeCategory) : all; // the member's own fee category
   const save = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -156,7 +160,7 @@ export function RecordPayment({ m, plans, onClose, onSaved }) {
       <form id="cash-form" className="form-grid" onSubmit={save}>
         <div className="field span-2"><label htmlFor="cp-p">Plan</label>
           <select id="cp-p" name="planId" className="select" required>{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name} · {inr(p.amount)} / {p.period}</option>)}</select>
-          <span className="field__hint">Covers the next unpaid {m.paidUntil ? `period after ${fmtDate(m.paidUntil)}` : 'period from this month'}.</span>
+          <span className="field__hint">{m.feeCategoryLabel && `${m.feeCategoryLabel} fees. `}Covers the next unpaid {m.paidUntil ? `period after ${fmtDate(m.paidUntil)}` : 'period from this month'}.</span>
         </div>
         <div className="field"><label htmlFor="cp-m">Mode</label><select id="cp-m" name="method" className="select"><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option><option value="BANK_TRANSFER">Bank transfer</option><option value="UPI">UPI (at counter)</option></select></div>
         <div className="field"><label htmlFor="cp-d">Date received</label><input id="cp-d" name="date" className="input" type="date" defaultValue={iso(today())} max={iso(today())} /></div>
@@ -410,10 +414,11 @@ export default function MemberDetail() {
         <PersonPhoto name={m.name} photo={m.photo} className="member-hero__photo" />
         <div className="member-hero__info">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className="mono muted">{m.enrolment}</span>
+            <span className="mono muted">{[m.barMemberId, m.enrolment].filter(Boolean).join(' · ')}</span>
             {STATUS_BADGE[m.status] ? <StatusBadge status={STATUS_BADGE[m.status]} /> : <span className="badge badge--bad">{m.statusLabel}</span>}
             {m.status === 'APPROVED' && !m.lifeMember && <StatusBadge status={m.duesPending ? 'Dues pending' : 'Paid'} />}
             {m.lifeMember && <span className="badge badge--gold">Life member</span>}
+            {m.afterRetirement && <span className="badge badge--plain badge--ink" title="Pays the After retirement subscription fees">After retirement</span>}
           </div>
           <h1>{adv(m.name)}</h1>
           <p className="muted" style={{ margin: 0 }}>{[m.area, m.chamber, m.memberSince && `Member since ${m.memberSince}`].filter(Boolean).join(' · ')}</p>

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, NavLink, useLocation } from 'react-router';
 import {
-  ArrowRight, BookOpen, Building2, Car, ChevronDown, Coffee, HeartHandshake, Landmark, MonitorSmartphone,
-  Phone, Printer, Search, Users,
+  ArrowRight, BookOpen, Building2, Car, ChevronDown, Coffee, Handshake, HeartHandshake, Landmark, MonitorSmartphone,
+  Phone, Printer, Scale, Search, Users,
 } from 'lucide-react';
 
 const FACILITY_ICONS = { Landmark, BookOpen, Building2, Users, Coffee, Printer, MonitorSmartphone, Car, HeartHandshake };
@@ -80,17 +80,28 @@ function ContentState({ q, title, crumbsList, sub = true, hero }) {
 }
 
 const Empty = ({ children }) => <div className="card empty"><p>{children}</p></div>;
-// The About page's hero photo (styles: .page-hero--people in pages2.css).
-const ABOUT_HERO = { photo: '/images/about-advocates.webp', className: 'page-hero--people' };
+// The About page's hero (styles: .page-hero--people in pages2.css): the advocates' photo on the right,
+// the last word of the title in gold, and three values under the text.
+const ABOUT_TITLE = <>About the <span className="page-hero__accent">Association</span></>;
+const ABOUT_VALUES = [[Scale, 'Justice for All'], [Users, 'Legal Excellence'], [Handshake, 'Stronger Legal Community']];
+const ABOUT_HERO = {
+  photo: '/images/about-advocates.webp',
+  className: 'page-hero--people',
+  children: (
+    <ul className="page-hero__values">
+      {ABOUT_VALUES.map(([Icon, label]) => <li key={label}><Icon aria-hidden="true" />{label}</li>)}
+    </ul>
+  ),
+};
 const pick = (list, role) => list.find((b) => b.role?.toLowerCase() === role.toLowerCase());
 
 export function About() {
   const { q, blocks } = useContent();
-  if (!blocks) return <ContentState q={q} title="About the Association" crumbsList={[{ label: 'About Us' }]} hero={ABOUT_HERO} />;
+  if (!blocks) return <ContentState q={q} title={ABOUT_TITLE} crumbsList={[{ label: 'About Us' }]} hero={ABOUT_HERO} />;
   const { about, presidentMessage } = blocks;
   return (
     <>
-      <PageHero crumbs={[{ label: 'About Us' }]} eyebrow="About Us" title="About the Association" lede={about.summary} {...ABOUT_HERO} />
+      <PageHero crumbs={[{ label: 'About Us' }]} eyebrow="About Us" title={ABOUT_TITLE} lede={about.summary} {...ABOUT_HERO} />
       <SubNav />
       <section className="section about-intro">
         <div className="wrap about-grid">
@@ -289,8 +300,8 @@ export function PastOfficeBearers() {
                   {pastOfficeBearers.map((p, i) => (
                     <tr key={`${p.term}-${i}`}>
                       <td data-label="Term" className="term"><span className="mono strong">{p.term}</span></td>
-                      <td data-label="President"><div className="member-cell"><PersonPhoto name={p.president} className="mini-portrait" /><span>{p.president}<span className="term-role">President</span></span></div></td>
-                      <td data-label="Secretary"><div className="member-cell"><PersonPhoto name={p.secretary} className="mini-portrait" /><span>{p.secretary}<span className="term-role">Secretary</span></span></div></td>
+                      <td data-label="President"><div className="member-cell"><PersonPhoto name={p.president} photo={p.presidentPhoto} className="mini-portrait" /><span>{p.president}<span className="term-role">President</span></span></div></td>
+                      <td data-label="Secretary"><div className="member-cell"><PersonPhoto name={p.secretary} photo={p.secretaryPhoto} className="mini-portrait" /><span>{p.secretary}<span className="term-role">Secretary</span></span></div></td>
                     </tr>
                   ))}
                 </tbody>

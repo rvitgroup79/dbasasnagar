@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
   BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Download, Globe, Home,
   Image, Landmark, Mail, MapPin, Megaphone, Menu, MessageSquareQuote, Phone, Users, UserRound, X, Briefcase,
-  History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee, ShieldCheck,
+  History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee, ShieldCheck, CreditCard,
 } from 'lucide-react';
 import Brand from './Brand';
 import InstallApp from './InstallApp';
@@ -25,6 +25,8 @@ export const PUBLIC_NAV = [
   {
     label: 'Services', icon: Briefcase,
     children: [
+      { to: '/membership-fees', label: 'Online Membership Forms', icon: IndianRupee, desc: 'Register and pay your subscription' },
+      { to: '/online-payment', label: 'Online Subscription Fees', icon: CreditCard, desc: 'Ways to pay, court fee portals' },
       { to: '/forms', label: 'Forms', icon: Download, desc: 'Vakalatnama, affidavits and more' },
     ],
   },

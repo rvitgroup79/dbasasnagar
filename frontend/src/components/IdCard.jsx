@@ -37,6 +37,7 @@ function CardFront({ m }) {
         <div className="idcard__info">
           <p className="idcard__name">{adv(m.name)}</p>
           <dl>
+            {m.barMemberId && <><dt>Member ID</dt><dd className="idcard__mono">{m.barMemberId}</dd></>}
             <dt>Enrolment no.</dt><dd className="idcard__mono">{m.enrolment}</dd>
             {membership && <><dt>Membership</dt><dd>{membership}</dd></>}
             {m.chamber && <><dt>Chamber</dt><dd>{m.chamber}</dd></>}

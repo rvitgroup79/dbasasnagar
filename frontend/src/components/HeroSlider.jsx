@@ -10,11 +10,9 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.
  * the buttons holds them, and the pause button stops them (they start paused for people who ask
  * their device for less motion). Phones: swipe left or right.
  *
- * slides: [{ src, small, width, alt, position, fit }] — `small` a 900px-wide copy for phones, `width`
+ * slides: [{ src, small, width, alt, position }] — `small` a 900px-wide copy for phones, `width`
  * the width of `src` (default 1400), `position` the part of the photo kept when the box crops it
- * (CSS object-position), `fit: 'right'` for a photo of people: on wide screens it is drawn a little
- * wider and cut on the right (pages2.css, which also sets where it is cropped), so the person in the
- * middle stands clear of the heading.
+ * (CSS object-position).
  */
 export default function HeroSlider({ slides, label }) {
   const n = slides.length;
@@ -52,10 +50,9 @@ export default function HeroSlider({ slides, label }) {
   };
 
   const slideClass = (i) => {
-    const base = `hslider__slide${slides[i].fit ? ` hslider__slide--${slides[i].fit}` : ''}`;
-    if (i === view.index) return `${base} is-active${view.from !== null ? ` is-in-${view.dir}` : ''}`;
-    if (i === view.from) return `${base} is-out-${view.dir}`;
-    return base;
+    if (i === view.index) return `hslider__slide is-active${view.from !== null ? ` is-in-${view.dir}` : ''}`;
+    if (i === view.from) return `hslider__slide is-out-${view.dir}`;
+    return 'hslider__slide';
   };
 
   return (

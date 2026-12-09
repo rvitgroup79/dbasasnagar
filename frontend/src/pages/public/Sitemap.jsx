@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import {
   BarChart3, BookOpen, Building2, CalendarDays, CalendarRange, CreditCard, FileText, Gavel, Globe, HelpCircle, History,
   Home, Image, KeyRound, Landmark, LayoutDashboard, LogIn, Mail, Megaphone, MessageSquareQuote, Newspaper,
-  PanelsTopLeft, Scale, ScrollText, Settings, ShieldCheck, User, UserPlus, UserRound, Users, Wallet,
+  IndianRupee, PanelsTopLeft, Scale, ScrollText, Settings, ShieldCheck, User, UserPlus, UserRound, Users, Wallet,
 } from 'lucide-react';
 import { PageHero } from '../../components/ui';
 
@@ -89,6 +89,8 @@ export default function Sitemap() {
                       <ul><li><Node to="/events/agm-2026" icon={Newspaper} label="Event page" /></li></ul>
                     </li>
                     <li><Node to="/calendar" icon={CalendarDays} label="Holiday Calendar" /></li>
+                    <li><Node to="/membership-fees" icon={IndianRupee} label="Online Membership Forms" /></li>
+                    <li><Node to="/online-payment" icon={CreditCard} label="Online Subscription Fees" /></li>
                     <li><Node to="/forms" icon={FileText} label="Forms (PDF)" /></li>
                     <li><Node to="/resources" icon={Globe} label="Legal Resources" desc="Indian Kanoon, SCI, court fee" />
                       <ul>

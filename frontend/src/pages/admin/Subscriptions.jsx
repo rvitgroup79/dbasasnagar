@@ -6,6 +6,7 @@ import { api, download, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
 import { fmtDate, inr } from '../../lib/dates';
+import { FEE_GROUPS, plansFor } from '../../lib/fees';
 import { AppHead, Async, Drawer, Modal, Stat, StatusBadge, useToast } from '../../components/ui';
 
 function useDebounced(value, ms = 300) {
@@ -71,9 +72,11 @@ function VerifyQueue({ onChange }) {
   );
 }
 
+/** Amounts, notes and availability of each fee category's monthly and yearly plan, one tab per category. */
 function PlanSettings({ plans, canEdit, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [group, setGroup] = useState(FEE_GROUPS[0].id);
   const save = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -88,18 +91,40 @@ function PlanSettings({ plans, canEdit, onSaved }) {
       onSaved();
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
+  // A wrong amount on a hidden tab: show that tab, then point at the field.
+  const showInvalid = (e) => {
+    const panel = e.target.closest('[data-group]');
+    if (panel?.hidden) { setGroup(panel.dataset.group); requestAnimationFrame(() => e.target.reportValidity()); }
+  };
   return (
-    <form className="card" onSubmit={save}>
+    <form className="card" onSubmit={save} onInvalidCapture={showInvalid}>
       <div className="card__head"><h3>Fee settings</h3>{!canEdit && <span className="badge badge--plain badge--ink">View only</span>}</div>
-      <div className="card__pad form-grid">
-        {plans.map((p) => (
-          <div key={p.id} className="span-2 form-grid" style={{ gap: 10 }}>
-            <div className="field"><label htmlFor={`amt-${p.id}`}>Advocate — {p.period === 'month' ? 'monthly' : 'yearly'} (₹)</label><input id={`amt-${p.id}`} name={`amt-${p.id}`} className="input mono" type="number" min="0" defaultValue={p.amount} inputMode="numeric" disabled={!canEdit} required /></div>
-            <div className="field"><label htmlFor={`note-${p.id}`}>Note shown to members</label><input id={`note-${p.id}`} name={`note-${p.id}`} className="input" defaultValue={p.note ?? ''} disabled={!canEdit} /></div>
-            <label className="check span-2"><input type="checkbox" name={`act-${p.id}`} defaultChecked={p.active} disabled={!canEdit} /> {p.name} plan available to members</label>
-          </div>
+      <div className="tabs tabs--wrap" style={{ padding: '0 12px' }} role="tablist" aria-label="Fee category">
+        {FEE_GROUPS.map((g) => (
+          <button key={g.id} type="button" role="tab" id={`fee-tab-${g.id}`} aria-controls={`fee-panel-${g.id}`} aria-selected={group === g.id} onClick={() => setGroup(g.id)}>{g.tab}</button>
         ))}
-        <span className="field__hint span-2">Yearly plans run for the financial year (April–March). Members pay by UPI QR and submit the UTR; the office confirms it above.</span>
+      </div>
+      {/* Every tab stays in the form (hidden), so Save sends all three categories. */}
+      {FEE_GROUPS.map((g) => (
+        <div key={g.id} id={`fee-panel-${g.id}`} role="tabpanel" aria-labelledby={`fee-tab-${g.id}`} data-group={g.id} hidden={group !== g.id}>
+          <div className="card__pad form-grid">
+            <span className="field__hint span-2">{g.hint}</span>
+            {plansFor(plans, g.id).map((p) => {
+              const per = p.period === 'month' ? 'monthly' : 'yearly';
+              return (
+                <div key={p.id} className="span-2 form-grid" style={{ gap: 10 }}>
+                  <div className="field"><label htmlFor={`amt-${p.id}`}>{g.label} — {per} (₹)</label><input id={`amt-${p.id}`} name={`amt-${p.id}`} className="input mono" type="number" min="0" defaultValue={p.amount} inputMode="numeric" disabled={!canEdit} required /></div>
+                  <div className="field"><label htmlFor={`note-${p.id}`}>Note shown to members</label><input id={`note-${p.id}`} name={`note-${p.id}`} className="input" defaultValue={p.note ?? ''} disabled={!canEdit} /></div>
+                  <label className="check span-2"><input type="checkbox" name={`act-${p.id}`} defaultChecked={p.active} disabled={!canEdit} /> {g.label}: {per} plan available to members</label>
+                </div>
+              );
+            })}
+            {!plansFor(plans, g.id).length && <p className="muted span-2">No plans offered in this category.</p>}
+          </div>
+        </div>
+      ))}
+      <div className="card__pad" style={{ paddingTop: 0 }}>
+        <span className="field__hint">Members see only their own category: Provisional for the first two years from “member since”, then Existing members; After retirement when ticked on the member’s record. Yearly plans run for the financial year (April–March).</span>
       </div>
       {canEdit && <div className="drawer__foot" style={{ borderRadius: '0 0 var(--r-lg) var(--r-lg)' }}><button className="btn btn--primary" type="submit" disabled={busy}><Save /> Save settings</button></div>}
     </form>

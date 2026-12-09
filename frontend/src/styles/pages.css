@@ -28,8 +28,6 @@
 }
 .hero__grid { position: relative; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 48px; align-items: center; padding-block: 72px 64px; min-height: 560px; }
 .hero__title { color: #fff; font-size: clamp(2.2rem, 4.4vw, 3.6rem); font-weight: 600; max-width: 18ch; margin-bottom: 12px; letter-spacing: -0.02em; }
-.hero__pa { margin: 0 0 20px; font-size: 1.05rem; color: #F0C9BA; }
-.hero__lede { font-size: 1.125rem; color: #D3D8DE; max-width: 46ch; margin-bottom: 30px; }
 .hero__actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
 @media (max-width: 960px) {
@@ -495,6 +493,7 @@
 @media (max-width: 640px) {
   .register-form .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .register-form .form-grid > .field:not(.field--half) { grid-column: 1 / -1; }
+  .register-form .form-grid > .field--full-phone { grid-column: 1 / -1; } /* "Member since": its long label wraps */
 }
 @media (max-width: 560px) {
   .register-form .field > label.check { font-weight: 400; }

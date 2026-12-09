@@ -103,7 +103,8 @@ function Rows({ items = [], onChange, blank, addLabel, cols, children }) {
   );
 }
 
-function PhotoButton({ label = 'Photo', onUploaded }) {
+// compact: an icon-only button (label becomes its name and tooltip), for tight rows.
+function PhotoButton({ label = 'Photo', compact = false, onUploaded }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const pick = async (e) => {
@@ -121,11 +122,33 @@ function PhotoButton({ label = 'Photo', onUploaded }) {
       setBusy(false);
     }
   };
+  if (compact) {
+    return (
+      <label className="btn btn--icon" style={{ height: 44, width: 44, flex: 'none', cursor: busy ? 'wait' : 'pointer' }} title={busy ? 'Uploading…' : label} aria-disabled={busy}>
+        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={pick} aria-label={label} />
+        <Upload />
+      </label>
+    );
+  }
   return (
     <label className="btn" style={{ justifyContent: 'flex-start', cursor: busy ? 'wait' : 'pointer' }} aria-disabled={busy}>
       <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={pick} />
       <Upload /> {busy ? 'Uploading…' : label}
     </label>
+  );
+}
+
+/** A past President or Secretary: small round photo, name, and buttons to upload or remove the photo. */
+function PastPerson({ label, name, photo, onName, onPhoto }) {
+  return (
+    <div className="field"><label>{label}</label>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <PersonPhoto name={name} photo={photo} className="mini-portrait" />
+        <input className="input" style={{ minWidth: 0, flex: 1 }} value={name ?? ''} onChange={(e) => onName(e.target.value)} placeholder="Full name Adv" aria-label={`${label}'s name`} />
+        <PhotoButton compact label={photo ? `Change the ${label}'s photo` : `Upload the ${label}'s photo`} onUploaded={onPhoto} />
+        {photo && <button type="button" className="btn btn--icon" style={{ height: 44, width: 44, flex: 'none' }} aria-label={`Remove the ${label}'s photo`} title="Remove photo" onClick={() => onPhoto(undefined)}>×</button>}
+      </div>
+    </div>
   );
 }
 
@@ -300,15 +323,16 @@ function Editor({ data, onSaved }) {
           </div>
         )}
 
-        {tab === 'past' && (
+        {tab === 'past' && (<>
           <Rows items={work.pastOfficeBearers} onChange={setBlock('pastOfficeBearers')} blank={{ term: '', president: '', secretary: '' }} addLabel="Add a term" cols="120px 1fr 1fr">
             {(p, upd) => (<>
               <div className="field"><label>Term</label><input className="input mono" value={p.term ?? ''} onChange={(e) => upd({ term: e.target.value })} placeholder="2025–26" /></div>
-              <div className="field"><label>President</label><input className="input" value={p.president ?? ''} onChange={(e) => upd({ president: e.target.value })} placeholder="Full name Adv" /></div>
-              <div className="field"><label>Secretary</label><input className="input" value={p.secretary ?? ''} onChange={(e) => upd({ secretary: e.target.value })} placeholder="Full name Adv" /></div>
+              <PastPerson label="President" name={p.president} photo={p.presidentPhoto} onName={(v) => upd({ president: v })} onPhoto={(url) => upd({ presidentPhoto: url })} />
+              <PastPerson label="Secretary" name={p.secretary} photo={p.secretaryPhoto} onName={(v) => upd({ secretary: v })} onPhoto={(url) => upd({ secretaryPhoto: url })} />
             </>)}
           </Rows>
-        )}
+          <p className="muted" style={{ fontSize: 'var(--fs-sm)', margin: '14px 0 0' }}>Photos: JPG, PNG or WebP, up to 8 MB. They are shown small and round, so a close photo of the face looks best. After uploading, press <b>Save changes</b> to publish.</p>
+        </>)}
 
         {tab === 'facilities' && (
           <Rows items={work.facilities} onChange={setBlock('facilities')} blank={{ title: '', text: '', icon: 'Landmark' }} addLabel="Add a facility" cols="1fr 2fr 170px">

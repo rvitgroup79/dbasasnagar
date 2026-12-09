@@ -464,7 +464,7 @@
   .home-stats div:nth-child(3) { border-left: 0; }
   .home-stats div:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
-.home-bearers .bearer > img, .home-bearers .bearer > svg { width: 100%; height: auto; aspect-ratio: 5 / 4; object-fit: cover; object-position: 50% 15%; }
+.home-bearers .bearer > img, .home-bearers .bearer > svg { width: 100%; height: auto; aspect-ratio: 6 / 7; object-fit: cover; object-position: 50% 20%; } /* portrait, as on the Office Bearers page, so a close-up face shows whole */
 .home-bearers .bearer__body { padding: 10px 14px 12px; }
 .home-bearers .bearer strong { font-size: var(--fs-sm); }
 .home-block .section-head h2 { max-width: none; }
@@ -483,8 +483,6 @@
 /* Hero fits on one screen together with header (≈194px) and news strip (50px) */
 .hero__grid { min-height: clamp(400px, calc(100vh - 244px), 600px); padding-block: 48px; }
 .hero__title { font-size: clamp(2.2rem, 4vw, 3.4rem); margin-bottom: 8px; }
-.hero__pa { margin-bottom: 14px; }
-.hero__lede { margin-bottom: 24px; }
 @media (max-width: 960px) { .hero__grid { min-height: 0; padding-block: 44px 40px; } }
 
 
@@ -1324,18 +1322,16 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 }
 
 /* ── Homepage photo slider (components/HeroSlider.jsx, Home.jsx Hero) ──
-   The photos fill the hero behind the heading, with the dark shade on the left (.hero__shade,
-   pages.css) so the text stays readable. Each photo slides in from the side (no fade).
+   The photos fill the hero behind the heading, which sits on the left. On wide screens there is no
+   shade over the photos: only the text has a light layer behind it (.hero__inner::before, below). It
+   runs the full height of the hero from the left edge, so it has no top, bottom or left edge, and
+   fades out slowly just past the end of the text, so the photo stays bright to the right. Narrow
+   screens, where the text covers most of the photo, have a dark shade over the whole photo instead
+   (.hero__shade, below). Each photo slides in from the side (no fade).
    Layers, bottom to top: photos (0–1) · shade (2) · heading (3) · slider buttons (4). */
 .hero--slider { isolation: isolate; }
-.hero--slider .hero__shade {
-  z-index: 2; pointer-events: none;
-  /* a light shade, so the photo shows through; the text shadow below keeps the words readable */
-  background:
-    linear-gradient(90deg, rgba(16, 23, 31, 0.6) 0%, rgba(16, 23, 31, 0.4) 34%, rgba(16, 23, 31, 0.05) 60%, rgba(16, 23, 31, 0) 100%),
-    linear-gradient(0deg, rgba(16, 23, 31, 0.3) 0%, transparent 30%);
-}
-.hero--slider :is(.eyebrow, .hero__title, .hero__pa, .hero__slogan, .hero__lede) { text-shadow: 0 1px 3px rgba(16, 23, 31, 0.55), 0 2px 18px rgba(16, 23, 31, 0.6); }
+.hero--slider .hero__shade { z-index: 2; pointer-events: none; background: none; }
+.hero--slider :is(.eyebrow, .hero__title, .hero__slogan) { text-shadow: 0 1px 2px rgba(10, 14, 19, 0.35); }
 .hero--slider .hero__grid { z-index: 3; pointer-events: none; } /* the photos can still be swiped and hovered … */
 .hero--slider .hero__inner { pointer-events: auto; } /* … and the text and buttons work as usual */
 .hslider { position: absolute; inset: 0; overflow: hidden; background: var(--night); }
@@ -1353,15 +1349,34 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 @keyframes hslider-in-prev { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 @keyframes hslider-out-prev { from { transform: translateX(0); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .hslider__slide { animation: none !important; } .hslider__slide[class*='is-out-'] { visibility: hidden; } }
-/* A photo of people (slide fit: 'right'; where it is cropped is set here, not in Home.jsx). Wide
-   screens: drawn 7% wider than the hero and cut on the right only, so the whole group still shows
-   and the person in the middle stands just clear of the heading. Where the hero is too tall for the
-   photo (smaller laptops), it is also cut on the right only, not on both sides, for the same reason.
-   It has the same light shade as the other photos. Phones: centred, behind the text. */
-.hslider__slide--right { overflow: hidden; }
-.hslider__slide--right img { object-position: 50% 20%; }
-@media (min-width: 961px) {
-  .hslider__slide--right img { width: 107%; max-width: none; object-position: 0% 20%; }
+/* The heading, on the left: gold lines either side of the tagline, the place name in gold,
+   round-ended buttons (the site's main button colour, as in the header, and an outline). */
+.hero--slider { --hero-gold: #E8B54A; }
+.hero--slider .hero__grid { grid-template-columns: minmax(0, 1fr); }
+.hero--slider .hero__inner { max-width: 960px; justify-self: start; position: relative; isolation: isolate; }
+.hero--slider .hero__inner::before { /* the light layer behind the text (the hero cuts it at its own edges) */
+  content: ''; position: absolute; top: -100vh; bottom: -100vh; left: -100vw; right: -300px; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(16, 23, 31, 0.35) calc(100% - 340px), rgba(16, 23, 31, 0.25) calc(100% - 230px),
+    rgba(16, 23, 31, 0.11) calc(100% - 120px), rgba(16, 23, 31, 0) 100%);
+}
+.hero--slider .hero__eyebrow { color: #fff; gap: 12px; font-size: clamp(0.875rem, 0.85vw, 1.0625rem); letter-spacing: 0.16em; margin-bottom: 18px; }
+.hero--slider .hero__eyebrow::before,
+.hero--slider .hero__eyebrow::after { content: ''; width: clamp(28px, 5vw, 72px); height: 2px; background: var(--hero-gold); box-shadow: 0 0 6px rgba(10, 14, 19, 0.8); }
+.hero__dot { color: var(--hero-gold); }
+.hero--slider .hero__title { max-width: none; font-size: clamp(2.2rem, 4.4vw, 4.25rem); line-height: 1.12; margin-bottom: 12px; }
+.hero__place { display: block; color: var(--hero-gold); }
+.hero--slider .hero__slogan { color: #fff; margin-bottom: 28px; }
+.hero--slider .hero__actions { gap: 16px; }
+.hero__btn { height: 54px; padding: 0 28px; border-radius: 999px; font-size: 1.0625rem; gap: 10px; }
+.hero__btn svg { width: 20px; height: 20px; }
+.hero__btn--line { --bg: rgba(16, 23, 31, 0.55); --fg: #fff; --bd: rgba(255, 255, 255, 0.9); border-width: 1.5px; }
+.hero__btn--line:hover { --bg: rgba(16, 23, 31, 0.75); --fg: #fff; }
+@media (max-width: 560px) {
+  .hero--slider .hero__eyebrow { gap: 8px; font-size: 0.75rem; letter-spacing: 0.1em; }
+  .hero--slider .hero__title { font-size: 1.9rem; } /* the place name stays on one line at 360px */
+  .hero--slider .hero__eyebrow::before,
+  .hero--slider .hero__eyebrow::after { width: 18px; }
+  .hero__btn { height: 50px; font-size: 1rem; }
 }
 
 .hslider__controls {
@@ -1383,6 +1398,7 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 
 /* Narrow screens: the heading fills the width, so leave room under the buttons for the slider buttons */
 @media (max-width: 960px) {
+  .hero--slider .hero__inner::before { display: none; } /* the shade covers the whole photo here */
   .hero--slider .hero__grid { padding-bottom: 80px; }
   .hero--slider .hero__shade { background: linear-gradient(180deg, rgba(16, 23, 31, 0.4) 0%, rgba(16, 23, 31, 0.68) 70%); }
 }
@@ -1395,19 +1411,140 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .hslider__dot::before { width: 8px; height: 8px; }
 }
 
-/* ── About page hero: the photo of advocates (About.jsx, PageHero className="page-hero--people") ──
-   The same photo hero as the other inner pages (layout.css), but on wide screens it is a little
-   taller and the photo is shown at full strength (not dimmed), with only a short fade on its left
-   edge, so all the advocates can be seen. The photo is wide (2.4 : 1): a taller hero would zoom it
-   and cut the people at both ends, so the height stops where the whole group still fits on a
-   1920px screen. On very wide screens the photo box is cut top and bottom: keep the top of the
-   photo, so the turbans are not cut off. Phones: as on the other pages (the photo faint behind the text). */
-.page-hero--people .page-hero__photo { background-position: 50% 15%; }
-@media (min-width: 861px) {
-  .page-hero--people .wrap { min-height: clamp(420px, 23.5vw, 480px); align-items: center; }
-  .page-hero--people .page-hero__photo {
-    width: 52%; opacity: 1;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%);
-            mask-image: linear-gradient(90deg, transparent, #000 14%);
+/* ── About page hero (About.jsx ABOUT_HERO, PageHero className="page-hero--people") ──
+   Navy on the left with the text; the photo of advocates on the right, with a curved gold edge.
+   Under the text: three values in a row.
+   The photo is wide (2.4 : 1) and every advocate must show, so it is never cropped at the sides: it sits
+   whole at the bottom of its box, and where the hero is taller than the photo, the building at the top
+   of the photo is stretched upward to fill the space above and faded into the navy, with the gold edge.
+   Below 1360px that space would be too tall, so smaller screens get the photo as a banner on top
+   and the text under it. */
+.page-hero--people { --hero-gold: #E8BE6A; background: linear-gradient(100deg, #0B1D36 0%, #132A4D 60%, #0F2342 100%); }
+.page-hero--people.jaali-bg::before { display: none; } /* plain navy, no pattern */
+.page-hero--people .crumbs > span:last-child > span { color: #7FB8E0; }
+.page-hero--people .eyebrow { color: #fff; letter-spacing: 0.2em; }
+.page-hero--people .eyebrow::before { width: 40px; height: 2px; background: var(--hero-gold); }
+.page-hero__accent { color: var(--hero-gold, #E8BE6A); }
+.page-hero--people .lede { color: #E6EAF0; max-width: 56ch; }
+.page-hero__values {
+  display: grid; grid-template-columns: repeat(3, auto); justify-content: start;
+  margin: 26px 0 0; padding: 18px 0 0; list-style: none; border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+.page-hero__values li { display: flex; align-items: center; gap: 12px; padding: 2px 22px; border-left: 1px solid rgba(255, 255, 255, 0.28); color: #fff; font-size: 0.95rem; line-height: 1.3; }
+.page-hero__values li:first-child { padding-left: 0; border-left: 0; }
+.page-hero__values svg { width: 28px; height: 28px; flex: none; color: var(--hero-gold); }
+@media (min-width: 1360px) { /* room for each value on one line */
+  .page-hero__values li { white-space: nowrap; padding-inline: 18px; font-size: 0.9rem; }
+  .page-hero__values li:first-child { padding-left: 0; }
+}
+.page-hero--people .page-hero__photo { opacity: 1; background-position: 50% 15%; -webkit-mask-image: none; mask-image: none; }
+@media (min-width: 1360px) {
+  /* at least as tall as the whole photo, so wide screens never cut off the heads */
+  .page-hero--people .wrap { grid-template-columns: minmax(0, 1fr); align-items: center; min-height: max(400px, 53vw / 2.4); padding-block: 28px 24px; }
+  .page-hero--people h1 { font-size: clamp(2.25rem, 3.4vw, 3.25rem); }
+  /* the text stays to the left of the photo, which takes the right 53% */
+  .page-hero--people .wrap > div:first-child { max-width: calc(47vw - max(var(--gutter), (100vw - var(--wrap)) / 2 + var(--gutter)) - 40px); }
+  /* its own copy of the photo is hidden (size 0): the two layers below draw it. The navy (the hero's own
+     colour there) hides the gold shape behind it, so only its 3px edge shows. */
+  .page-hero--people .page-hero__photo { width: 53%; clip-path: ellipse(115% 170% at 115% 50%); background-size: 0 0; background-color: #112647; }
+  .page-hero--people .page-hero__photo::before,
+  .page-hero--people .page-hero__photo::after { content: ''; position: absolute; background-image: inherit; background-repeat: no-repeat; }
+  /* behind: the top 7% of the photo (the building, above the heads) stretched from the top of the box down to
+     7% into the photo (margin-bottom: 93% of the photo's height, which is the box width / 2.4), faded in from the navy */
+  .page-hero--people .page-hero__photo::before {
+    inset: 0; margin-bottom: calc(93% / 2.4); background-size: 100% calc(100% / 0.07); background-position: 50% 0;
+    /* full from where the photo starts (its last 7%, 53vw * 0.07 / 2.4 = 1.55vw): no fade when there is no space to fill */
+    -webkit-mask-image: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.2) calc(50% - 0.8vw), #000 calc(100% - 1.55vw));
+            mask-image: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.2) calc(50% - 0.8vw), #000 calc(100% - 1.55vw));
   }
+  /* in front: the whole photo at the bottom, its top 7% faded into the stretched building behind it */
+  .page-hero--people .page-hero__photo::after {
+    inset: auto 0 0; aspect-ratio: 1600 / 667; background-size: 100% 100%;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 7%); mask-image: linear-gradient(180deg, transparent, #000 7%);
+  }
+  .page-hero--people.jaali-bg::before { /* the gold edge: the same curve as the photo, 3px further left, behind it */
+    display: block; inset: 0 0 0 auto; width: 53%; opacity: 1;
+    /* faded in like the photo: clear at the top, full where the photo starts (53vw / 2.4 is the photo's height) */
+    -webkit-mask: linear-gradient(180deg, transparent, #000 calc(100% - 53vw / 2.4));
+            mask: linear-gradient(180deg, transparent, #000 calc(100% - 53vw / 2.4));
+    background: linear-gradient(180deg, #F3D48C, #C9953B 50%, #F3D48C);
+    clip-path: ellipse(115% 170% at 115% 50%); translate: -3px 0;
+  }
+}
+@media (max-width: 1359px) { /* smaller screens: the whole photo as a banner, the text under it */
+  .page-hero--people .wrap { grid-template-columns: minmax(0, 1fr); padding-block: 40px 44px; }
+  .page-hero--people .page-hero__photo { position: relative; inset: auto; z-index: auto; width: 100%; aspect-ratio: 1600 / 667; background-position: center; }
+}
+@media (max-width: 560px) {
+  .page-hero__values { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .page-hero__values li { flex-direction: column; text-align: center; gap: 8px; padding: 0 8px; font-size: 0.8125rem; }
+}
+
+/* ── Services → Online Membership Forms / Online Subscription Fees (pages/public/PayOnline.jsx) ── */
+.payinfo { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
+.payinfo__main > h2 { font-size: clamp(1.35rem, 2.4vw, 1.7rem); margin: 44px 0 16px; }
+.payinfo__main > h2:first-child { margin-top: 0; }
+.payinfo__intro { color: var(--ink-2); margin: -6px 0 18px; max-width: 64ch; }
+/* Fee category tabs (the Register form). */
+.fee-tabs { margin-bottom: 14px; }
+.fee-tabs__hint { margin: 0 0 10px; }
+.payinfo__facts { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 10px; }
+.payinfo__facts li { display: flex; gap: 12px; align-items: flex-start; color: var(--ink-2); }
+.payinfo__facts svg { width: 20px; height: 20px; flex: none; color: var(--sandstone); margin-top: 2px; }
+.payinfo__steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 12px; }
+.payinfo__steps li { counter-increment: step; position: relative; padding: 16px 18px 16px 64px; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.payinfo__steps li::before { content: counter(step); position: absolute; left: 18px; top: 16px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--sandstone); color: #fff; font-weight: 700; font-size: var(--fs-sm); }
+.payinfo__steps strong { display: block; margin-bottom: 2px; }
+.payinfo__steps span { color: var(--muted); font-size: var(--fs-sm); }
+.payinfo__more { margin: 18px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.payinfo__ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.payinfo__way { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 20px; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.payinfo__way-body { display: flex; flex-direction: column; gap: 4px; }
+.payinfo__way-body > span { color: var(--muted); font-size: var(--fs-sm); }
+/* Only one way to pay: a single row, icon beside the text. */
+.payinfo__ways--one .payinfo__way { flex-direction: row; align-items: center; gap: 16px; }
+.payinfo__ways--one .payinfo__way-icon { margin-bottom: 0; flex: none; }
+.payinfo__way-icon { width: 40px; height: 40px; margin-bottom: 4px; border-radius: 10px; display: grid; place-items: center; background: var(--sandstone-50); color: var(--sandstone); }
+.payinfo__way-icon svg { width: 20px; height: 20px; }
+.payinfo__links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.payinfo__aside { position: sticky; top: 84px; padding: 24px; }
+.payinfo__aside h3 { margin: 0 0 6px; font-size: 1.3rem; }
+.payinfo__aside > p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-sm); }
+.payinfo__aside > .payinfo__small { margin: 12px 0 0; text-align: center; }
+.payinfo__office h4 { margin: 0 0 6px; font-size: 1rem; }
+.payinfo__office p { margin: 0 0 10px; color: var(--muted); font-size: var(--fs-sm); }
+.payinfo__hours { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.payinfo__hours li { display: flex; justify-content: space-between; gap: 12px; }
+.payinfo__hours li span:first-child { color: var(--muted); }
+.payinfo__phone { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; text-decoration: none; }
+.payinfo__phone svg { width: 16px; height: 16px; }
+@media (max-width: 960px) {
+  .payinfo { grid-template-columns: minmax(0, 1fr); }
+  .payinfo__aside { position: static; }
+}
+@media (max-width: 640px) {
+  .payinfo__ways, .payinfo__links { grid-template-columns: minmax(0, 1fr); }
+  /* The fee tabs share the width (two-line labels) instead of scrolling sideways. */
+  .fee-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; overflow: visible; }
+  .fee-tabs button { height: auto; min-height: 44px; padding: 8px 6px; white-space: normal; line-height: 1.25; }
+}
+
+/* ── Services → Online Membership Forms (PayOnline.jsx MembershipFees) ── */
+.fees__block + .fees__block { margin-top: 56px; }
+.fees__block > h2 { margin: 0 0 6px; font-size: clamp(1.35rem, 2.4vw, 1.7rem); }
+.fees__intro { margin: 0 0 18px; color: var(--muted); max-width: 70ch; }
+#register { scroll-margin-top: 90px; }
+.fees__register { padding: 28px; }
+/* How to pay online: the four steps side by side. */
+.fees__steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fees__steps li { padding: 60px 18px 18px; }
+.fees__steps li::before { top: 18px; }
+@media (max-width: 960px) {
+  .fees__steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .fees__register { padding: 18px 16px; }
+  .fees__steps { grid-template-columns: minmax(0, 1fr); }
+  .fees__steps li { padding: 16px 18px 16px 64px; }
+  .fees__steps li::before { top: 16px; }
 }

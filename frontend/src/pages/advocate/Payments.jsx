@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Building2, CreditCard, Download, Hourglass, Info, Lock, Smartphone } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { addDays, fmtDate, inr, iso, parse, today } from '../../lib/dates';
+import { plansFor } from '../../lib/fees';
 import { adv } from '../../lib/format';
 import { AppHead, Async, Modal, StatusBadge, useToast } from '../../components/ui';
 import UpiQr from '../../components/UpiQr';
@@ -42,15 +44,17 @@ export default function Payments() {
   const { user } = useAuth();
   const plansQ = useApi('/payments/plans');
   const mineQ = useApi('/payments/mine');
-  const [plan, setPlan] = useState(null);
+  const [params] = useSearchParams();
+  const [plan, setPlan] = useState(() => params.get('plan')); // ?plan=… from Online Membership Forms; not one of theirs → the first plan
   const [method, setMethod] = useState('upi');
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState(null); // UPI order waiting for the UTR
   const [receipt, setReceipt] = useState(null); // the payment whose receipt is open
   const [utr, setUtr] = useState('');
 
-  const plans = plansQ.data || [];
+  const allPlans = plansQ.data || [];
   const mine = mineQ.data;
+  const plans = mine ? plansFor(allPlans, mine.category) : []; // only this member's fee category
   const p = plans.find((x) => x.id === plan) || plans[0];
   const online = Boolean(mine?.methods?.razorpay);
   const upiOn = Boolean(mine?.methods?.upi);
@@ -136,7 +140,7 @@ export default function Payments() {
             </div>
             <div className="card__pad">
               {mine?.lifeMember && <div className="note note--info" style={{ marginTop: 0, marginBottom: 16 }}><Info /><span>You are a life member: no monthly subscription is due. You don't need to pay anything here.</span></div>}
-              <Async state={plansQ}>{() => (
+              <Async state={mineQ.data === undefined ? mineQ : plansQ}>{() => (
                 plans.length === 0 ? <div className="empty">No subscription plans are open right now. Please contact the Bar office.</div> : (
                   <div className="plan-grid">
                     {plans.map((x) => (
@@ -150,7 +154,7 @@ export default function Payments() {
                   </div>
                 )
               )}</Async>
-              <div className="note" style={{ marginTop: 16 }}><Info /><span>Amounts are set by the association. The yearly plan covers the financial year (April to March).</span></div>
+              <div className="note" style={{ marginTop: 16 }}><Info /><span>{mine?.categoryLabel ? <>These are the <strong>{mine.categoryLabel}</strong> fees, set by the association. </> : 'Amounts are set by the association. '}The yearly plan covers the financial year (April to March).</span></div>
               {awaiting.map((x) => (
                 <div className="note" style={{ marginTop: 12 }} key={x.paymentId}><Hourglass /><span>{inr(x.amount)} for {x.period} is awaiting verification by the Treasurer{x.reference ? ` (UTR ${x.reference})` : ''}.</span></div>
               ))}
@@ -189,10 +193,10 @@ export default function Payments() {
         <div className="card" style={{ position: 'sticky', top: 84 }}>
           <div className="card__head"><h3>Pay now</h3></div>
           <div className="card__pad">
-            {!p ? <p className="muted">{plansQ.loading ? 'Loading plans…' : 'Choose a plan to pay.'}</p> : (
+            {!p ? <p className="muted">{plansQ.loading || mineQ.loading ? 'Loading plans…' : 'Choose a plan to pay.'}</p> : (
               <>
                 <dl className="kv" style={{ gridTemplateColumns: '1fr auto' }}>
-                  <dt>Plan</dt><dd>{p.name}</dd>
+                  <dt>Plan</dt><dd>{p.categoryLabel ? `${p.categoryLabel} · ${p.name}` : p.name}</dd>
                   <dt>Period</dt><dd>{mine ? previewPeriod(mine.paidUntil, p) : '…'}</dd>
                   <dt>Subscription</dt><dd className="mono">{inr(p.amount)}</dd>
                   <dt>Gateway charges</dt><dd className="mono">{inr(0)}</dd>
@@ -238,7 +242,7 @@ export default function Payments() {
         </Modal>
       )}
 
-      {receipt && <ReceiptModal payment={receipt} member={user} planName={plans.find((x) => x.id === receipt.plan)?.name} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptModal payment={receipt} member={user} planName={allPlans.find((x) => x.id === receipt.plan)?.name} onClose={() => setReceipt(null)} />}
     </>
   );
 }

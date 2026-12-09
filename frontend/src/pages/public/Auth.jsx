@@ -1,16 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
-import { ArrowLeft, Info, LogIn, ShieldCheck, Upload, User } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Info, LogIn, ShieldCheck, Upload, User } from 'lucide-react';
 import Brand from '../../components/Brand';
 import DateInput from '../../components/DateInput';
 import Recaptcha from '../../components/Recaptcha';
 import { inr, iso, today } from '../../lib/dates';
+import { FEE_GROUPS, plansFor } from '../../lib/fees';
+import { enrolmentProblem, normaliseEnrolment } from '../../lib/enrolment';
 import { api, formData, useApi } from '../../lib/api';
 import { plainName } from '../../lib/format';
-import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { Loading, useToast } from '../../components/ui';
 import { site } from '../../config/site';
+
+/** A password box with an eye button that shows or hides what was typed. */
+function PasswordInput(props) {
+  const [shown, setShown] = useState(false);
+  const label = shown ? 'Hide password' : 'Show password';
+  return (
+    <div className="pwfield">
+      <input {...props} type={shown ? 'text' : 'password'} />
+      <button type="button" className="pwfield__toggle" onClick={() => setShown((s) => !s)} aria-label={label} title={label} aria-controls={props.id}>
+        {shown ? <EyeOff /> : <Eye />}
+      </button>
+    </div>
+  );
+}
 
 function Visual({ quote, by }) {
   return (
@@ -109,7 +124,7 @@ export function Login() {
                 <label htmlFor="l-pw">Password</label>
                 <a href="#forgot" onClick={(e) => { e.preventDefault(); toast('Please contact the Bar office — they will reset your password and give you a new one.'); }}>Forgot password?</a>
               </div>
-              <input key={role} id="l-pw" name="password" className="input" type="password" required autoComplete="current-password" />
+              <PasswordInput key={role} id="l-pw" name="password" className="input" required autoComplete="current-password" />
             </div>
 
             <Recaptcha onChange={setToken} resetKey={resetKey} />
@@ -133,7 +148,7 @@ export function Login() {
 
 // Registration fields in form order (names match the API, plus the repeat password).
 // In page order: the first one with a problem gets the cursor.
-const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'memberSince', 'mobile', 'email', 'password', 'password2', 'chamber', 'practiceArea', 'document', 'captcha', 'confirm'];
+const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'mobile', 'email', 'password', 'password2', 'document', 'captcha', 'confirm'];
 
 // The same rules as the API (backend/src/routes/auth.js, registerSchema), checked here
 // first so every problem shows under its own field at once. → { field: message }
@@ -145,9 +160,10 @@ function checkRegistration(f, { file, token }) {
   if (!v('name')) e.name = 'Enter your full name.';
   else if (!plainName(v('name'))) e.name = 'Enter your name without “Adv” — it is added after your name.';
   if (!v('enrolmentNo')) e.enrolmentNo = 'Enter your enrolment number.';
+  else if (enrolmentProblem(v('enrolmentNo'))) e.enrolmentNo = enrolmentProblem(v('enrolmentNo')); // P/… before 2021, PH/… from 2021
 
   const year = v('enrolmentYear');
-  const yearInNumber = v('enrolmentNo').match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
+  const yearInNumber = normaliseEnrolment(v('enrolmentNo')).match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
   if (!year) e.enrolmentYear = 'Enter your year of enrolment.';
   else if (!/^\d{4}$/.test(year)) e.enrolmentYear = 'Enter the year as 4 digits, e.g. 2015.';
   else if (+year < 1950 || +year > thisYear) e.enrolmentYear = `Enter a year between 1950 and ${thisYear}.`;
@@ -178,12 +194,21 @@ function checkRegistration(f, { file, token }) {
   return e;
 }
 
-export function Register() {
+// A new member pays the Provisional period fees, or the After retirement ones (never the Existing members ones).
+const NEW_MEMBER_FEES = ['PROVISIONAL', 'RETIRED'];
+
+/**
+ * The registration form: on the Register page, and on Services → Online Membership Forms.
+ * feeCategories: the fee categories to offer, as tabs (one category: its plans without tabs).
+ */
+export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
   const nav = useNavigate();
   const toast = useToast();
   const settings = useApi('/settings/public');
-  const plans = settings.data?.plans ?? [];
-  const { areas } = usePracticeAreas();
+  const [feeTab, setFeeTab] = useState(feeCategories[0]);
+  const feeGroups = FEE_GROUPS.filter((g) => feeCategories.includes(g.id) && plansFor(settings.data?.plans, g.id).length);
+  const feeGroup = feeGroups.find((g) => g.id === feeTab) ?? feeGroups[0];
+  const plans = feeGroup ? plansFor(settings.data?.plans, feeGroup.id) : [];
   const [token, setToken] = useState(null);
   const [resetKey, setResetKey] = useState(0);
   const [plan, setPlan] = useState('yearly');
@@ -193,9 +218,12 @@ export function Register() {
   const [fieldErrors, setFieldErrors] = useState({}); // { chamber: 'Use at most 20 characters.' }
   const formRef = useRef(null);
 
+  // Another fee tab: keep the chosen period, monthly or yearly.
   useEffect(() => {
-    if (plans.length && !plans.some((p) => p.id === plan)) setPlan(plans.find((p) => p.featured)?.id ?? plans[0].id);
-  }, [plans, plan]);
+    if (!plans.length || plans.some((p) => p.id === plan)) return;
+    const period = settings.data?.plans?.find((p) => p.id === plan)?.period ?? 'year';
+    setPlan((plans.find((p) => p.period === period) ?? plans.find((p) => p.featured) ?? plans[0]).id);
+  }, [plans, plan, settings.data]);
 
   // Mark the rejected fields, say so above the button, and put the cursor in the first one.
   const showFieldErrors = (errs) => {
@@ -244,14 +272,14 @@ export function Register() {
     try {
       const res = await api.post('/auth/register', formData({
         name: f.get('name'),
-        enrolmentNo: f.get('enrolmentNo'),
+        enrolmentNo: normaliseEnrolment(f.get('enrolmentNo')),
         enrolmentYear: f.get('enrolmentYear'),
         memberSince: f.get('memberSince'),
         mobile: f.get('mobile'),
         email: f.get('email'),
         password: f.get('password'),
         chamber: f.get('chamber'),
-        practiceArea: f.get('practiceArea'),
+        afterRetirement: feeGroup?.id === 'RETIRED', // chose the After retirement fees
         recaptchaToken: token === 'unavailable' ? undefined : token,
         document: file,
       }));
@@ -273,6 +301,73 @@ export function Register() {
     }
   };
 
+  // maxLength values match the API's limits (backend/src/routes/auth.js registerSchema).
+  // noValidate: checkRegistration() shows every problem under its field, instead of the browser's one-at-a-time bubbles.
+  return (
+    <form ref={formRef} className="register-form" onSubmit={submit} onInput={clearFieldError} noValidate>
+      <div className="form-grid">
+        <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
+        <div className="field field--half"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/7890/2015" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/7890/2015. From 2021: PH/7890/2022.</span>}</div>
+        <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+        <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber') || <span className="field__hint">Up to 20 characters.</span>}</div>
+        <div className="field field--half field--full-phone"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
+        <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
+        <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
+        <div className="field field--half"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
+        <div className="field field--half"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
+        <div className="field span-2">
+          <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
+          <label className={`dropzone${fieldErrors.document ? ' dropzone--invalid' : ''}`}>
+            <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} {...invalid('document')} />
+            <Upload />
+            <strong>{file ? file.name : 'Upload a scan or photo'}</strong>
+            <span>PDF, JPG or PNG · up to 5 MB</span>
+          </label>
+          {errorFor('document')}
+        </div>
+        {feeGroup && (
+          <div className="field span-2">
+            <span className="field__label" id="r-plan-label">Subscription plan{feeGroups.length === 1 && ` · ${feeGroup.label}`}</span>
+            {/* The fee categories a new member can have (Existing members start two years after "member since"). */}
+            {feeGroups.length > 1 && (
+              <div className="tabs fee-tabs" role="tablist" aria-labelledby="r-plan-label">
+                {feeGroups.map((g) => (
+                  <button key={g.id} type="button" role="tab" id={`r-fee-${g.id}`} aria-controls="r-fee-panel" aria-selected={g.id === feeGroup.id} onClick={() => setFeeTab(g.id)}>{g.label}</button>
+                ))}
+              </div>
+            )}
+            <div id="r-fee-panel" {...(feeGroups.length > 1 ? { role: 'tabpanel', 'aria-labelledby': `r-fee-${feeGroup.id}` } : {})}>
+              <p className="field__hint fee-tabs__hint">{feeGroup.hint}</p>
+              <div className="plan-grid" role="group" aria-labelledby="r-plan-label">
+                {plans.map((p) => (
+                  <button type="button" key={p.id} className="plan" aria-pressed={plan === p.id} onClick={() => setPlan(p.id)}>
+                    {p.featured && <span className="badge badge--sandstone badge--plain">Best value</span>}
+                    <span className="plan__name">{p.name}</span>
+                    <span className="plan__price">{inr(p.amount)}<small> / {p.period}</small></span>
+                    <span className="plan__note">{p.note}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <span className="field__hint">
+              {feeGroups.length > 1 && 'New members pay the Provisional period fees for the first two years from “member since”. Choose After retirement if you joined the Bar after retiring from service. '}
+              You pay from your e-Diary after your account is approved.
+            </span>
+          </div>
+        )}
+        <div className="field span-2" id="r-captcha"><Recaptcha onChange={onCaptcha} resetKey={resetKey} />{errorFor('captcha')}</div>
+        <div className="field span-2">
+          <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> I confirm the details are correct and agree to my name, enrolment number and chamber being listed in the members' e-Directory.</label>
+          {errorFor('confirm')}
+        </div>
+      </div>
+      {error && <div className="note" role="alert" style={{ marginTop: 16 }}><Info /><span>{error}</span></div>}
+      <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit registration'}</button>
+    </form>
+  );
+}
+
+export function Register() {
   return (
     <div className="auth">
       <Visual quote="One registration gives you the case diary, the directory listing and the Bar's WhatsApp notices." by="Membership is verified against the Bar Council enrolment register." />
@@ -282,59 +377,7 @@ export function Register() {
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Register as a member</h1>
           <p>The Secretary checks every registration, and the President gives the final approval. You can sign in once it is approved.</p>
-
-          {/* maxLength values match the API's limits (backend/src/routes/auth.js registerSchema).
-              noValidate: checkRegistration() shows every problem under its field, instead of the browser's one-at-a-time bubbles. */}
-          <form ref={formRef} className="register-form" onSubmit={submit} onInput={clearFieldError} noValidate>
-            <div className="form-grid">
-              <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
-              <div className="field field--half"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/1234/2015" {...invalid('enrolmentNo')} />{errorFor('enrolmentNo')}</div>
-              <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
-              <div className="field span-2"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
-              <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
-              <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
-              <div className="field field--half"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
-              <div className="field field--half"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
-              <div className="field"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber') || <span className="field__hint">Up to 20 characters.</span>}</div>
-              <div className="field"><label htmlFor="r-area">Main practice area</label>
-                <select id="r-area" name="practiceArea" className="select" {...invalid('practiceArea')}>{areas.map((a) => <option key={a}>{a}</option>)}</select>
-                {errorFor('practiceArea')}
-              </div>
-              <div className="field span-2">
-                <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
-                <label className={`dropzone${fieldErrors.document ? ' dropzone--invalid' : ''}`}>
-                  <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} {...invalid('document')} />
-                  <Upload />
-                  <strong>{file ? file.name : 'Upload a scan or photo'}</strong>
-                  <span>PDF, JPG or PNG · up to 5 MB</span>
-                </label>
-                {errorFor('document')}
-              </div>
-              {plans.length > 0 && (
-                <div className="field span-2">
-                  <span className="field__label">Subscription plan</span>
-                  <div className="plan-grid">
-                    {plans.map((p) => (
-                      <button type="button" key={p.id} className="plan" aria-pressed={plan === p.id} onClick={() => setPlan(p.id)}>
-                        {p.featured && <span className="badge badge--sandstone badge--plain">Best value</span>}
-                        <span className="plan__name">{p.name}</span>
-                        <span className="plan__price">{inr(p.amount)}<small> / {p.period}</small></span>
-                        <span className="plan__note">{p.note}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <span className="field__hint">You pay from your e-Diary after your account is approved.</span>
-                </div>
-              )}
-              <div className="field span-2" id="r-captcha"><Recaptcha onChange={onCaptcha} resetKey={resetKey} />{errorFor('captcha')}</div>
-              <div className="field span-2">
-                <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> I confirm the details are correct and agree to my name, enrolment number, chamber and practice area being listed in the members' e-Directory.</label>
-                {errorFor('confirm')}
-              </div>
-            </div>
-            {error && <div className="note" role="alert" style={{ marginTop: 16 }}><Info /><span>{error}</span></div>}
-            <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit registration'}</button>
-          </form>
+          <RegisterForm />
           <p className="auth__switch">Already registered? <Link to="/login">Sign in</Link></p>
         </div>
         <AuthLegal />

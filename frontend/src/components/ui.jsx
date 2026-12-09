@@ -170,7 +170,7 @@ export const StatusBadge = ({ status }) => (
   <span className={`badge badge--${STATUS_TONE[status] || 'ink'}`}>{status}</span>
 );
 
-export function PageHero({ title, lede, crumbs = [], aside, photo, eyebrow, className = '' }) {
+export function PageHero({ title, lede, crumbs = [], aside, photo, eyebrow, className = '', children }) {
   return (
     <section className={`page-hero jaali-bg${photo ? ' page-hero--photo' : ''}${className ? ` ${className}` : ''}`}>
       {photo && <div className="page-hero__photo" style={{ backgroundImage: `url(${photo})` }} aria-hidden="true" />}
@@ -188,6 +188,7 @@ export function PageHero({ title, lede, crumbs = [], aside, photo, eyebrow, clas
           {eyebrow && <div className="eyebrow eyebrow--light">{eyebrow}</div>}
           <h1>{title}</h1>
           {lede && <p className="lede">{lede}</p>}
+          {children}
         </div>
         {aside && <div className="page-hero__aside">{aside}</div>}
       </div>

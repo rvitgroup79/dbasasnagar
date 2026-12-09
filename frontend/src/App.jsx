@@ -12,6 +12,7 @@ import MemberProfile from './pages/public/MemberProfile';
 import Calendar from './pages/public/Calendar';
 import Notices, { NoticeDetail } from './pages/public/Notices';
 import Forms from './pages/public/Forms';
+import { MembershipFees, OnlinePayment } from './pages/public/PayOnline';
 import Resources from './pages/public/Resources';
 import Contact from './pages/public/Contact';
 import Sitemap from './pages/public/Sitemap';
@@ -89,6 +90,8 @@ export default function App() {
           <Route path="events/:id" element={<EventDetail />} />
           <Route path="calendar" element={<Calendar />} />
           <Route path="forms" element={<Forms />} />
+          <Route path="membership-fees" element={<MembershipFees />} />
+          <Route path="online-payment" element={<OnlinePayment />} />
           {/* Courts & legal */}
           <Route path="resources" element={<Resources />} />
           <Route path="judicial-officers" element={<Judges />} />

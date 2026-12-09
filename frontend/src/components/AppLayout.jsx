@@ -132,14 +132,14 @@ function usePills(role, can) {
 export default function AppLayout({ role }) {
   const cfg = NAV[role];
   const [open, setOpen] = useState(false);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const nav = useNavigate();
   const { user, loading, can, logout } = useAuth();
   useEffect(() => { setOpen(false); }, [pathname]);
   const pills = usePills(user ? role : null, can);
 
   if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
-  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(pathname)}${role === 'admin' ? '&as=admin' : ''}`} replace />;
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}${role === 'admin' ? '&as=admin' : ''}`} replace />;
   // The admin panel is only for Bar-office roles; advocates go to their diary.
   if (role === 'admin' && !user.isAdmin) return <Navigate to="/diary" replace />;
 
