@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { HttpError, notFound, parse, zText } from '../lib/http.js';
 import { toDate, today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
+import { FEE_CATEGORY_LABEL, feeCategory } from '../lib/members.js';
 import { requireAuth } from '../middleware/auth.js';
 import { logActivity } from '../services/activity.js';
 import {
@@ -34,6 +35,12 @@ router.get('/plans', async (_req, res) => {
   res.json(plans.map(planOut));
 });
 
+/** Which ways to pay are switched on (for the public Online Payment page): yes / no only. */
+router.get('/methods', async (_req, res) => {
+  const upi = await upiSettings();
+  res.json({ razorpay: razorpayConfigured(), upi: Boolean(upi.upiId) });
+});
+
 router.use(requireAuth);
 
 /** My payments, how long I'm paid up to, and which ways to pay are available. */
@@ -47,6 +54,8 @@ router.get('/mine', async (req, res) => {
     paidUntil: until,
     lifeMember: req.user.lifeMember, // life members pay no monthly subscription
     duesPending: !req.user.lifeMember && (!until || until < today()),
+    category: feeCategory(req.user), // the plans this member pays
+    categoryLabel: FEE_CATEGORY_LABEL[feeCategory(req.user)],
     payments: rows.map(paymentOut),
     methods: { razorpay: razorpayConfigured(), upi: Boolean(upi.upiId) },
     upi,
@@ -62,6 +71,8 @@ router.post('/order', async (req, res) => {
   const b = parse(z.object({ planId: zText(20), method: z.enum(['razorpay', 'upi']).default('upi') }), req.body);
   const plan = await prisma.subscriptionPlan.findFirst({ where: { id: b.planId, active: true } });
   if (!plan) throw notFound('Plan');
+  const mine = feeCategory(req.user);
+  if (plan.category !== mine) throw new HttpError(400, `This plan is for “${FEE_CATEGORY_LABEL[plan.category]}”. Your fees are “${FEE_CATEGORY_LABEL[mine]}”: please choose one of those plans.`);
   // Check the method is available before touching any earlier unfinished payment.
   if (b.method === 'razorpay' && !razorpayConfigured()) throw new HttpError(400, 'Online card/netbanking payment is not available yet. Please pay by UPI QR.');
   const upi = b.method === 'upi' ? await upiSettings() : null;

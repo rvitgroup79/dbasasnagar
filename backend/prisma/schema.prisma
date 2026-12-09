@@ -95,7 +95,10 @@ model User {
   id              String       @id @default(cuid())
   name            String
   username        String?      @unique // admin logins: "president", "secretary"…
-  enrolmentNo     String?      @unique // e.g. P/1337/2015
+  enrolmentNo     String?      @unique // P/1337/2015 (enrolled before 2021) or PH/7890/2022 (from 2021)
+  /// Bar member ID, shown as BAM/0001 (lib/members.js barMemberId). Every member (has an enrolment no.)
+  /// gets the next number when they register or are added; numbers are never reused.
+  barMemberNo     Int?         @unique
   enrolmentYear   Int?
   mobile          String?      @unique // also the WhatsApp number
   email           String?      @unique
@@ -106,6 +109,8 @@ model User {
   /// Never returned by public endpoints.
   memberSince     DateTime?    @db.Date
   lifeMember      Boolean      @default(false)
+  /// Joined the Bar after retiring from service: pays the "After retirement" subscription fees.
+  afterRetirement Boolean      @default(false)
   chamber         String?
   practiceArea    String?
   focus           String?
@@ -438,14 +443,22 @@ enum PlanPeriod {
   YEARLY
 }
 
+/// Which subscription fees a member pays (lib/members.js feeCategory).
+enum FeeCategory {
+  REGULAR     // existing members, after the provisional period
+  PROVISIONAL // the first two years from "member since"
+  RETIRED     // joined the Bar after retiring from service (User.afterRetirement)
+}
+
 model SubscriptionPlan {
-  id       String     @id // monthly / yearly
+  id       String      @id // monthly / yearly (existing members), provisional-monthly, retired-yearly…
   name     String
+  category FeeCategory @default(REGULAR)
   period   PlanPeriod
-  amount   Int        // rupees
+  amount   Int         // rupees
   note     String?
-  featured Boolean    @default(false)
-  active   Boolean    @default(true)
+  featured Boolean     @default(false)
+  active   Boolean     @default(true)
   payments Payment[]
 }
 

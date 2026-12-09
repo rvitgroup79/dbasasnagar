@@ -14,7 +14,8 @@
 import bcrypt from 'bcryptjs';
 import { config } from '../src/config/env.js';
 import { prisma } from '../src/lib/prisma.js';
-import { normaliseMobile, plainName } from '../src/lib/members.js';
+import { feeCategory, normaliseMobile, plainName } from '../src/lib/members.js';
+import { DEFAULT_PLANS } from '../src/config/plans.js';
 import { financialYear, toDate } from '../src/lib/dates.js';
 import { syncRolesAndPermissions } from '../src/services/permissions.js';
 import { syncPracticeAreas } from '../src/services/practiceAreas.js';
@@ -118,6 +119,8 @@ async function main() {
   const emails = new Set(kept.map((u) => u.email).filter(Boolean)); // a kept login's email/mobile is never reused
   const mobiles = new Set(kept.map((u) => u.mobile).filter(Boolean));
   const memberIds = {};
+  // Bar member IDs (BAM/0001…) in the order members joined the DBA, as the migration numbers them.
+  const barNo = new Map([...members].sort((a, b) => a.memberSinceDate.localeCompare(b.memberSinceDate) || a.enrolment.localeCompare(b.enrolment)).map((m, i) => [m.id, i + 1]));
   for (const m of members) {
     let email = m.email;
     if (emails.has(email)) email = email.replace('@', `.${m.id}@`);
@@ -127,6 +130,7 @@ async function main() {
       data: {
         name: m.name,
         enrolmentNo: m.enrolment,
+        barMemberNo: barNo.get(m.id),
         enrolmentYear: m.enrolledYear,
         mobile: mobiles.has(mobile) ? null : mobile,
         email,
@@ -142,14 +146,17 @@ async function main() {
         residence: m.residence,
         bloodGroup: m.bloodGroup,
         languages: m.languages,
+        photoUrl: m.photo,
         approvedById: admins.PRESIDENT.id,
         approvedAt: d(m.memberSinceDate),
         createdAt: d(m.memberSinceDate),
       },
     });
-    memberIds[m.id] = { id: u.id, duesPending: m.status === 'Dues pending' };
+    memberIds[m.id] = { id: u.id, duesPending: m.status === 'Dues pending', category: feeCategory(u, SAMPLE_DAY) };
   }
   const demo = await prisma.user.findUnique({ where: { enrolmentNo: 'P/1337/2015' } });
+  // The demo payments use each member's own fee category plan, at its default amount.
+  const planOf = (category, period) => DEFAULT_PLANS.find((p) => p.category === category && p.period === period);
 
   // ── Approval queue (Secretary → President) ──
   for (const [i, p] of adminData.pendingMembers.entries()) {
@@ -157,6 +164,7 @@ async function main() {
       data: {
         name: p.name,
         enrolmentNo: p.enrolment,
+        barMemberNo: members.length + i + 1, // the next numbers, given when they registered
         enrolmentYear: Number(p.enrolment.split('/').pop()),
         memberSince: d(p.since),
         mobile: `+9190000${String(90000 + i).slice(-5)}`,
@@ -176,21 +184,23 @@ async function main() {
   let receipt = 1;
   const rcpt = () => `TXN-${SAMPLE_DAY.slice(2, 4)}-${String(receipt++).padStart(5, '0')}`;
   const paymentRows = [];
-  for (const { id, duesPending } of Object.values(memberIds)) {
+  for (const { id, duesPending, category } of Object.values(memberIds)) {
     if (duesPending || id === demo.id) continue;
+    const plan = planOf(category, 'YEARLY');
     paymentRows.push({
-      receiptNo: rcpt(), userId: id, planId: 'yearly', amount: 2000, periodLabel: `Year ${fy.label}`,
+      receiptNo: rcpt(), userId: id, planId: plan.id, amount: plan.amount, periodLabel: `Year ${fy.label}`,
       periodStart: d(fy.start), periodEnd: d(fy.end), method: receipt % 3 ? 'UPI' : 'CASH', status: 'PAID', paidAt: d(fy.start), createdAt: d(fy.start),
       recordedById: receipt % 3 ? null : admins.TREASURER.id,
     });
   }
   const METHOD = { UPI: 'UPI', Card: 'CARD', 'Cash (office)': 'CASH' };
+  const demoMonthly = planOf(feeCategory(demo, SAMPLE_DAY), 'MONTHLY');
   for (const p of myPayments) {
     const [mon, yr] = p.period.split(' ');
     const mm = String(new Date(`${mon} 1, ${yr}`).getMonth() + 1).padStart(2, '0');
     const end = new Date(Date.UTC(Number(yr), Number(mm), 0)).toISOString().slice(0, 10);
     paymentRows.push({
-      receiptNo: p.id, userId: demo.id, planId: 'monthly', amount: p.amount, periodLabel: p.period,
+      receiptNo: p.id, userId: demo.id, planId: demoMonthly.id, amount: demoMonthly.amount, periodLabel: p.period,
       periodStart: d(`${yr}-${mm}-01`), periodEnd: d(end), method: METHOD[p.method] ?? 'UPI', status: 'PAID', paidAt: d(p.date), createdAt: d(p.date),
     });
   }

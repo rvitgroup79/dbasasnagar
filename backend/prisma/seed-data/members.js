@@ -2,6 +2,16 @@
 // Phone numbers are masked in public view; full numbers come from the API
 // only for signed-in members. Replace with the real register via the admin panel.
 
+import { executiveCommittee, officeBearers, pastOfficeBearers } from './association.js';
+
+// A member who is also a current or past office bearer, or an executive member, gets the same (SAMPLE) photo
+// as on those pages. Everyone else has no photo until the member uploads their own.
+const plain = (n) => String(n ?? '').replace(/\s+Adv\.?$/, '').trim();
+const PHOTOS = new Map([
+  ...[...officeBearers, ...executiveCommittee].map((p) => [plain(p.name), p.photo]),
+  ...pastOfficeBearers.flatMap((p) => [[plain(p.president), p.presidentPhoto], [plain(p.secretary), p.secretaryPhoto]]),
+].filter(([, photo]) => photo));
+
 const core = [
   ['Amanpreet Singh Sandhu', 2009, 'Civil', 'Civil suits, property & succession', '12-A'],
   ['Harleen Kaur Gill', 2015, 'Family', 'Matrimonial disputes, custody, maintenance', '41'],
@@ -78,7 +88,7 @@ export const PRACTICE_AREAS = [...new Set(raw.map((r) => r[2]))].sort();
 
 export const members = raw.map(([name, year, area, focus, chamber], i) => {
   const seq = 300 + ((i * 7919) % 9000);
-  const prefix = year >= 2019 ? 'PH' : 'P';
+  const prefix = year >= 2021 ? 'PH' : 'P'; // Bar Council numbers: P/… before 2021, PH/… from 2021
   const parts = name.split(' ');
   return {
     id: `m${i + 1}`,
@@ -103,6 +113,7 @@ export const members = raw.map(([name, year, area, focus, chamber], i) => {
     bloodGroup: BLOOD[i % BLOOD.length],
     residence: `${SECTORS[i % SECTORS.length]}, SAS Nagar`,
     lifeMember: year < 2000,
+    photo: PHOTOS.get(name) ?? null,
   };
 });
 

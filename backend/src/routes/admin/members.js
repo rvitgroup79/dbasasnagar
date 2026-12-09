@@ -5,13 +5,14 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
-import { adminMember, advName, membershipFilter, normaliseMobile, paidUpFilter, plainName } from '../../lib/members.js';
+import { adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, plainName } from '../../lib/members.js';
 import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { upload } from '../../middleware/upload.js';
 import { logActivity } from '../../services/activity.js';
+import { createMember } from '../../services/barMemberNo.js';
 import { mailEnabled, sendMail } from '../../services/mail.js';
 import { memberSignInEmail } from '../../services/emailTemplates.js';
 import { readSheet, parseMemberRows } from '../../services/excel.js';
@@ -35,7 +36,10 @@ function memberWhere(query) {
   if (type) and.push(membershipFilter(parse(z.enum(['Regular', 'Provisional']), type)));
   if (dues === 'paid') and.push(paidUpFilter());
   if (dues === 'pending') and.push({ status: 'APPROVED', NOT: paidUpFilter() });
-  if (q) and.push({ OR: [{ name: ilike(q) }, { enrolmentNo: ilike(q) }, { mobile: ilike(q.replace(/\D/g, '') || q) }, { email: ilike(q) }] });
+  if (q) {
+    const barNo = parseBarMemberId(q); // "BAM/0157"
+    and.push({ OR: [{ name: ilike(q) }, { enrolmentNo: ilike(q) }, { mobile: ilike(q.replace(/\D/g, '') || q) }, { email: ilike(q) }, ...(barNo ? [{ barMemberNo: barNo }] : [])] });
+  }
   return { AND: and };
 }
 
@@ -76,7 +80,7 @@ router.get('/', requirePermission('members.view'), async (req, res) => {
 
 // Columns of the members register: [header, key, Excel width, type for the PDF].
 const REGISTER_COLUMNS = [
-  ['Name', 'name', 30], ['Enrolment No', 'enrolment', 16], ['Enrolment Year', 'year', 10], ['Member Since', 'since', 13, 'date'], ['Membership', 'type', 13],
+  ['Bar Member ID', 'barId', 13], ['Name', 'name', 30], ['Enrolment No', 'enrolment', 16], ['Enrolment Year', 'year', 10], ['Member Since', 'since', 13, 'date'], ['Membership', 'type', 13],
   ['Mobile', 'mobile', 15], ['Email', 'email', 30], ['Chamber', 'chamber', 10], ['Practice Area', 'area', 16], ['Blood Group', 'blood', 8],
   ['Status', 'status', 22], ['Paid Until', 'paidUntil', 13, 'date'], ['Dues', 'dues', 10],
 ];
@@ -92,7 +96,7 @@ router.get('/export', requirePermission('members.view'), async (req, res) => {
   const lines = rows.map((u) => {
     const m = withDues(adminMember(u), until.get(u.id));
     return {
-      name: advName(m.name), enrolment: m.enrolment, year: m.enrolledYear, since: m.memberSinceDate, type: m.membership.type, mobile: m.phone, email: m.email,
+      barId: m.barMemberId, name: advName(m.name), enrolment: m.enrolment, year: m.enrolledYear, since: m.memberSinceDate, type: m.membership.type, mobile: m.phone, email: m.email,
       chamber: m.chamberNo, area: m.area, blood: m.bloodGroup, status: m.statusLabel, paidUntil: m.paidUntil, dues: m.lifeMember ? 'Life member' : m.duesPending ? 'Pending' : m.status === 'APPROVED' ? 'Paid' : '',
     };
   });
@@ -320,7 +324,7 @@ router.post('/:id/restore', requirePermission('members.delete'), async (req, res
 
 const editSchema = z.object({
   name: zText(120).transform(plainName).refine(Boolean, 'Enter the name without “Adv” — the site adds it after the name.'), // saved without the title, as at sign-up
-  enrolmentNo: zText(40).transform((s) => s.toUpperCase()),
+  enrolmentNo: zText(40).transform(normaliseEnrolment),
   enrolmentYear: zInt.min(1950).max(2100),
   memberSince: zOptDate,
   mobile: z.string().transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
@@ -335,6 +339,7 @@ const editSchema = z.object({
   residence: zOptText(120),
   bloodGroup: zOptText(5),
   lifeMember: zBool,
+  afterRetirement: zBool,
   showInDirectory: zBool,
 }).partial();
 
@@ -374,6 +379,8 @@ const createSchema = editSchema.required({ name: true, enrolmentNo: true, mobile
   const year = Number.isInteger(b.enrolmentYear) && b.enrolmentYear >= 1950 ? b.enrolmentYear : null;
   const yearOk = year !== null && year <= thisYear;
   if (year !== null && !yearOk) issue('enrolmentYear', `Enter a year between 1950 and ${thisYear}.`);
+  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo) : null; // P/… before 2021, PH/… from 2021
+  if (badNumber) issue('enrolmentNo', badNumber);
   const inNumber = typeof b.enrolmentNo === 'string' ? b.enrolmentNo.match(/\/(\d{4})$/)?.[1] : undefined; // P/1234/2015 → 2015
   if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn’t match the year in the enrolment number (${inNumber}).`);
   if (typeof b.memberSince === 'string' && isDateString(b.memberSince)) {
@@ -401,7 +408,7 @@ router.post('/', requirePermission('members.import'), async (req, res) => {
   }
 
   const temp = crypto.randomBytes(6).toString('base64url');
-  const u = await prisma.user.create({
+  const u = await createMember({
     data: {
       ...b, memberSince: toDate(b.memberSince), passwordHash: await bcrypt.hash(temp, 10),
       role: 'ADVOCATE', status: 'APPROVED', approvedById: req.user.id, approvedAt: new Date(),
@@ -444,7 +451,7 @@ router.post('/import', requirePermission('members.import'), upload({ kind: 'shee
       continue;
     }
     if (dryRun) { created.push({ row: m.row, name: m.name }); continue; }
-    const u = await prisma.user.create({
+    const u = await createMember({
       data: {
         name: m.name, enrolmentNo: m.enrolmentNo, enrolmentYear: m.enrolmentYear, memberSince: m.memberSince ? toDate(m.memberSince) : null,
         mobile, email: m.email, chamber: m.chamber, practiceArea: m.practiceArea, bloodGroup: m.bloodGroup, address: m.address,

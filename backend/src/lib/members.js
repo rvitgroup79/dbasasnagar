@@ -11,6 +11,42 @@ export function membershipType(memberSince, on = today()) {
   return { type: on >= regularFrom ? 'Regular' : 'Provisional', regularFrom };
 }
 
+/** Bar member ID as shown: 1 → BAM/0001 (User.barMemberNo). */
+export const barMemberId = (n) => (n ? `BAM/${String(n).padStart(4, '0')}` : null);
+
+/** "BAM/0157", "bam/157" or "BAM 0157" → 157; anything else → null. */
+export function parseBarMemberId(s) {
+  const m = String(s ?? '').trim().match(/^BAM\s*\/?\s*0*(\d{1,7})$/i);
+  return m ? Number(m[1]) : null;
+}
+
+// Enrolment numbers (Bar Council of Punjab & Haryana): P/7890/2015 for those enrolled before 2021,
+// PH/7890/2022 from 2021. The frontend has the same rule (frontend/src/lib/enrolment.js).
+export const PH_FROM_YEAR = 2021;
+const ENROLMENT_RE = /^(P|PH)\/\d{1,6}\/(\d{4})$/;
+
+/** As typed → as stored: capitals, no spaces ("ph / 7890 / 2022" → "PH/7890/2022"). */
+export const normaliseEnrolment = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, '');
+
+/** What is wrong with an enrolment number (already normalised), or null when it is right. */
+export function enrolmentProblem(no) {
+  const m = String(no ?? '').match(ENROLMENT_RE);
+  if (!m) return `Enter it as P/7890/2015 (enrolled before ${PH_FROM_YEAR}) or PH/7890/2022 (from ${PH_FROM_YEAR}).`;
+  const year = Number(m[2]);
+  const prefix = year >= PH_FROM_YEAR ? 'PH' : 'P';
+  if (m[1] !== prefix) return `Enrolled in ${year}: the number starts with ${prefix}/, e.g. ${prefix}/7890/${year}.`;
+  return null;
+}
+
+/** The subscription fees a member pays (SubscriptionPlan.category). */
+export const FEE_CATEGORY_LABEL = { REGULAR: 'Existing members', PROVISIONAL: 'Provisional period', RETIRED: 'After retirement' };
+
+/** Joined after retirement → RETIRED; otherwise PROVISIONAL for the first two years, then REGULAR. */
+export function feeCategory(u, on = today()) {
+  if (u.afterRetirement) return 'RETIRED';
+  return membershipType(u.memberSince, on).type === 'Provisional' ? 'PROVISIONAL' : 'REGULAR';
+}
+
 /** Prisma filter for Regular / Provisional members. */
 export function membershipFilter(type) {
   const cutoff = new Date(`${addYears(today(), -PROVISIONAL_YEARS)}T00:00:00.000Z`);
@@ -113,6 +149,7 @@ export function directoryMember(u, { signedIn = false } = {}) {
 export function adminMember(u) {
   return {
     ...directoryMember(u, { signedIn: true }),
+    barMemberId: barMemberId(u.barMemberNo),
     username: u.username,
     mobile: u.mobile,
     chamberNo: u.chamber,
@@ -123,6 +160,9 @@ export function adminMember(u) {
     // Where the registration is in the two-step approval.
     stage: u.status === 'PENDING' ? 'secretary' : u.status === 'RECOMMENDED' ? 'president' : null,
     showInDirectory: u.showInDirectory,
+    afterRetirement: u.afterRetirement,
+    feeCategory: feeCategory(u),
+    feeCategoryLabel: FEE_CATEGORY_LABEL[feeCategory(u)],
     hasDocument: Boolean(u.enrolmentDoc),
     recommendedBy: u.recommendedBy?.name ?? null,
     recommendedAt: istDateTime(u.recommendedAt),

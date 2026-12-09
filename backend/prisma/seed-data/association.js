@@ -83,33 +83,46 @@ export const presidentMessage = {
 };
 
 // Office bearers 2026–27. SAMPLE names except the President, Vice President and Secretary.
+// Photos other than the President's are SAMPLE faces cropped from the advocates' group photo (as on the About page),
+// not of these advocates: replace them with their own photos before this data is used on a live site.
 export const officeBearers = [
   { role: 'President', name: 'Ranjodh Singh Sarao Adv', photo: '/images/president.webp', phone: '+91 98••• ••101', since: 2026 },
-  { role: 'Vice President', name: 'Punia Adv', phone: '+91 98••• ••214', since: 2026 },
-  { role: 'Secretary', name: 'Harpreet Singh Adv', phone: '+91 98••• ••336', since: 2026 },
-  { role: 'Joint Secretary', name: 'Rohit Kumar Sharma Adv', phone: '+91 98••• ••472', since: 2026 },
-  { role: 'Finance Secretary', name: 'Navneet Singh Gill Adv', phone: '+91 98••• ••589', since: 2026 },
-  { role: 'Library Secretary', name: 'Simran Kaur Brar Adv', phone: '+91 98••• ••640', since: 2026 },
+  { role: 'Vice President', name: 'Punia Adv', photo: '/images/office-bearers/punia.webp', phone: '+91 98••• ••214', since: 2026 },
+  { role: 'Secretary', name: 'Harpreet Singh Adv', photo: '/images/office-bearers/harpreet-singh.webp', phone: '+91 98••• ••336', since: 2026 },
+  { role: 'Joint Secretary', name: 'Rohit Kumar Sharma Adv', photo: '/images/office-bearers/rohit-kumar-sharma.webp', phone: '+91 98••• ••472', since: 2026 },
+  { role: 'Finance Secretary', name: 'Navneet Singh Gill Adv', photo: '/images/office-bearers/navneet-singh-gill.webp', phone: '+91 98••• ••589', since: 2026 },
+  { role: 'Library Secretary', name: 'Simran Kaur Brar Adv', photo: '/images/office-bearers/simran-kaur-brar.webp', phone: '+91 98••• ••640', since: 2026 },
 ];
 
+// Executive members. SAMPLE names. Harjit's photo is a single portrait supplied for the site; the other photos are
+// SAMPLE faces cropped from the advocates' group photo, not of these advocates. Members without a photo show
+// "No photo" until one is uploaded in Admin → Content.
 export const executiveCommittee = [
-  'Harjit Singh Mann Adv', 'Priya Bansal Adv', 'Kuldeep Singh Virk Adv', 'Sanjeev Garg Adv',
-  'Jasleen Kaur Sekhon Adv', 'Vivek Chopra Adv', 'Paramjit Singh Bajwa Adv', 'Anjali Mittal Adv',
-  'Lakhwinder Singh Cheema Adv', 'Nitin Saini Adv',
-].map((name) => ({ role: 'Executive Member', name }));
+  { name: 'Harjit Singh Mann Adv', photo: '/images/executive-committee/harjit-singh-mann.webp' },
+  { name: 'Priya Bansal Adv', photo: '/images/executive-committee/priya-bansal.webp' },
+  { name: 'Kuldeep Singh Virk Adv' },
+  { name: 'Sanjeev Garg Adv', photo: '/images/executive-committee/sanjeev-garg.webp' },
+  { name: 'Jasleen Kaur Sekhon Adv', photo: '/images/executive-committee/jasleen-kaur-sekhon.webp' },
+  { name: 'Vivek Chopra Adv', photo: '/images/executive-committee/vivek-chopra.webp' },
+  { name: 'Paramjit Singh Bajwa Adv' },
+  { name: 'Anjali Mittal Adv', photo: '/images/executive-committee/anjali-mittal.webp' },
+  { name: 'Lakhwinder Singh Cheema Adv' },
+  { name: 'Nitin Saini Adv' },
+].map((m) => ({ role: 'Executive Member', ...m }));
 
-// Past presidents & secretaries. SAMPLE list for the design.
+// Past presidents & secretaries. SAMPLE list for the design; the photos are SAMPLE stock photos from Pexels
+// (see photoCredits), not of these advocates.
 export const pastOfficeBearers = [
-  { term: '2025–26', president: 'Baljinder Singh Sohal Adv', secretary: 'Mohit Kaushal Adv' },
-  { term: '2024–25', president: 'Ashok Kumar Saini Adv', secretary: 'Gagandeep Singh Walia Adv' },
-  { term: '2023–24', president: 'Charanjit Singh Aulakh Adv', secretary: 'Shalini Kapoor Adv' },
-  { term: '2022–23', president: 'Rakesh Bhardwaj Adv', secretary: 'Hardeep Singh Kahlon Adv' },
-  { term: '2021–22', president: 'Inderjit Singh Randhawa Adv', secretary: 'Pankaj Arora Adv' },
-  { term: '2020–21', president: 'Sukhdev Singh Grewal Adv', secretary: 'Ritu Sood Adv' },
-  { term: '2019–20', president: 'Arun Malhotra Adv', secretary: 'Davinder Singh Bhullar Adv' },
-  { term: '2018–19', president: 'Amrik Singh Sidhu Adv', secretary: 'Vinay Goyal Adv' },
-  { term: '2017–18', president: 'Sachin Jindal Adv', secretary: 'Taranjit Singh Sandhu Adv' },
-  { term: '2016–17', president: 'Jagdeep Singh Dhillon Adv', secretary: 'Naveen Gupta Adv' },
+  { term: '2025–26', president: 'Baljinder Singh Sohal Adv', presidentPhoto: '/images/past-office-bearers/baljinder-singh-sohal.webp', secretary: 'Mohit Kaushal Adv', secretaryPhoto: '/images/past-office-bearers/mohit-kaushal.webp' },
+  { term: '2024–25', president: 'Ashok Kumar Saini Adv', presidentPhoto: '/images/past-office-bearers/ashok-kumar-saini.webp', secretary: 'Gagandeep Singh Walia Adv', secretaryPhoto: '/images/past-office-bearers/gagandeep-singh-walia.webp' },
+  { term: '2023–24', president: 'Charanjit Singh Aulakh Adv', presidentPhoto: '/images/past-office-bearers/charanjit-singh-aulakh.webp', secretary: 'Shalini Kapoor Adv', secretaryPhoto: '/images/past-office-bearers/shalini-kapoor.webp' },
+  { term: '2022–23', president: 'Rakesh Bhardwaj Adv', presidentPhoto: '/images/past-office-bearers/rakesh-bhardwaj.webp', secretary: 'Hardeep Singh Kahlon Adv', secretaryPhoto: '/images/past-office-bearers/hardeep-singh-kahlon.webp' },
+  { term: '2021–22', president: 'Inderjit Singh Randhawa Adv', presidentPhoto: '/images/past-office-bearers/inderjit-singh-randhawa.webp', secretary: 'Pankaj Arora Adv', secretaryPhoto: '/images/past-office-bearers/pankaj-arora.webp' },
+  { term: '2020–21', president: 'Sukhdev Singh Grewal Adv', presidentPhoto: '/images/past-office-bearers/sukhdev-singh-grewal.webp', secretary: 'Ritu Sood Adv', secretaryPhoto: '/images/past-office-bearers/ritu-sood.webp' },
+  { term: '2019–20', president: 'Arun Malhotra Adv', presidentPhoto: '/images/past-office-bearers/arun-malhotra.webp', secretary: 'Davinder Singh Bhullar Adv', secretaryPhoto: '/images/past-office-bearers/davinder-singh-bhullar.webp' },
+  { term: '2018–19', president: 'Amrik Singh Sidhu Adv', presidentPhoto: '/images/past-office-bearers/amrik-singh-sidhu.webp', secretary: 'Vinay Goyal Adv', secretaryPhoto: '/images/past-office-bearers/vinay-goyal.webp' },
+  { term: '2017–18', president: 'Sachin Jindal Adv', presidentPhoto: '/images/past-office-bearers/sachin-jindal.webp', secretary: 'Taranjit Singh Sandhu Adv', secretaryPhoto: '/images/past-office-bearers/taranjit-singh-sandhu.webp' },
+  { term: '2016–17', president: 'Jagdeep Singh Dhillon Adv', presidentPhoto: '/images/past-office-bearers/jagdeep-singh-dhillon.webp', secretary: 'Naveen Gupta Adv', secretaryPhoto: '/images/past-office-bearers/naveen-gupta.webp' },
 ];
 
 // Scrolling "Latest" strip on the homepage.
@@ -236,4 +249,5 @@ export const photoCredits = [
   { what: 'Blood donation camp (sample event photo)', who: 'Chigurupati Vimala', licence: 'CC BY 4.0' },
   { what: 'Tree plantation drive (sample event photo)', who: 'Indian Navy', licence: 'GODL-India' },
   { what: 'Lohri bonfire (sample event photos)', who: 'Satish Krishnamurthy; Amritpal Singh', licence: 'CC BY 2.0' },
+  { what: 'Past office bearers (sample photos)', who: 'Pexels contributors', licence: 'Pexels License' },
 ];

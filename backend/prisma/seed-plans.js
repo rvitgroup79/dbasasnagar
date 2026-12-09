@@ -6,6 +6,7 @@
 // production (also run by `npm run db:seed:admin`). The admin panel can edit plans
 // but not add them, so a new database needs this once.
 import { pathToFileURL } from 'node:url';
+import { FEE_CATEGORY_LABEL } from '../src/lib/members.js';
 import { prisma } from '../src/lib/prisma.js'; // also loads backend/.env
 import { syncPlans } from '../src/services/plans.js';
 
@@ -17,7 +18,7 @@ export async function seedPlans() {
   console.log(`\n✓ Subscription plans: ${total} in the database${r.added.length ? ` — added ${r.added.length === total ? 'all (first run)' : r.added.join(', ')}` : ' — nothing new to add'}`);
   for (const p of r.plans) {
     const tags = [p.featured && 'featured', !p.active && 'NOT offered (active = false)'].filter(Boolean);
-    console.log(`  ${p.name.padEnd(8)} ${rupees.format(p.amount)} / ${p.period === 'MONTHLY' ? 'month' : 'year'}${tags.length ? `  (${tags.join(', ')})` : ''}`);
+    console.log(`  ${`${FEE_CATEGORY_LABEL[p.category]} — ${p.name}`.padEnd(30)} ${rupees.format(p.amount)} / ${p.period === 'MONTHLY' ? 'month' : 'year'}${tags.length ? `  (${tags.join(', ')})` : ''}`);
   }
   return r;
 }

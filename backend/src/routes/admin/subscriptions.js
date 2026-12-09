@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zOptDate, zOptText, zRupees, zText } from '../../lib/http.js';
 import { monthStart, toDate, today, ymd } from '../../lib/dates.js';
-import { advName, paidUpFilter } from '../../lib/members.js';
+import { FEE_CATEGORY_LABEL, advName, paidUpFilter } from '../../lib/members.js';
 import { can } from '../../config/permissions.js';
 import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
@@ -154,7 +154,7 @@ router.patch('/plans/:id', requirePermission('accounts.manage'), async (req, res
   const b = parse(z.object({ amount: zRupees.optional(), note: zOptText(200), active: z.boolean().optional(), featured: z.boolean().optional() }), req.body);
   if (!('note' in (req.body ?? {}))) delete b.note; // leave the note alone unless it was sent
   const p = await prisma.subscriptionPlan.update({ where: { id: req.params.id }, data: b });
-  await logActivity(req, { module: 'Subscriptions', action: 'Changed plan', detail: `${p.name}: ₹${p.amount}${p.active ? '' : ' (inactive)'}` });
+  await logActivity(req, { module: 'Subscriptions', action: 'Changed plan', detail: `${FEE_CATEGORY_LABEL[p.category]} — ${p.name}: ₹${p.amount}${p.active ? '' : ' (inactive)'}` });
   res.json(planOut(p));
 });
 

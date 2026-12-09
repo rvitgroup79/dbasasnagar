@@ -4,13 +4,14 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
-import { HttpError, parse, zOptText, zText } from '../lib/http.js';
-import { adminMember, normaliseMobile, plainName } from '../lib/members.js';
+import { HttpError, parse, zBool, zOptText, zText } from '../lib/http.js';
+import { adminMember, barMemberId, enrolmentProblem, normaliseEnrolment, normaliseMobile, plainName } from '../lib/members.js';
 import { isDateString, toDate, today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
+import { createMember, nextBarMemberNo } from '../services/barMemberNo.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
 
 const router = Router();
@@ -98,14 +99,14 @@ const yearInNumber = (enrolmentNo) => enrolmentNo.match(/\/(\d{4})$/)?.[1]; // P
 
 const registerSchema = z.object({
   name: required(z.string()).max(120).transform(plainName).refine(Boolean, 'Enter your name without “Adv” — the site adds it after your name.'),
-  enrolmentNo: required(z.string()).max(40).transform((s) => s.toUpperCase()),
+  enrolmentNo: required(z.string()).max(40).transform(normaliseEnrolment),
   enrolmentYear: required(z.string()).regex(YEAR_RE, 'Enter the year as 4 digits, e.g. 2015.').transform(Number),
   memberSince: required(z.string()).refine(isDateString, 'Enter a valid date.'),
   mobile: required(z.string()).max(20).transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
   email: required(z.string()).max(120).pipe(z.email()).transform((s) => s.toLowerCase()),
   password: z.string().min(1, { error: 'This field is required.', abort: true }).min(8, 'Use at least 8 characters.').max(200),
   chamber: zOptText(20),
-  practiceArea: zOptText(60),
+  afterRetirement: zBool.optional(), // chose the "After retirement" fees
   recaptchaToken: z.string().optional(),
 }).superRefine((b, ctx) => {
   // Checks across fields — each only when the fields it uses are valid on their own.
@@ -114,12 +115,19 @@ const registerSchema = z.object({
   const year = Number.isInteger(b.enrolmentYear) ? b.enrolmentYear : null;
   const yearOk = year !== null && year >= 1950 && year <= thisYear;
   if (year !== null && !yearOk) issue('enrolmentYear', `Enter a year between 1950 and ${thisYear}.`);
+  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo) : null;
+  if (badNumber) issue('enrolmentNo', badNumber);
   const inNumber = typeof b.enrolmentNo === 'string' ? yearInNumber(b.enrolmentNo) : undefined;
   if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn't match the year in your enrolment number (${inNumber}).`);
   if (typeof b.memberSince === 'string' && isDateString(b.memberSince)) {
     if (b.memberSince > today()) issue('memberSince', 'Can’t be in the future.');
     else if (yearOk && b.memberSince < `${year}-01-01`) issue('memberSince', `Can’t be before your year of enrolment (${year}).`);
   }
+});
+
+/** The Bar member ID the next registration gets (shown on the Register page; given out on submit). */
+router.get('/next-member-id', async (_req, res) => {
+  res.json({ barMemberId: barMemberId(await nextBarMemberNo()) });
 });
 
 /** Multipart: fields above + "document" (enrolment certificate / Bar Council ID). */
@@ -148,7 +156,7 @@ router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document'
     );
   }
 
-  const user = await prisma.user.create({
+  const user = await createMember({
     data: {
       name: body.name,
       enrolmentNo: body.enrolmentNo,
@@ -158,19 +166,20 @@ router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document'
       email: body.email,
       passwordHash: await bcrypt.hash(body.password, 10),
       chamber: body.chamber,
-      practiceArea: body.practiceArea,
+      afterRetirement: Boolean(body.afterRetirement),
       enrolmentDoc: req.file.path,
       status: 'PENDING',
       role: 'ADVOCATE',
     },
   });
+  const id = barMemberId(user.barMemberNo);
   await logActivity(req, {
     user: { id: user.id, name: user.name, role: 'ADVOCATE' },
     module: 'Members',
     action: 'Registered',
-    detail: `${user.name} (${user.enrolmentNo}) — waiting for Secretary`,
+    detail: `${user.name} (${user.enrolmentNo}, ${id}) — waiting for Secretary`,
   });
-  res.status(201).json({ ok: true, message: 'Registration received. The Bar office will verify and activate your account.' });
+  res.status(201).json({ ok: true, barMemberId: id, message: `Registration received. Your Bar member ID is ${id}. The Bar office will verify and activate your account.` });
 });
 
 router.post('/change-password', requireAuth, async (req, res) => {

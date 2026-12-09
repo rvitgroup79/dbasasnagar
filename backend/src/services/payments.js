@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
 import { addDays, financialYear, istDateTime, monthEnd, monthLabel, monthStart, toDate, today, ymd } from '../lib/dates.js';
+import { FEE_CATEGORY_LABEL } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 
 export const razorpayConfigured = () => Boolean(config.razorpay.keyId && config.razorpay.keySecret);
@@ -39,6 +40,7 @@ export function paymentOut(p) {
 
 export const planOut = (p) => ({
   id: p.id, name: p.name, amount: p.amount, period: p.period === 'MONTHLY' ? 'month' : 'year', note: p.note, featured: p.featured,
+  category: p.category, categoryLabel: FEE_CATEGORY_LABEL[p.category],
 });
 
 /** Last day the member is paid up to, or null. */
