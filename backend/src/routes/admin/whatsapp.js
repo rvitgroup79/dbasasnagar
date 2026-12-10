@@ -51,26 +51,29 @@ router.get('/sends/:id', async (req, res) => {
   res.json(send);
 });
 
-const zIds = z.preprocess((v) => { try { return typeof v === 'string' && v ? JSON.parse(v) : v || undefined; } catch { return v; } }, z.array(z.string().max(60)).max(500).optional());
+/** A list sent as JSON in a form with a file. */
+const zList = (item) => z.preprocess((v) => { try { return typeof v === 'string' && v ? JSON.parse(v) : v || undefined; } catch { return v; } }, z.array(item).max(500).optional());
+const zId = z.string().max(60);
+const zMobile = z.string().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.');
 const sendSchema = z.object({
   text: z.string().trim().max(4000).default(''),
   audience: z.enum([...Object.keys(AUDIENCES), 'selected', 'groups', 'number']),
-  members: zIds,
-  groups: zIds,
-  number: z.string().trim().max(20).optional(),
+  members: zList(zId),
+  groups: zList(zId),
+  numbers: zList(zMobile),
 });
 
 router.post('/sends', upload({ folder: FOLDER, kind: 'document', isPrivate: true }).single('file'), async (req, res) => {
   try {
-    const { text, audience, members, groups: groupIds, number } = parse(sendSchema, req.body);
+    const { text, audience, members, groups: groupIds, numbers } = parse(sendSchema, req.body);
     if (!text && !req.file) throw new HttpError(400, 'Write a message or attach a file.');
     if (audience === 'selected' && !members?.length) throw new HttpError(400, 'Choose at least one member.');
     if (audience === 'groups' && !groupIds?.length) throw new HttpError(400, 'Choose at least one group.');
-    const mobile = audience === 'number' ? normaliseMobile(number) : null;
-    if (audience === 'number' && !mobile) throw new HttpError(400, 'Enter a 10-digit mobile number.');
+    if (audience === 'number' && !numbers?.length) throw new HttpError(400, 'Enter at least one mobile number.');
+    const mobiles = [...new Set(numbers?.map(normaliseMobile))]; // a number written twice gets it once
     const file = req.file && { path: `${FOLDER}/${req.file.filename}`, name: fileName(req.file.originalname) };
-    const sent = await startSend({ text, file, audience, members, groupIds, number: mobile, createdById: req.user.id });
-    await logActivity(req, { module: MODULE, action: 'Sent WhatsApp message', detail: `${audience === 'number' ? prettyPhone(mobile) : `${audienceLabel(audience)} (${sent.recipients})`}${file ? ` · ${file.name}` : ''}` });
+    const sent = await startSend({ text, file, audience, members, groupIds, mobiles, createdById: req.user.id });
+    await logActivity(req, { module: MODULE, action: 'Sent WhatsApp message', detail: `${audience === 'number' && mobiles.length === 1 ? prettyPhone(mobiles[0]) : `${audienceLabel(audience)} (${sent.recipients})`}${file ? ` · ${file.name}` : ''}` });
     res.status(201).json(sent);
   } catch (err) {
     if (req.file) fs.promises.unlink(req.file.path).catch(() => {}); // not sent: don't keep the file

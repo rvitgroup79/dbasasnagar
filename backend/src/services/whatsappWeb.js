@@ -206,9 +206,9 @@ const recover = () => {
 const who = { id: true, name: true, mobile: true, enrolmentNo: true };
 const person = (u) => ({ userId: u.id, name: u.enrolmentNo ? advName(u.name) : u.name, mobile: u.mobile });
 
-/** Who { audience, members, number, groupIds } is, as { userId, name, mobile } or, for a WhatsApp group, { name, groupId }. */
-async function peopleFor({ audience, members, number, groupIds }) {
-  if (audience === 'number') return [{ name: 'Typed number', mobile: number }];
+/** Who { audience, members, mobiles, groupIds } is, as { userId, name, mobile } or, for a WhatsApp group, { name, groupId }. */
+async function peopleFor({ audience, members, mobiles, groupIds }) {
+  if (audience === 'number') return mobiles.map((mobile) => ({ name: 'Typed number', mobile }));
   if (audience === 'groups') {
     const chosen = (await groups()).filter((g) => groupIds.includes(g.id));
     if (chosen.length !== new Set(groupIds).size) throw new HttpError(409, 'A chosen group is no longer there. Refresh the list of groups and choose again.');
@@ -323,7 +323,7 @@ async function countsOf(ids) {
   return out;
 }
 
-export const audienceLabel = (a) => ({ ...AUDIENCES, selected: 'Chosen members', groups: 'WhatsApp groups', number: 'One number' })[a] ?? a;
+export const audienceLabel = (a) => ({ ...AUDIENCES, selected: 'Chosen members', groups: 'WhatsApp groups', number: 'Mobile numbers' })[a] ?? a;
 
 const sendOut = (s, counts) => ({
   id: s.id, text: s.text, fileName: s.fileName, audience: audienceLabel(s.audience), status: s.status, error: s.error, at: istDateTime(s.createdAt), by: s.createdBy?.name ?? null,
