@@ -3,6 +3,7 @@ import { CheckCircle2, Info, Loader2, MessageCircle, Paperclip, Play, QrCode as 
 import { api, formData, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
+import { parseMobiles } from '../../lib/mobiles';
 import { PersonPhoto } from '../../components/PersonCard';
 import QrCode from '../../components/QrCode';
 import { AppHead, Async, Drawer, ErrorState, Loading, useConfirm, useToast } from '../../components/ui';
@@ -12,9 +13,12 @@ import { AppHead, Async, Drawer, ErrorState, Loading, useConfirm, useToast } fro
 
 const MAX_TEXT = 4000; // the API's limits
 const MAX_FILE_MB = 5;
+const MAX_NUMBERS = 500;
 const STILL_OPEN_MS = 30_000; // tells the server the page is still open, so the connection stays on
 
 const peopleText = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;
+const numbersText = (n) => `${n} ${n === 1 ? 'number' : 'numbers'}`;
+const prettyMobile = (m) => `+91 ${m.slice(0, 5)} ${m.slice(5)}`;
 const groupsText = (n) => `${n} ${n === 1 ? 'group' : 'groups'}`;
 const connecting = (c) => ['STARTING', 'QR', 'CONNECTING'].includes(c.state);
 const isSending = (s) => s.status === 'SENDING';
@@ -216,7 +220,7 @@ function Composer({ ready, onSent }) {
   const [pick, setPick] = useState('all'); // of the members: a group of them, or 'selected'
   const [chosen, setChosen] = useState([]);
   const [groupIds, setGroupIds] = useState([]);
-  const [number, setNumber] = useState('');
+  const [numbers, setNumbers] = useState(''); // as typed: one on each line, or with commas
   const [text, setText] = useState('');
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -225,9 +229,11 @@ function Composer({ ready, onSent }) {
   const audiences = meta.data?.audiences ?? [];
   const audience = audiences.find((a) => a.id === to);
   const chosenGroups = (groups.data?.items ?? []).filter((g) => groupIds.includes(g.id));
-  const digits = number.replace(/\D/g, '');
-  const count = to === 'selected' ? chosen.length : to === 'groups' ? chosenGroups.length : to === 'number' ? Number(digits.length >= 10) : audience?.count ?? 0;
-  const countText = to === 'groups' ? groupsText(count) : peopleText(count);
+  const { mobiles, wrong } = parseMobiles(numbers);
+  const tooMany = mobiles.length > MAX_NUMBERS;
+  const count = to === 'selected' ? chosen.length : to === 'groups' ? chosenGroups.length : to === 'number' ? mobiles.length : audience?.count ?? 0;
+  const countText = to === 'groups' ? groupsText(count) : to === 'number' ? numbersText(count) : peopleText(count);
+  const numbersWrong = to === 'number' && (wrong.length > 0 || tooMany);
 
   const pickFile = (e) => {
     const f = e.target.files?.[0];
@@ -239,18 +245,19 @@ function Composer({ ready, onSent }) {
   };
 
   const send = async () => {
-    const name = to === 'number' ? number.trim() : to === 'selected' && count === 1 ? adv(chosen[0].name) : to === 'groups' ? (count === 1 ? `the group “${chosenGroups[0].name}”` : countText) : countText;
+    const name = to === 'number' && count === 1 ? prettyMobile(mobiles[0]) : to === 'selected' && count === 1 ? adv(chosen[0].name) : to === 'groups' ? (count === 1 ? `the group “${chosenGroups[0].name}”` : countText) : countText;
     const seenBy = to === 'groups' ? ` ${peopleText(chosenGroups.reduce((n, g) => n + g.people, 0))} can see it there.` : '';
     const message = `It goes to ${name} now${count > 1 ? `, one after the other. This takes ${timeFor(count, meta.data?.gapSeconds ?? 6)}` : ''}.${seenBy} Sent messages cannot be taken back from here.${count > 50 ? ' Sending to this many people makes it more likely that WhatsApp blocks the number.' : ''}`;
     if (!(await confirm({ title: 'Send on WhatsApp?', message, confirmLabel: 'Send now' }))) return;
     setBusy(true);
     try {
-      await api.post('/admin/whatsapp/sends', formData({ text: text.trim(), audience: to, members: to === 'selected' ? chosen.map((m) => m.id) : undefined, groups: to === 'groups' ? groupIds : undefined, number: to === 'number' ? number.trim() : undefined, file }));
+      await api.post('/admin/whatsapp/sends', formData({ text: text.trim(), audience: to, members: to === 'selected' ? chosen.map((m) => m.id) : undefined, groups: to === 'groups' ? groupIds : undefined, numbers: to === 'number' ? mobiles : undefined, file }));
       toast(`Sending to ${name}.`);
       setText('');
       setFile(null);
       setChosen([]);
       setGroupIds([]);
+      setNumbers('');
       onSent();
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
@@ -264,7 +271,7 @@ function Composer({ ready, onSent }) {
             <div className="toolbar" role="group" aria-label="Send to">
               <button type="button" className="chip" aria-pressed={kind === 'members'} onClick={() => setKind('members')}><User size={15} /> Members</button>
               <button type="button" className="chip" aria-pressed={kind === 'groups'} onClick={() => setKind('groups')}><Users size={15} /> WhatsApp groups{groups.data ? ` (${groups.data.items.length})` : ''}</button>
-              <button type="button" className="chip" aria-pressed={kind === 'number'} onClick={() => setKind('number')}><Smartphone size={15} /> One number</button>
+              <button type="button" className="chip" aria-pressed={kind === 'number'} onClick={() => setKind('number')}><Smartphone size={15} /> Mobile numbers</button>
             </div>
           </div>
           {kind === 'members' && (
@@ -280,9 +287,13 @@ function Composer({ ready, onSent }) {
           )}
           {kind === 'groups' && <GroupPicker groups={groups} ready={ready} chosen={groupIds} onChange={setGroupIds} />}
           {to === 'number' && (
-            <div className="field span-2"><label htmlFor="w-n">Mobile number</label>
-              <input id="w-n" className="input mono" type="tel" maxLength={20} value={number} onChange={(e) => setNumber(e.target.value)} placeholder="98765 43210" autoComplete="off" />
-              <span className="field__hint">Good for a test to your own number first.</span>
+            <div className="field span-2"><label htmlFor="w-n">Mobile numbers</label>
+              <textarea id="w-n" className="textarea mono wa-numbers" rows={4} inputMode="tel" value={numbers} onChange={(e) => setNumbers(e.target.value)} placeholder={'98765 43210\n98765 43211'} autoComplete="off" spellCheck={false} aria-invalid={numbersWrong || undefined} aria-describedby="w-n-note" />
+              <span id="w-n-note">
+                {wrong.length > 0 && <span className="field__error">Not a 10-digit mobile number: {wrong.slice(0, 5).join(', ')}{wrong.length > 5 ? ` and ${wrong.length - 5} more` : ''}</span>}
+                {tooMany && <span className="field__error">Use at most {MAX_NUMBERS} numbers for one message.</span>}
+                <span className="field__hint">{mobiles.length > 0 && <b>{numbersText(mobiles.length)}. </b>}Write one number on each line, or put commas between them. A number written twice gets the message once.</span>
+              </span>
             </div>
           )}
           {to === 'selected' && <MemberPicker chosen={chosen} onChange={setChosen} />}
@@ -302,7 +313,7 @@ function Composer({ ready, onSent }) {
         </div>
         <div className="drawer__foot" style={{ borderRadius: '0 0 var(--r-lg) var(--r-lg)' }}>
           {!ready && <span className="field__hint" style={{ marginRight: 'auto' }}>Connect WhatsApp first.</span>}
-          <button type="button" className="btn btn--whatsapp" disabled={!ready || busy || !count || (!text.trim() && !file)} onClick={send}>
+          <button type="button" className="btn btn--whatsapp" disabled={!ready || busy || !count || numbersWrong || (!text.trim() && !file)} onClick={send}>
             <Send /> {busy ? 'Sending…' : count > 1 ? `Send to ${countText}` : 'Send'}
           </button>
         </div>
@@ -422,7 +433,7 @@ export default function SendWhatsApp() {
 
   return (
     <>
-      <AppHead title="Send to WhatsApp" sub="Send a WhatsApp message to members or WhatsApp groups from the Bar office’s own number." />
+      <AppHead title="Send to WhatsApp" sub="Send a WhatsApp message to members, WhatsApp groups or mobile numbers from the Bar office’s own number." />
       <div className="grid">
         <div className="card card__pad"><Connection conn={conn} /></div>
         <Composer ready={ready} onSent={() => { setPage(1); list.reload(); }} />
