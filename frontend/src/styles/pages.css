@@ -487,13 +487,13 @@
   .auth-seg button { height: 40px; padding: 0 10px; white-space: nowrap; }
 }
 @media (max-width: 420px) { .auth-seg__extra { display: none; } }
-/* Register on phones: short fields in pairs (enrolment no. + year, the two passwords), the
+/* Register on phones: short fields in pairs (enrolment no. + year), the
    upload box as one compact row, the two plans side by side with "Best value" as a tag on the edge,
    and the confirm sentence in normal weight. Single column again on the smallest phones. */
 @media (max-width: 640px) {
   .register-form .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .register-form .form-grid > .field:not(.field--half) { grid-column: 1 / -1; }
-  .register-form .form-grid > .field--full-phone { grid-column: 1 / -1; } /* "Member since": its long label wraps */
+  .register-form .form-grid > .field--full-phone { grid-column: 1 / -1; } /* "Member since": its long label wraps; the passwords: room to read one when shown */
 }
 @media (max-width: 560px) {
   .register-form .field > label.check { font-weight: 400; }

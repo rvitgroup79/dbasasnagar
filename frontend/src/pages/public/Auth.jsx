@@ -19,7 +19,8 @@ function PasswordInput(props) {
   const label = shown ? 'Hide password' : 'Show password';
   return (
     <div className="pwfield">
-      <input {...props} type={shown ? 'text' : 'password'} />
+      {/* While shown it is a text box: phones must not capitalise or correct what is typed. */}
+      <input autoCapitalize="none" autoCorrect="off" spellCheck={false} {...props} type={shown ? 'text' : 'password'} />
       <button type="button" className="pwfield__toggle" onClick={() => setShown((s) => !s)} aria-label={label} title={label} aria-controls={props.id}>
         {shown ? <EyeOff /> : <Eye />}
       </button>
@@ -317,8 +318,8 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
         <div className="field field--half field--full-phone"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
         <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
         <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
-        <div className="field field--half"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><input id="r-pw" name="password" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
-        <div className="field field--half"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><input id="r-pw2" name="password2" className="input" required type="password" minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
+        <div className="field field--half field--full-phone"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><PasswordInput id="r-pw" name="password" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
+        <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
         <div className="field span-2">
           <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
           <label className={`dropzone${fieldErrors.document ? ' dropzone--invalid' : ''}`}>
