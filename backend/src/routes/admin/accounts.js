@@ -1,9 +1,11 @@
 // Admin → Income & Expenses. Treasurer uploads Income and Expenditure Excel
-// sheets; Secretary/President can view with filters and export.
+// sheets; Secretary/President can view with filters and export. Members see the entries in their
+// e-Diary, view only: routes/accounts.js uses listEntries, yearSummary and listHeads.
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zDate, zOptText, zRupees, zText } from '../../lib/http.js';
 import { financialYear, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
+import { cashPart, placeOf } from '../../lib/ledger.js';
 import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { upload } from '../../middleware/upload.js';
@@ -23,6 +25,7 @@ export const DEFAULT_HEADS = {
 const entryOut = (e) => ({
   id: e.id, date: ymd(e.date), kind: e.kind, head: e.head, particulars: e.particulars, amount: e.amount,
   mode: e.mode, voucher: e.voucher, importId: e.importId,
+  paidBothWays: placeOf(e.mode) === 'both', cashAmount: e.cashAmount, // "UPI/Cash": the part that was cash, null until given
 });
 
 /** Filters shared by the list, totals and export. ?kind= &head= &from= &to= &fy=2026 &q= */
@@ -40,14 +43,36 @@ function filters(query) {
   return where;
 }
 
+/**
+ * → { income, expense, balance, bank, cash, unsplit, unsplitCount }, where balance = bank + cash + unsplit.
+ * unsplit: entries whose mode is both ("UPI/Cash") without the cash part, or that have no mode.
+ */
 async function totals(where) {
-  const sums = await prisma.ledgerEntry.groupBy({ by: ['kind'], where, _sum: { amount: true } });
-  const income = sums.find((s) => s.kind === 'income')?._sum.amount ?? 0;
-  const expense = sums.find((s) => s.kind === 'expense')?._sum.amount ?? 0;
-  return { income, expense, balance: income - expense };
+  const [whole, parts] = await Promise.all([
+    prisma.ledgerEntry.groupBy({ by: ['kind', 'mode'], where: { AND: [where, { cashAmount: null }] }, _sum: { amount: true }, _count: true }),
+    prisma.ledgerEntry.groupBy({ by: ['kind'], where: { AND: [where, { cashAmount: { not: null } }] }, _sum: { amount: true, cashAmount: true } }),
+  ]);
+  const t = { income: 0, expense: 0, balance: 0, bank: 0, cash: 0, unsplit: 0, unsplitCount: 0 };
+  const add = (kind, place, amount) => {
+    const signed = kind === 'income' ? amount : -amount;
+    t[kind] += amount;
+    t.balance += signed;
+    t[place] += signed;
+  };
+  for (const s of whole) {
+    const place = placeOf(s.mode);
+    const known = place === 'bank' || place === 'cash';
+    add(s.kind, known ? place : 'unsplit', s._sum.amount ?? 0);
+    if (!known) t.unsplitCount += s._count;
+  }
+  for (const s of parts) {
+    add(s.kind, 'cash', s._sum.cashAmount ?? 0);
+    add(s.kind, 'bank', (s._sum.amount ?? 0) - (s._sum.cashAmount ?? 0));
+  }
+  return t;
 }
 
-router.get('/', view, async (req, res) => {
+export async function listEntries(req, res) {
   const where = filters(req.query);
   const { skip, take, wrap } = paging(req.query, { defaultSize: 50, maxSize: 500 });
   const [rows, total, sums] = await Promise.all([
@@ -56,10 +81,11 @@ router.get('/', view, async (req, res) => {
     totals(where),
   ]);
   res.json({ ...wrap(rows.map(entryOut), total), totals: sums });
-});
+}
+router.get('/', view, listEntries);
 
 /** Month-by-month and head-wise totals for a financial year (default: current). */
-router.get('/summary', view, async (req, res) => {
+export async function yearSummary(req, res) {
   const fy = financialYear(/^\d{4}$/.test(req.query.fy ?? '') ? `${req.query.fy}-04-01` : today());
   const where = { date: { gte: toDate(fy.start), lte: toDate(fy.end) } };
   const [rows, byHead, sums] = await Promise.all([
@@ -78,9 +104,10 @@ router.get('/summary', view, async (req, res) => {
     months: [...months.values()],
     heads: byHead.map((h) => ({ kind: h.kind, head: h.head, amount: h._sum.amount ?? 0 })),
   });
-});
+}
+router.get('/summary', view, yearSummary);
 
-router.get('/heads', view, async (_req, res) => {
+export async function listHeads(_req, res) {
   const [used, modes] = await Promise.all([
     prisma.ledgerEntry.groupBy({ by: ['kind', 'head'] }),
     prisma.ledgerEntry.groupBy({ by: ['mode'], where: { mode: { not: null } }, orderBy: { mode: 'asc' } }),
@@ -88,7 +115,8 @@ router.get('/heads', view, async (_req, res) => {
   const out = { income: new Set(DEFAULT_HEADS.income), expense: new Set(DEFAULT_HEADS.expense) };
   used.forEach((u) => out[u.kind].add(u.head));
   res.json({ income: [...out.income].sort(), expense: [...out.expense].sort(), modes: modes.map((m) => m.mode) });
-});
+}
+router.get('/heads', view, listHeads);
 
 const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -155,18 +183,21 @@ router.delete('/imports/:id', manage, async (req, res) => {
 const entrySchema = z.object({
   date: zDate, kind: zKind, head: zText(80), particulars: zOptText(300), amount: zRupees.refine((n) => n > 0, 'Amount must be above 0'),
   mode: zOptText(40), voucher: zOptText(40),
+  cashAmount: z.union([z.literal('').transform(() => null), z.null(), zRupees]).optional(), // blank: not given (0 is an answer)
 });
 
 router.post('/', manage, async (req, res) => {
   const b = parse(entrySchema, req.body);
-  const e = await prisma.ledgerEntry.create({ data: { ...b, date: toDate(b.date) } });
+  const e = await prisma.ledgerEntry.create({ data: { ...b, date: toDate(b.date), cashAmount: cashPart(b) } });
   await logActivity(req, { module: 'Accounts', action: 'Added entry', detail: `${b.kind === 'income' ? 'Income' : 'Expense'}: ${b.head} ₹${b.amount.toLocaleString('en-IN')}` });
   res.status(201).json(entryOut(e));
 });
 
 router.patch('/:id', manage, async (req, res) => {
   const b = parse(entrySchema.partial(), req.body);
-  const e = await prisma.ledgerEntry.update({ where: { id: req.params.id }, data: { ...b, date: b.date ? toDate(b.date) : undefined } });
+  const old = await prisma.ledgerEntry.findUnique({ where: { id: req.params.id } });
+  if (!old) throw notFound('Entry');
+  const e = await prisma.ledgerEntry.update({ where: { id: old.id }, data: { ...b, date: b.date ? toDate(b.date) : undefined, cashAmount: cashPart({ ...old, ...b }) } });
   await logActivity(req, { module: 'Accounts', action: 'Edited entry', detail: `${e.head} ₹${e.amount.toLocaleString('en-IN')} (${ymd(e.date)})` });
   res.json(entryOut(e));
 });

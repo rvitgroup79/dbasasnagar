@@ -94,6 +94,12 @@ export function maskPhone(m) {
   return `+91 ${d.slice(0, 2)}••• ••${d.slice(-3)}`;
 }
 
+/** "harleen@gmail.com" → "h•••@gmail.com" */
+export function maskEmail(e) {
+  const at = String(e ?? '').lastIndexOf('@');
+  return at > 0 ? `${e[0]}•••${e.slice(at)}` : null;
+}
+
 export const prettyPhone = (m) => {
   if (!m) return null;
   const d = m.replace(/\D/g, '').slice(-10);
@@ -102,9 +108,21 @@ export const prettyPhone = (m) => {
 
 const chamberLabel = (c) => (!c ? null : /^\d+[A-Z-]*$/i.test(c) ? `Chamber ${c}` : c);
 
+/** A new registration in progress: where it is → who acts next. In order (services/registration.js). */
+export const REGISTRATION_STAGE = {
+  PENDING: 'secretary',
+  AWAITING_PAYMENT: 'payment', // the member
+  PAYMENT_SUBMITTED: 'treasurer',
+  PAYMENT_VERIFIED: 'president',
+};
+export const REGISTRATION_STATUSES = Object.keys(REGISTRATION_STAGE);
+export const isRegistering = (u) => Boolean(REGISTRATION_STAGE[u.status]);
+
 const STATUS_LABEL = {
   PENDING: 'Waiting for Secretary',
-  RECOMMENDED: 'Waiting for President',
+  AWAITING_PAYMENT: 'Waiting for payment',
+  PAYMENT_SUBMITTED: 'Payment submitted — pending verification',
+  PAYMENT_VERIFIED: 'Payment verified — waiting for President',
   APPROVED: 'Active',
   REJECTED: 'Rejected',
   SUSPENDED: 'Suspended',
@@ -157,8 +175,7 @@ export function adminMember(u) {
     roleLabel: ROLE_LABEL[u.role],
     status: u.status,
     statusLabel: STATUS_LABEL[u.status],
-    // Where the registration is in the two-step approval.
-    stage: u.status === 'PENDING' ? 'secretary' : u.status === 'RECOMMENDED' ? 'president' : null,
+    stage: REGISTRATION_STAGE[u.status] ?? null, // where a new registration is; null once it is decided
     showInDirectory: u.showInDirectory,
     afterRetirement: u.afterRetirement,
     feeCategory: feeCategory(u),

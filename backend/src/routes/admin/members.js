@@ -1,38 +1,45 @@
-// Admin → Members: approval queue (Secretary recommends → President approves),
+// Admin → Members: approval of new registrations (Secretary → payment → Treasurer → President, services/registration.js),
 // member records, password reset and bulk import of the existing register.
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
-import { adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, plainName } from '../../lib/members.js';
+import { REGISTRATION_STATUSES, adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, plainName } from '../../lib/members.js';
 import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
 import { requirePermission } from '../../middleware/auth.js';
-import { upload } from '../../middleware/upload.js';
+import { fileUrl, removePublicFile, upload } from '../../middleware/upload.js';
 import { logActivity } from '../../services/activity.js';
 import { createMember } from '../../services/barMemberNo.js';
 import { mailEnabled, sendMail } from '../../services/mail.js';
 import { memberSignInEmail } from '../../services/emailTemplates.js';
+import { officeDetails } from '../../services/memberMail.js';
 import { readSheet, parseMemberRows } from '../../services/excel.js';
 import { paidUntil, paymentOut } from '../../services/payments.js';
+import { approveRegistration, confirmMembership, rejectPermission, rejectRegistration, registrationOut, resendEmail, withRegistration } from '../../services/registration.js';
 
 const router = Router();
 const withPeople = { recommendedBy: { select: { name: true } }, approvedBy: { select: { name: true } }, archivedBy: { select: { name: true } } };
 const label = (u) => `${advName(u.name)}${u.enrolmentNo ? ` (${u.enrolmentNo})` : ''}`;
 
+/** Who acts on a registration at each step (AWAITING_PAYMENT waits for the member). */
+const STEP_PERMISSION = { PENDING: 'members.recommend', PAYMENT_SUBMITTED: 'members.verifyPayment', PAYMENT_VERIFIED: 'members.approve' };
+
 /** Filters shared by the list and the Excel export.
- * ?status=PENDING|RECOMMENDED|APPROVED|REJECTED|SUSPENDED|queue|current (approved + suspended)
+ * ?status=one MemberStatus, or queue (every registration in progress) | todo (those waiting for the
+ * signed-in role) | current (approved + suspended) | archived
  * &type=Regular|Provisional &dues=pending|paid &q= */
-function memberWhere(query) {
+function memberWhere(query, role) {
   const { status, type, dues, q } = query;
   const and = [{ role: 'ADVOCATE' }];
-  if (status === 'queue') and.push({ status: { in: ['PENDING', 'RECOMMENDED'] } });
+  if (status === 'queue') and.push({ status: { in: REGISTRATION_STATUSES } });
+  else if (status === 'todo') and.push({ status: { in: Object.entries(STEP_PERMISSION).filter(([, p]) => can(role, p)).map(([s]) => s) } });
   else if (status === 'current') and.push({ status: { in: ['APPROVED', 'SUSPENDED'] } });
   else if (status === 'archived') and.push({ status: 'ARCHIVED' }); // deleted members: only on their own tab
   else if (!status) and.push({ status: { not: 'ARCHIVED' } });
-  else if (status) and.push({ status: parse(z.enum(['PENDING', 'RECOMMENDED', 'APPROVED', 'REJECTED', 'SUSPENDED']), status) });
+  else if (status) and.push({ status: parse(z.enum([...REGISTRATION_STATUSES, 'APPROVED', 'REJECTED', 'SUSPENDED']), status) });
   if (type) and.push(membershipFilter(parse(z.enum(['Regular', 'Provisional']), type)));
   if (dues === 'paid') and.push(paidUpFilter());
   if (dues === 'pending') and.push({ status: 'APPROVED', NOT: paidUpFilter() });
@@ -59,11 +66,12 @@ function checkArchivedTab(req) {
 
 router.get('/', requirePermission('members.view'), async (req, res) => {
   checkArchivedTab(req);
-  const where = memberWhere(req.query);
+  const where = memberWhere(req.query, req.user.role);
+  const inQueue = ['queue', 'todo'].includes(req.query.status); // oldest first, with the plan and payment of each
   const { skip, take, wrap } = paging(req.query);
   const current = { role: 'ADVOCATE', status: { in: ['APPROVED', 'SUSPENDED'] } };
   const [rows, total, counts, all, duesPending, provisional] = await Promise.all([
-    prisma.user.findMany({ where, orderBy: req.query.status === 'queue' ? { createdAt: 'asc' } : { name: 'asc' }, skip, take, include: withPeople }),
+    prisma.user.findMany({ where, orderBy: inQueue ? { createdAt: 'asc' } : { name: 'asc' }, skip, take, include: inQueue ? { ...withPeople, ...withRegistration } : withPeople }),
     prisma.user.count({ where }),
     prisma.user.groupBy({ by: ['status'], where: { role: 'ADVOCATE' }, _count: true }),
     prisma.user.count({ where: current }),
@@ -72,7 +80,7 @@ router.get('/', requirePermission('members.view'), async (req, res) => {
   ]);
   const until = await paidUntilMap(rows.map((r) => r.id));
   res.json({
-    ...wrap(rows.map((u) => withDues(adminMember(u), until.get(u.id))), total),
+    ...wrap(rows.map((u) => ({ ...withDues(adminMember(u), until.get(u.id)), ...(inQueue && { registration: registrationOut(u) }) })), total),
     counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
     tabs: { all, duesPending, provisional },
   });
@@ -91,7 +99,7 @@ const REGISTER_COLUMNS = [
  */
 router.get('/export', requirePermission('members.view'), async (req, res) => {
   checkArchivedTab(req);
-  const rows = await prisma.user.findMany({ where: memberWhere(req.query), orderBy: { name: 'asc' }, include: withPeople });
+  const rows = await prisma.user.findMany({ where: memberWhere(req.query, req.user.role), orderBy: { name: 'asc' }, include: withPeople });
   const until = await paidUntilMap(rows.map((r) => r.id));
   const lines = rows.map((u) => {
     const m = withDues(adminMember(u), until.get(u.id));
@@ -147,7 +155,7 @@ async function findMember(req, query = {}, { archived = false } = {}) {
 }
 
 router.get('/:id', requirePermission('members.view'), async (req, res) => {
-  const u = await findMember(req, { include: withPeople }, { archived: true });
+  const u = await findMember(req, { include: { ...withPeople, ...withRegistration } }, { archived: true });
   const [payments, until, cases] = await Promise.all([
     prisma.payment.findMany({ where: { userId: u.id, status: { in: ['PAID', 'SUBMITTED'] } }, orderBy: { createdAt: 'desc' }, take: 24, include: { recordedBy: { select: { name: true } } } }),
     paidUntil(u.id),
@@ -159,6 +167,7 @@ router.get('/:id', requirePermission('members.view'), async (req, res) => {
     paidUntil: until,
     duesPending: !u.lifeMember && (!until || until < today()),
     payments: payments.map(paymentOut),
+    registration: registrationOut(u), // plan, fee and payments of their online registration
     caseCount: cases,
     activity: activity.map((a) => ({ at: istDateTime(a.at), type: a.module, user: a.userName, action: a.action, detail: a.detail })),
   });
@@ -235,45 +244,42 @@ router.get('/:id/document', requirePermission('members.view'), async (req, res) 
   res.sendFile(u.enrolmentDoc, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing on server' }); });
 });
 
-/** Step 1 — Secretary recommends. */
+// ── New registrations (services/registration.js). Each answers with the member and whether the email went out. ──
+// The Treasurer's step, confirming or rejecting the payment, is POST /admin/subscriptions/payments/:id/verify.
+const stepOut = async (id, email) => ({ ...adminMember(await prisma.user.findUnique({ where: { id }, include: withPeople })), email });
+
+/** Step 1 — the Secretary approves: the member is emailed how to pay the membership fee. */
 router.post('/:id/recommend', requirePermission('members.recommend'), async (req, res) => {
   const u = await findMember(req);
-  if (!u) throw notFound('Member');
-  if (u.status !== 'PENDING') throw new HttpError(400, 'Only new registrations waiting for the Secretary can be recommended.');
-  const updated = await prisma.user.update({
-    where: { id: u.id },
-    data: { status: 'RECOMMENDED', recommendedById: req.user.id, recommendedAt: new Date() },
-    include: withPeople,
-  });
-  await logActivity(req, { module: 'Members', action: 'Recommended', detail: `${label(u)} sent for President’s approval` });
-  res.json(adminMember(updated));
+  const { email } = await approveRegistration(req, u);
+  res.json(await stepOut(u.id, email));
 });
 
-/** Step 2 — President gives final approval. */
+/** Last step — the President gives final approval, once the Treasurer has verified the payment. */
 router.post('/:id/approve', requirePermission('members.approve'), async (req, res) => {
   const u = await findMember(req);
-  if (!u) throw notFound('Member');
-  if (u.status !== 'RECOMMENDED') {
-    throw new HttpError(400, u.status === 'PENDING' ? 'The Secretary must recommend this registration first.' : 'This registration is not waiting for approval.');
-  }
-  const updated = await prisma.user.update({
-    where: { id: u.id },
-    data: { status: 'APPROVED', approvedById: req.user.id, approvedAt: new Date(), rejectionReason: null },
-    include: withPeople,
-  });
-  const m = adminMember(updated);
-  await logActivity(req, { module: 'Members', action: 'Final approval', detail: `Approved ${label(u)} — membership ${m.membership.type}` });
-  res.json(m);
+  const { email } = await confirmMembership(req, u);
+  res.json(await stepOut(u.id, email));
 });
 
-router.post('/:id/reject', requirePermission('members.recommend'), async (req, res) => {
+/** Reject the registration: the Secretary until the payment, the President at the end. */
+router.post('/:id/reject', async (req, res) => {
   const { reason } = parse(z.object({ reason: zText(300) }), req.body);
   const u = await findMember(req);
-  if (!u) throw notFound('Member');
-  if (!['PENDING', 'RECOMMENDED'].includes(u.status)) throw new HttpError(400, 'Only registrations in the approval queue can be rejected.');
-  const updated = await prisma.user.update({ where: { id: u.id }, data: { status: 'REJECTED', rejectionReason: reason }, include: withPeople });
-  await logActivity(req, { module: 'Members', action: 'Rejected', detail: `${label(u)} — ${reason}` });
-  res.json(adminMember(updated));
+  const needed = rejectPermission(u.status);
+  if (u.status === 'PAYMENT_SUBMITTED') throw new HttpError(400, 'The Treasurer must check the payment first.');
+  if (!needed) throw new HttpError(400, 'Only registrations in the approval queue can be rejected.');
+  if (!can(req.user.role, needed)) throw new HttpError(403, 'Your role does not allow this action.');
+  const { email } = await rejectRegistration(req, u, reason);
+  res.json(await stepOut(u.id, email));
+});
+
+/** Send the email for the registration's current step again (e.g. the payment instructions). */
+router.post('/:id/resend-email', async (req, res) => {
+  const allowed = ['members.edit', ...Object.values(STEP_PERMISSION)].some((p) => can(req.user.role, p));
+  if (!allowed) throw new HttpError(403, 'Your role does not allow this action.');
+  const { email } = await resendEmail(req, await findMember(req));
+  res.json({ email });
 });
 
 /** Suspend / reactivate an approved member (President). */
@@ -352,6 +358,35 @@ router.patch('/:id', requirePermission('members.edit'), async (req, res) => {
   res.json(adminMember(u));
 });
 
+// ── The member's photo (e-Directory, ID card). Members can also set their own in My Profile (routes/me.js). ──
+/** Checked before the upload is read, so a refused request leaves no file behind. */
+const loadMember = async (req, _res, next) => { req.member = await findMember(req); next(); };
+
+/** Multipart: "photo" (JPG, PNG or WebP). Replaces the current one. */
+router.post('/:id/photo', requirePermission('members.edit'), loadMember, upload({ folder: 'photos', kind: 'image' }).single('photo'), async (req, res) => {
+  if (!req.file) throw new HttpError(400, 'Choose a photo to upload.');
+  const photoUrl = fileUrl(req.file, 'photos');
+  let u;
+  try {
+    u = await prisma.user.update({ where: { id: req.member.id }, data: { photoUrl }, include: withPeople });
+  } catch (err) {
+    removePublicFile(photoUrl); // not saved: don't keep the file
+    throw err;
+  }
+  removePublicFile(req.member.photoUrl);
+  await logActivity(req, { module: 'Members', action: req.member.photoUrl ? 'Changed member photo' : 'Added member photo', detail: label(u) });
+  res.json(adminMember(u));
+});
+
+router.delete('/:id/photo', requirePermission('members.edit'), loadMember, async (req, res) => {
+  const u = await prisma.user.update({ where: { id: req.member.id }, data: { photoUrl: null }, include: withPeople });
+  if (req.member.photoUrl) {
+    removePublicFile(req.member.photoUrl);
+    await logActivity(req, { module: 'Members', action: 'Removed member photo', detail: label(u) });
+  }
+  res.json(adminMember(u));
+});
+
 /** Sets a one-time password the office gives to the member (shown once). */
 router.post('/:id/reset-password', requirePermission('members.edit'), async (req, res) => {
   const u = await findMember(req);
@@ -420,7 +455,7 @@ router.post('/', requirePermission('members.import'), async (req, res) => {
   let email = null;
   if (sendEmail) {
     try {
-      const office = (await prisma.setting.findUnique({ where: { key: 'office' } }))?.value; // footer: the Bar office's details
+      const office = await officeDetails();
       await sendMail({ to: u.email, ...memberSignInEmail({ name: u.name, enrolmentNo: u.enrolmentNo, password: temp, office }) });
       email = { sent: true, to: u.email };
     } catch (err) {

@@ -14,6 +14,7 @@ import { logActivity } from '../../services/activity.js';
 import { mailEnabled } from '../../services/mail.js';
 import { loadPermissions, syncRolesAndPermissions } from '../../services/permissions.js';
 import { razorpayConfigured } from '../../services/payments.js';
+import { channelLink } from '../../services/channel.js';
 import { whatsappConfigured } from '../../services/whatsapp.js';
 import accounts from './accounts.js';
 import etickets from './etickets.js';
@@ -42,16 +43,18 @@ router.get('/dashboard', requirePermission('dashboard.view'), async (req, res) =
   if (can(role, 'members.view')) {
     jobs.push((async () => {
       const adv = { role: 'ADVOCATE', status: 'APPROVED' };
-      const [total, regular, provisional, pendingSecretary, pendingPresident, paidUp, newThisMonth] = await Promise.all([
+      const [total, regular, provisional, pendingSecretary, awaitingPayment, pendingTreasurer, pendingPresident, paidUp, newThisMonth] = await Promise.all([
         prisma.user.count({ where: adv }),
         prisma.user.count({ where: { ...adv, ...membershipFilter('Regular') } }),
         prisma.user.count({ where: { ...adv, ...membershipFilter('Provisional') } }),
         prisma.user.count({ where: { role: 'ADVOCATE', status: 'PENDING' } }),
-        prisma.user.count({ where: { role: 'ADVOCATE', status: 'RECOMMENDED' } }),
+        prisma.user.count({ where: { role: 'ADVOCATE', status: 'AWAITING_PAYMENT' } }),
+        prisma.user.count({ where: { role: 'ADVOCATE', status: 'PAYMENT_SUBMITTED' } }),
+        prisma.user.count({ where: { role: 'ADVOCATE', status: 'PAYMENT_VERIFIED' } }),
         prisma.user.count({ where: { ...adv, ...paidUpFilter() } }),
         prisma.user.count({ where: { ...adv, approvedAt: { gte: toDate(monthStart(t)) } } }),
       ]);
-      out.members = { total, regular, provisional, pendingSecretary, pendingPresident, paidUp, duesPending: total - paidUp, newThisMonth };
+      out.members = { total, regular, provisional, pendingSecretary, awaitingPayment, pendingTreasurer, pendingPresident, paidUp, duesPending: total - paidUp, newThisMonth };
     })());
   }
   if (can(role, 'subscriptions.view')) {
@@ -107,7 +110,7 @@ router.get('/reports', requirePermission('members.view'), async (req, res) => {
   const role = req.user.role;
   const t = today();
   const adv = { role: 'ADVOCATE', status: 'APPROVED' };
-  const out = {};
+  const out = { whatsappLive: whatsappConfigured() }; // the delivery report is only for Meta's API
   const jobs = [
     (async () => {
       const [byArea, total, regular, paidUp] = await Promise.all([
@@ -369,6 +372,16 @@ const SETTINGS = {
   payment: z.object({
     upiId: z.string().trim().max(80, atMost(80)).refine((s) => s === '' || /^[\w.-]+@[\w.-]+$/.test(s), { error: 'Enter a UPI ID like name@bank, e.g. dbasasnagar@okaxis.' }),
     payeeName: zRequired(80, 'Enter the payee name.'),
+    // Bank transfer, as a second way to pay: either all blank, or number, IFSC and bank.
+    accountName: z.string().trim().max(80, atMost(80)).default(''),
+    accountNo: z.string().trim().transform((s) => s.replace(/\s+/g, '')).refine((s) => s === '' || /^\d{9,18}$/.test(s), { error: 'Enter the account number: 9 to 18 digits.' }).default(''),
+    ifsc: z.string().trim().toUpperCase().refine((s) => s === '' || /^[A-Z]{4}0[A-Z0-9]{6}$/.test(s), { error: 'Enter the 11-character IFSC, e.g. SBIN0001234.' }).default(''),
+    bankName: z.string().trim().max(120, atMost(120)).default(''),
+  }).superRefine((v, ctx) => {
+    if (!v.accountNo && !v.ifsc && !v.bankName && !v.accountName) return;
+    for (const [k, message] of [['accountNo', 'Enter the account number.'], ['ifsc', 'Enter the IFSC.'], ['bankName', 'Enter the bank and branch.']]) {
+      if (!v[k]) ctx.addIssue({ code: 'custom', path: [k], message });
+    }
   }),
   // Shown on the public website. A blank field ("") is saved, so the website hides it;
   // hours: one line per row, "Days: time".
@@ -378,6 +391,11 @@ const SETTINGS = {
     whatsapp: zPhone(10, 'Enter a mobile number with the country code, e.g. +91 98765 43210.'),
     email: z.string().trim().max(120, atMost(120)).refine((s) => s === '' || z.email().safeParse(s).success, { error: 'Enter a valid email address, e.g. office@example.com.' }).optional(),
     hours: z.string().trim().max(300, atMost(300)).optional(),
+  }),
+  // The WhatsApp Channel. Blank = no channel: the Follow buttons are hidden. Only the link itself is
+  // kept, also when WhatsApp's whole share text was pasted.
+  channel: z.object({
+    channelUrl: z.string().trim().max(500, atMost(500)).refine((s) => s === '' || channelLink(s), { error: 'Enter the channel’s link, e.g. https://whatsapp.com/channel/…' }).transform((s) => channelLink(s) ?? ''),
   }),
 };
 

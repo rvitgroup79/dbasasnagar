@@ -1,4 +1,5 @@
 // Member side of subscription payments (e-Diary → Pay Subscription).
+import fs from 'node:fs/promises';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, notFound, parse, zText } from '../lib/http.js';
@@ -6,6 +7,7 @@ import { toDate, today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { FEE_CATEGORY_LABEL, feeCategory } from '../lib/members.js';
 import { requireAuth } from '../middleware/auth.js';
+import { upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import {
   createRazorpayOrder, markPaid, nextPeriod, paidUntil, paymentOut, planOut, razorpayConfigured,
@@ -129,16 +131,32 @@ router.post('/verify', async (req, res) => {
   res.json(paymentOut(paid));
 });
 
-/** After paying by UPI QR: the member enters the 12-digit UTR; the office verifies it. */
-router.post('/:id/utr', async (req, res) => {
-  const b = parse(z.object({ utr: z.string().trim().regex(/^[A-Za-z0-9]{8,30}$/, 'Enter the UPI reference / UTR number shown in your UPI app') }), req.body);
+/**
+ * After paying by UPI QR: the member enters the 12-digit UTR and can add the payment receipt; the office verifies it.
+ * { utr }, or multipart: utr + "slip" (optional: PDF, JPG or PNG).
+ */
+router.post('/:id/utr', async (req, _res, next) => {
+  // Before the upload, so nothing is stored for a payment that isn't theirs or was already sent.
   const p = await prisma.payment.findFirst({ where: { id: req.params.id, userId: req.user.id } });
   if (!p) throw notFound('Payment');
   if (p.status !== 'CREATED') throw new HttpError(400, 'This payment has already been submitted.');
-  const dup = await prisma.payment.findFirst({ where: { reference: b.utr.toUpperCase(), status: { in: ['SUBMITTED', 'PAID'] } } });
-  if (dup) throw new HttpError(409, 'This UTR has already been used for another payment.');
-  const updated = await prisma.payment.update({ where: { id: p.id }, data: { status: 'SUBMITTED', method: 'UPI', reference: b.utr.toUpperCase() } });
-  await logActivity(req, { module: 'Subscriptions', action: 'Submitted UPI payment', detail: `₹${p.amount} — ${p.periodLabel}, UTR ${updated.reference}` });
+  next();
+}, upload({ folder: 'payment-slips', kind: 'document', isPrivate: true }).single('slip'), async (req, res) => {
+  let updated;
+  try {
+    const b = parse(z.object({ utr: z.string().trim().regex(/^[A-Za-z0-9]{8,30}$/, 'Enter the UPI reference / UTR number shown in your UPI app') }), req.body ?? {});
+    const reference = b.utr.toUpperCase();
+    const dup = await prisma.payment.findFirst({ where: { reference, status: { in: ['SUBMITTED', 'PAID'] } } });
+    if (dup) throw new HttpError(409, 'This UTR has already been used for another payment.');
+    // Only while it is still unsent: the same form sent twice must not replace the first receipt.
+    const { count } = await prisma.payment.updateMany({ where: { id: req.params.id, status: 'CREATED' }, data: { status: 'SUBMITTED', method: 'UPI', reference, slipPath: req.file?.path } });
+    if (!count) throw new HttpError(400, 'This payment has already been submitted.');
+    updated = await prisma.payment.findUnique({ where: { id: req.params.id } });
+  } catch (err) {
+    if (req.file) await fs.unlink(req.file.path).catch(() => {}); // not used: don't keep the file
+    throw err;
+  }
+  await logActivity(req, { module: 'Subscriptions', action: 'Submitted UPI payment', detail: `₹${updated.amount} — ${updated.periodLabel}, UTR ${updated.reference}` });
   res.json(paymentOut(updated));
 });
 

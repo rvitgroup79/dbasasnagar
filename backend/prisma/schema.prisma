@@ -79,11 +79,14 @@ model Court {
   updatedAt DateTime @updatedAt
 }
 
-/// Registration workflow: Secretary recommends → President approves.
+/// Registration workflow (services/registration.js), one status per step. Only APPROVED can sign in.
+/// Secretary approves → member pays and uploads the slip → Treasurer confirms → President approves.
 enum MemberStatus {
-  PENDING      // submitted, waiting for the Secretary
-  RECOMMENDED  // Secretary recommended, waiting for the President
-  APPROVED     // active member — can sign in
+  PENDING // registered, waiting for the Secretary
+  AWAITING_PAYMENT // Secretary approved; the member has been emailed how to pay (also after a rejected payment)
+  PAYMENT_SUBMITTED // member uploaded the payment slip, waiting for the Treasurer
+  PAYMENT_VERIFIED // Treasurer confirmed the payment, waiting for the President
+  APPROVED // President gave final approval: active member — can sign in
   REJECTED
   SUSPENDED
   ARCHIVED     // "deleted" by the President: hidden everywhere and can't sign in; kept for the records, can be restored
@@ -122,7 +125,13 @@ model User {
   showInDirectory Boolean      @default(true)
   /// Private upload (enrolment certificate / Bar Council ID). Path on disk.
   enrolmentDoc    String?
+  /// The plan chosen on the registration form, and its fee in rupees: fixed when the Secretary
+  /// approves, so a later change of plan amounts doesn't change what the member was asked to pay.
+  registrationPlanId String?
+  registrationPlan   SubscriptionPlan? @relation(fields: [registrationPlanId], references: [id])
+  registrationFee    Int?
 
+  /// The Secretary's approval (first step of the registration workflow).
   recommendedById String?
   recommendedBy   User?        @relation("Recommended", fields: [recommendedById], references: [id])
   recommendedAt   DateTime?
@@ -149,6 +158,7 @@ model User {
   recordedPayments Payment[]   @relation("PaymentRecorder")
   activity        ActivityLog[]
   notices         Notice[]
+  channelPosts    Notice[]            @relation("ChannelPosts")
   judgeLeaves     JudgeLeave[]
   ledgerImports   LedgerImport[]
   ticketSales     TicketSale[]
@@ -215,7 +225,14 @@ model Notice {
   attachmentUrl String?
   onWebsite     Boolean  @default(true)
   viaWhatsApp   Boolean  @default(false)
-  /// Members the WhatsApp broadcast went to.
+  viaEmail      Boolean  @default(false)
+  /// To be posted on the Association's WhatsApp Channel, by hand (services/channel.js).
+  viaChannel    Boolean  @default(false)
+  /// When it was marked as posted there, and by whom. Empty: still waiting.
+  channelPostedAt   DateTime?
+  channelPostedById String?
+  channelPostedBy   User?   @relation("ChannelPosts", fields: [channelPostedById], references: [id])
+  /// Members the notice was sent to, on WhatsApp or by email (the larger number when both).
   reach         Int      @default(0)
   createdById   String?
   createdBy     User?    @relation(fields: [createdById], references: [id])
@@ -236,11 +253,18 @@ enum BroadcastStatus {
   DRY_RUN // no WhatsApp provider configured
 }
 
+enum BroadcastChannel {
+  WHATSAPP
+  EMAIL
+}
+
+/// A notice sent to members, on WhatsApp (services/whatsapp.js) or by email (services/noticeEmail.js).
 model WhatsAppBroadcast {
   id         String          @id @default(cuid())
+  channel    BroadcastChannel @default(WHATSAPP)
   noticeId   String?
   notice     Notice?         @relation(fields: [noticeId], references: [id], onDelete: SetNull)
-  audience   String          // "all", "regular", "provisional", "dues-pending"
+  audience   String          // "all", "regular", "provisional", "dues-pending", "office"
   message    String
   recipients Int             @default(0)
   sent       Int             @default(0)
@@ -460,13 +484,14 @@ model SubscriptionPlan {
   featured Boolean     @default(false)
   active   Boolean     @default(true)
   payments Payment[]
+  registrations User[] // members who chose this plan when they registered
 }
 
 enum PaymentStatus {
   CREATED   // order created, not yet paid
-  SUBMITTED // member paid by UPI QR and sent the UTR — office to verify
+  SUBMITTED // member paid by UPI QR and sent the UTR / payment slip — Treasurer to verify
   PAID
-  FAILED    // gateway failure, or the office rejected the UTR
+  FAILED    // gateway failure, or the payment was rejected (reason in note)
 }
 
 enum PaymentMethod {
@@ -497,7 +522,13 @@ model Payment {
   /// UPI UTR / cheque no. / bank reference entered by the member or the office.
   reference        String?
   note             String?
-  recordedById     String?        // set when the office marks a cash payment
+  /// The membership fee of a new registration (services/registration.js): verified by the Treasurer.
+  forRegistration  Boolean        @default(false)
+  /// An expired membership renewed from the public Online Payment page (services/renewal.js): verified by the Treasurer.
+  forRenewal       Boolean        @default(false)
+  /// Private upload (payment receipt / slip). Path on disk.
+  slipPath         String?
+  recordedById     String?        // who recorded a cash payment, or verified / rejected one
   recordedBy       User?          @relation("PaymentRecorder", fields: [recordedById], references: [id])
   paidAt           DateTime?
   createdAt        DateTime       @default(now())
@@ -521,6 +552,8 @@ model LedgerEntry {
   particulars String?
   amount      Int           // rupees
   mode        String?       // UPI / Cash / Cheque / Bank transfer
+  /// Only for a mode that is both ("UPI/Cash"): the part paid in cash, in rupees; the rest is bank. Null: not given (lib/ledger.js).
+  cashAmount  Int?
   voucher     String?
   importId    String?
   import      LedgerImport? @relation(fields: [importId], references: [id], onDelete: Cascade)

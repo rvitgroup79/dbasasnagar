@@ -4,8 +4,8 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
-import { HttpError, parse, zBool, zOptText, zText } from '../lib/http.js';
-import { adminMember, barMemberId, enrolmentProblem, normaliseEnrolment, normaliseMobile, plainName } from '../lib/members.js';
+import { HttpError, parse, zOptText, zText } from '../lib/http.js';
+import { adminMember, barMemberId, enrolmentProblem, isRegistering, normaliseEnrolment, normaliseMobile, plainName } from '../lib/members.js';
 import { isDateString, toDate, today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
@@ -13,6 +13,7 @@ import { upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import { createMember, nextBarMemberNo } from '../services/barMemberNo.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
+import { NEW_MEMBER_CATEGORIES, emailLater, registrationPath } from '../services/registration.js';
 
 const router = Router();
 
@@ -67,14 +68,20 @@ router.post('/login', limiter, async (req, res) => {
     throw new HttpError(403, 'This is a Bar office account. Please sign in on the Bar office (admin) tab.');
   }
 
+  // Only approved members get in: a new one after the President's final approval (services/registration.js).
   const blocked = {
-    PENDING: 'Your registration is waiting for the Secretary’s approval.',
-    RECOMMENDED: 'Your registration is waiting for the President’s final approval.',
+    PENDING: 'Your registration is waiting for the Secretary’s approval. You can sign in after the President’s final approval.',
+    AWAITING_PAYMENT: 'Your membership fee is due. You can sign in after the payment is verified and the President gives the final approval.',
+    PAYMENT_SUBMITTED: 'Your payment is waiting for the Treasurer to verify it. You can sign in after the President’s final approval.',
+    PAYMENT_VERIFIED: 'Your payment is verified. Your registration is waiting for the President’s final approval.',
     REJECTED: `Your registration was not approved${user.rejectionReason ? `: ${user.rejectionReason}` : '.'} Please contact the Bar office.`,
     SUSPENDED: 'Your account is suspended. Please contact the Bar office.',
     ARCHIVED: 'This account has been removed. Please contact the Bar office.',
   }[user.status];
-  if (blocked) throw new HttpError(403, blocked);
+  if (user.status !== 'APPROVED') {
+    // The password was right, so they may have the link to their own registration page (status, payment).
+    throw new HttpError(403, blocked ?? 'Your account is not active. Please contact the Bar office.', isRegistering(user) ? { registration: registrationPath(user.id) } : undefined);
+  }
 
   const updated = await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   setSession(res, updated);
@@ -106,7 +113,7 @@ const registerSchema = z.object({
   email: required(z.string()).max(120).pipe(z.email()).transform((s) => s.toLowerCase()),
   password: z.string().min(1, { error: 'This field is required.', abort: true }).min(8, 'Use at least 8 characters.').max(200),
   chamber: zOptText(20),
-  afterRetirement: zBool.optional(), // chose the "After retirement" fees
+  planId: zOptText(40), // the subscription plan chosen: the membership fee to pay
   recaptchaToken: z.string().optional(),
 }).superRefine((b, ctx) => {
   // Checks across fields — each only when the fields it uses are valid on their own.
@@ -125,7 +132,7 @@ const registerSchema = z.object({
   }
 });
 
-/** The Bar member ID the next registration gets (shown on the Register page; given out on submit). */
+/** The Bar member ID the next registration gets. The website no longer uses this. */
 router.get('/next-member-id', async (_req, res) => {
   res.json({ barMemberId: barMemberId(await nextBarMemberNo()) });
 });
@@ -136,6 +143,13 @@ router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document'
   await verifyRecaptcha(body.recaptchaToken, req.ip);
   if (!req.file) {
     throw new HttpError(400, 'Please upload your enrolment certificate or Bar Council ID.', [{ field: 'document', message: 'Upload your enrolment certificate or Bar Council ID.' }]);
+  }
+
+  // The plans a new member can choose (none, if all are switched off: the form then shows no plans).
+  const plans = await prisma.subscriptionPlan.findMany({ where: { active: true, category: { in: NEW_MEMBER_CATEGORIES } } });
+  const plan = plans.find((p) => p.id === body.planId) ?? null;
+  if (plans.length && !plan) {
+    throw new HttpError(400, 'Please choose a subscription plan.', [{ field: 'planId', message: body.planId ? 'This plan is no longer available. Please choose another.' : 'Choose a subscription plan.' }]);
   }
 
   // Already registered? Say which field(s), so the form can mark them.
@@ -166,7 +180,8 @@ router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document'
       email: body.email,
       passwordHash: await bcrypt.hash(body.password, 10),
       chamber: body.chamber,
-      afterRetirement: Boolean(body.afterRetirement),
+      registrationPlanId: plan?.id ?? null,
+      afterRetirement: plan?.category === 'RETIRED', // chose the "After retirement" fees
       enrolmentDoc: req.file.path,
       status: 'PENDING',
       role: 'ADVOCATE',
@@ -179,7 +194,13 @@ router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document'
     action: 'Registered',
     detail: `${user.name} (${user.enrolmentNo}, ${id}) — waiting for Secretary`,
   });
-  res.status(201).json({ ok: true, barMemberId: id, message: `Registration received. Your Bar member ID is ${id}. The Bar office will verify and activate your account.` });
+  emailLater(req, user.id); // the welcome email
+  res.status(201).json({
+    ok: true,
+    barMemberId: id,
+    registration: registrationPath(user.id), // the member's own registration page
+    message: `Registration received. Your Member ID is ${id}. It is now waiting for the Secretary’s approval.`,
+  });
 });
 
 router.post('/change-password', requireAuth, async (req, res) => {

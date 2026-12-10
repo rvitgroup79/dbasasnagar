@@ -1,23 +1,26 @@
-// Admin → Subscriptions: who has paid, dues pending, cash entries, UPI verification.
+// Admin → Subscriptions: who has paid, dues pending, cash entries, verifying the payments members send (subscriptions, renewals and new members' membership fees).
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zOptDate, zOptText, zRupees, zText } from '../../lib/http.js';
 import { monthStart, toDate, today, ymd } from '../../lib/dates.js';
-import { FEE_CATEGORY_LABEL, advName, paidUpFilter } from '../../lib/members.js';
+import { FEE_CATEGORY_LABEL, advName, isRegistering, paidUpFilter } from '../../lib/members.js';
 import { can } from '../../config/permissions.js';
 import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { logActivity } from '../../services/activity.js';
 import { markPaid, nextPeriod, paymentOut, planOut } from '../../services/payments.js';
+import { decidePayment } from '../../services/registration.js';
+import { decideRenewal } from '../../services/renewal.js';
 
 const router = Router();
 const view = requirePermission('subscriptions.view');
 const record = requirePermission('subscriptions.record');
-/** The office (record only) also needs the payments list to verify UPI payments. */
-const viewOrRecord = (req, _res, next) => {
-  if (!can(req.user?.role, 'subscriptions.view') && !can(req.user?.role, 'subscriptions.record')) throw new HttpError(403, 'Your role does not allow this action.');
+const anyOf = (...permissions) => (req, _res, next) => {
+  if (!permissions.some((p) => can(req.user?.role, p))) throw new HttpError(403, 'Your role does not allow this action.');
   next();
 };
+/** Whoever verifies payments also needs the payments list. */
+const viewOrRecord = anyOf('subscriptions.view', 'subscriptions.record', 'members.verifyPayment');
 const include = { user: { select: { id: true, name: true, enrolmentNo: true } }, recordedBy: { select: { name: true } } };
 
 /** Totals for the top of the page. */
@@ -120,6 +123,7 @@ router.post('/record', record, async (req, res) => {
   ]);
   if (!user) throw notFound('Member');
   if (!plan) throw notFound('Plan');
+  if (isRegistering(user)) throw new HttpError(400, 'This is a new registration, not an active member yet. Their membership fee is verified in the approval queue on Members.');
   const period = await nextPeriod(user.id, plan);
   const p = await prisma.payment.create({
     data: {
@@ -133,11 +137,31 @@ router.post('/record', record, async (req, res) => {
   res.status(201).json(paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })));
 });
 
-/** Confirm (or reject) a UPI payment the member submitted with a UTR. */
-router.post('/payments/:id/verify', record, async (req, res) => {
+/** The payment receipt a member uploaded: private, Bar office only. */
+router.get('/payments/:id/slip', viewOrRecord, async (req, res) => {
+  const p = await prisma.payment.findUnique({ where: { id: req.params.id }, select: { slipPath: true } });
+  if (!p?.slipPath) throw notFound('Payment receipt');
+  res.sendFile(p.slipPath, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing on server' }); });
+});
+
+/**
+ * Confirm (or reject) a payment the member submitted. A new member's membership fee (services/registration.js) and
+ * the renewal of an expired membership (services/renewal.js) need 'members.verifyPayment' (the Treasurer), and
+ * rejecting them needs a reason (note), which is emailed to the member.
+ */
+router.post('/payments/:id/verify', anyOf('subscriptions.record', 'members.verifyPayment'), async (req, res) => {
   const { approve, note } = parse(z.object({ approve: z.boolean(), note: zOptText(300) }), req.body);
   const p = await prisma.payment.findUnique({ where: { id: req.params.id }, include });
   if (!p) throw notFound('Payment');
+  if (!can(req.user.role, p.forRegistration || p.forRenewal ? 'members.verifyPayment' : 'subscriptions.record')) throw new HttpError(403, 'Your role does not allow this action.');
+  if (p.forRegistration) {
+    const { email } = await decidePayment(req, p, { approve, reason: note });
+    return res.json({ ...paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })), email });
+  }
+  if (p.forRenewal) {
+    const email = await decideRenewal(req, p, { approve, reason: note });
+    return res.json({ ...paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })), email });
+  }
   if (p.status !== 'SUBMITTED') throw new HttpError(400, 'This payment is not waiting for verification.');
   if (approve) {
     await prisma.payment.update({ where: { id: p.id }, data: { recordedById: req.user.id, note } });

@@ -18,8 +18,9 @@ export const AUDIENCES = {
 
 export const whatsappConfigured = () => Boolean(config.whatsapp.token && config.whatsapp.phoneNumberId);
 
-export function audienceFilter(audience) {
-  const base = { status: 'APPROVED', mobile: { not: null } };
+/** The people of an audience who can be reached: `contact` is 'mobile' (WhatsApp) or 'email'. */
+export function audienceFilter(audience, contact = 'mobile') {
+  const base = { status: 'APPROVED', [contact]: { not: null } };
   switch (audience) {
     case 'regular': return { ...base, role: 'ADVOCATE', ...membershipFilter('Regular') };
     case 'provisional': return { ...base, role: 'ADVOCATE', ...membershipFilter('Provisional') };
@@ -29,7 +30,7 @@ export function audienceFilter(audience) {
   }
 }
 
-export const countAudience = (audience) => prisma.user.count({ where: audienceFilter(audience) });
+export const countAudience = (audience, contact) => prisma.user.count({ where: audienceFilter(audience, contact) });
 
 async function sendTemplate(to, params) {
   const { apiVersion, phoneNumberId, token, template, lang } = config.whatsapp;

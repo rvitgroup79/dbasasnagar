@@ -1,0 +1,191 @@
+// Emails to a new member, one for each step of the registration workflow (services/registration.js):
+//   welcomeEmail          registered, waiting for the Secretary
+//   paymentEmail          Secretary approved: how to pay, with the plan, the fee and the UPI QR code
+//   slipReceivedEmail     payment slip received, waiting for the Treasurer
+//   paymentRejectedEmail  Treasurer rejected the payment: the reason, and how to send it again
+//   paymentVerifiedEmail  Treasurer confirmed, waiting for the President
+//   confirmationEmail     President approved: the account is active
+//   rejectedEmail         the registration was rejected, with the reason
+// Each takes { name, memberId, enrolmentNo, url, office, … } and returns { subject, text, html, attachments? }.
+// url is the member's own registration page (status, payment, slip upload).
+import QRCode from 'qrcode';
+import { config } from '../config/env.js';
+import { advName } from '../lib/members.js';
+import { C, MONO, ORG, SANS, SERIF, button, layout, lines, row } from './emailTemplates.js';
+import { escapeHtml as esc } from './mail.js';
+
+const WHY = `You are receiving this email because you registered as a member of the ${ORG}.`;
+export const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+
+/**
+ * One description → the HTML and the plain-text email.
+ *   intro: paragraphs · done: ticked lines · rows: [label, value, 'mono'?] · steps: numbered lines
+ *   why: the footer line saying why they get this email (default: they registered)
+ *   image: { cid, alt, caption } · cta: { href, label } · callout: { title, text } · outro: paragraphs
+ */
+export function build({ subject, preheader, heading, name, office, intro, done = [], rows = [], steps = [], image, cta, callout, outro = [], why = WHY }) {
+  const who = advName(name);
+  const para = (t) => `<p style="margin:0 0 14px;">${esc(t)}</p>`;
+  const body = `
+<h1 style="margin:0 0 18px;font:600 24px/1.3 ${SERIF};color:${C.ink};">${esc(heading)}</h1>
+${para(`Dear ${who},`)}
+${intro.map(para).join('\n')}
+${done.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;">${done.map((t) => `<tr><td style="padding:5px 12px 5px 0;font:bold 16px/1.4 ${SANS};color:#2E6B4A;vertical-align:top;">&#10003;</td><td style="padding:5px 0;font:15px/1.5 ${SANS};color:${C.ink};">${esc(t)}</td></tr>`).join('')}</table>` : ''}
+${rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 22px;background:${C.panel};border:1px solid ${C.line};border-radius:8px;border-collapse:separate;">
+${rows.map(([label, value, mono], i) => row(esc(label), mono ? `<b style="font-family:${MONO};font-size:16px;">${esc(value)}</b>` : `<b>${esc(value)}</b>`, i === rows.length - 1)).join('\n')}
+</table>` : ''}
+${image ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td align="center" style="padding:18px;border:1px dashed ${C.line};border-radius:8px;">
+<img src="cid:${image.cid}" width="200" height="200" alt="${esc(image.alt)}" style="display:block;width:200px;height:200px;border:0;">
+<div style="font:13px/1.6 ${SANS};color:${C.muted};margin-top:10px;">${esc(image.caption)}</div>
+</td></tr></table>` : ''}
+${steps.length ? `<ol style="margin:0 0 18px;padding-left:22px;">${steps.map((t) => `<li style="margin:0 0 8px;">${esc(t)}</li>`).join('')}</ol>` : ''}
+${cta ? `${button(cta.href, cta.label)}\n<p style="margin:0 0 24px;font-size:13px;color:${C.muted};word-break:break-all;">Or open <a href="${esc(cta.href)}" style="color:${C.brand};">${esc(cta.href)}</a></p>` : ''}
+${callout ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;"><tr>
+<td style="border-left:3px solid ${C.brand};background:#FBF2EE;padding:12px 16px;font:14px/1.6 ${SANS};color:${C.ink2};border-radius:0 6px 6px 0;"><b style="color:${C.brandDark};">${esc(callout.title)}</b> ${esc(callout.text)}</td></tr></table>` : ''}
+${outro.map(para).join('\n')}
+<p style="margin:26px 0 0;">With regards,<br><b>Bar office</b><br>${ORG}</p>`;
+
+  const gap = (arr) => (arr.length ? [...arr, ''] : []);
+  const text = [
+    `Dear ${who},`, '',
+    ...intro.flatMap((t) => [t, '']),
+    ...gap(done.map((t) => `[x] ${t}`)),
+    ...gap(rows.map(([label, value]) => `${label}: ${value}`)),
+    ...gap(steps.map((t, i) => `${i + 1}. ${t}`)),
+    ...(cta ? [`${cta.label}: ${cta.href}`, ''] : []),
+    ...(callout ? [`${callout.title} ${callout.text}`, ''] : []),
+    ...outro.flatMap((t) => [t, '']),
+    'With regards,', 'Bar office', ORG,
+    ...(lines(office?.address).length ? [lines(office.address).join(', ')] : []),
+    ...[office?.phone?.trim() && `Phone: ${office.phone.trim()}`, office?.email?.trim() && `Email: ${office.email.trim()}`].filter(Boolean),
+    '', why,
+  ].join('\n');
+
+  return { subject, text, html: layout({ title: subject, preheader, body, office, why }) };
+}
+
+/** The member's own numbers, shown in every email. */
+export const ids = ({ memberId, enrolmentNo }) => [['Member ID', memberId, 'mono'], ['Bar ID (enrolment no.)', enrolmentNo, 'mono']];
+const feeRows = ({ plan, fee }) => [['Membership plan', plan], ['Membership fee', rupees(fee)]];
+const statusLink = (url) => ({ href: url, label: 'See your registration' });
+
+export function welcomeEmail(m) {
+  return build({
+    ...m,
+    subject: 'Welcome — your registration is waiting for the Secretary’s approval',
+    preheader: `Your Member ID is ${m.memberId}. Your registration is pending the Secretary’s approval.`,
+    heading: 'Welcome to the District Bar Association',
+    intro: [
+      `Thank you for registering with the ${ORG}. We have received your details and your enrolment certificate.`,
+      'Your registration is now pending the Secretary’s approval. Please wait for it: there is nothing to pay or do yet.',
+    ],
+    rows: [...ids(m), ...(m.plan ? [['Membership plan chosen', m.plan]] : []), ['Status', 'Pending the Secretary’s approval']],
+    steps: [
+      'The Secretary checks and approves your registration.',
+      'We email you how to pay the membership fee, and you upload the payment receipt.',
+      'The Treasurer verifies the payment.',
+      'The President gives the final approval, and you can sign in.',
+    ],
+    cta: statusLink(m.url),
+  });
+}
+
+export async function paymentEmail({ upi, ...m }) {
+  const png = await QRCode.toBuffer(upi.link, { type: 'png', width: 400, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#16202A', light: '#FFFFFF' } });
+  const email = build({
+    ...m,
+    subject: `Registration approved by the Secretary — please pay your membership fee of ${rupees(m.fee)}`,
+    preheader: `${m.plan}: ${rupees(m.fee)}. Scan the QR code to pay, then upload the payment receipt.`,
+    heading: 'Please pay your membership fee',
+    intro: ['The Secretary has approved your registration. The next step is your membership fee.'],
+    rows: [...ids(m), ...feeRows(m), ['Pay to', upi.payeeName], ['UPI ID', upi.upiId, 'mono']],
+    image: { cid: 'upi-qr', alt: `UPI QR code to pay ${rupees(m.fee)}`, caption: `Scan with any UPI app (GPay, PhonePe, Paytm, BHIM) to pay ${rupees(m.fee)}` },
+    steps: [
+      `Scan the QR code with any UPI app and pay ${rupees(m.fee)}.`,
+      'Save the payment receipt: a screenshot or PDF from your UPI app.',
+      'Open your registration page with the button below and upload the receipt.',
+    ],
+    cta: { href: m.url, label: 'Pay and upload the receipt' },
+    callout: { title: 'Pay safely.', text: `Pay only to the UPI ID above. The Bar office never asks for your UPI PIN or an OTP. This link is for you only: please don’t share it.` },
+    outro: ['The Treasurer then verifies your payment, and the President gives the final approval. You can sign in after that.'],
+  });
+  return { ...email, attachments: [{ filename: 'upi-qr.png', content: png, contentType: 'image/png', cid: 'upi-qr', contentDisposition: 'inline' }] };
+}
+
+export function slipReceivedEmail(m) {
+  return build({
+    ...m,
+    subject: 'Payment submitted — waiting for the Treasurer to verify it',
+    preheader: `We have your receipt for ${rupees(m.fee)}. The Treasurer will verify it.`,
+    heading: 'We have received your payment receipt',
+    intro: ['Thank you. The Treasurer will now check your payment. We will email you the result, so there is nothing more to do for now.'],
+    rows: [...ids(m), ...feeRows(m), ...(m.reference ? [['UTR / reference no.', m.reference, 'mono']] : []), ['Status', 'Payment submitted, pending verification']],
+    cta: statusLink(m.url),
+  });
+}
+
+export function paymentRejectedEmail(m) {
+  return build({
+    ...m,
+    subject: 'Your membership payment could not be verified',
+    preheader: `Reason: ${m.reason}`,
+    heading: 'Your payment could not be verified',
+    intro: ['The Treasurer checked your payment and could not confirm it.'],
+    rows: [['Reason', m.reason], ...ids(m), ...feeRows(m)],
+    steps: [
+      'If you have already paid, open your registration page and upload a clear receipt that shows the UTR number, amount and date.',
+      'If the payment did not go through, pay again with the QR code on the same page, then upload the new receipt.',
+    ],
+    cta: { href: m.url, label: 'Send the receipt again' },
+    outro: ['If you think this is a mistake, please contact the Bar office.'],
+  });
+}
+
+export function paymentVerifiedEmail(m) {
+  return build({
+    ...m,
+    subject: 'Payment verified — waiting for the President’s final approval',
+    preheader: `The Treasurer has verified your payment of ${rupees(m.fee)}.`,
+    heading: 'Your payment is verified',
+    intro: ['The Treasurer has verified your membership payment. Your registration is now with the President for the final approval.'],
+    done: ['The Secretary has approved your registration.', 'The Treasurer has verified your membership payment.'],
+    rows: [...ids(m), ...feeRows(m), ...(m.receiptNo ? [['Receipt no.', m.receiptNo, 'mono']] : []), ['Status', 'Payment verified, waiting for the President']],
+    cta: statusLink(m.url),
+    outro: ['You can sign in after the President’s approval. We will email you then.'],
+  });
+}
+
+export function confirmationEmail(m) {
+  return build({
+    ...m,
+    subject: 'Membership confirmed — your account is now active',
+    preheader: 'The President has given the final approval. You can sign in to the Advocate e-Diary now.',
+    heading: 'Your membership is confirmed',
+    intro: [`Congratulations. You are now a member of the ${ORG}.`],
+    done: [
+      'The Secretary has approved your registration.',
+      'The Treasurer has verified your membership payment.',
+      'The President has given the final approval.',
+      'Your account is now active.',
+    ],
+    rows: [...ids(m), ...(m.plan && m.fee ? feeRows(m) : []), ...(m.receiptNo ? [['Receipt no.', m.receiptNo, 'mono']] : [])],
+    cta: { href: `${config.siteUrl}/login`, label: 'Sign in to the Advocate e-Diary' },
+    outro: ['Sign in on the Advocate tab with your enrolment number or mobile number, and the password you chose when you registered.'],
+  });
+}
+
+/** paid: the membership fee was already verified when the President rejected the registration. */
+export function rejectedEmail({ paid, ...m }) {
+  return build({
+    ...m,
+    subject: 'Your registration was not approved',
+    preheader: `Reason: ${m.reason}`,
+    heading: 'Your registration was not approved',
+    intro: [`The Bar office has reviewed your registration with the ${ORG} and could not approve it.`],
+    rows: [['Reason', m.reason], ...ids(m)],
+    outro: [
+      ...(paid ? [`You have already paid the membership fee of ${rupees(m.fee)}${m.receiptNo ? ` (receipt ${m.receiptNo})` : ''}. Please contact the Bar office about it.`] : []),
+      'If you have questions, or want to correct your details, please contact the Bar office.',
+    ],
+  });
+}

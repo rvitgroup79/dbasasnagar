@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
-import { addDays, financialYear, istDateTime, monthEnd, monthLabel, monthStart, toDate, today, ymd } from '../lib/dates.js';
+import { addDays, addMonths, financialYear, istDateTime, monthEnd, monthLabel, monthStart, toDate, today, ymd } from '../lib/dates.js';
 import { FEE_CATEGORY_LABEL } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 
@@ -35,6 +35,9 @@ export function paymentOut(p) {
     plan: p.planId,
     member: p.user ? { id: p.user.id, name: p.user.name, enrolment: p.user.enrolmentNo } : undefined,
     recordedBy: p.recordedBy?.name ?? null,
+    forRegistration: p.forRegistration, // a new member's membership fee
+    forRenewal: p.forRenewal, // an expired membership renewed from the Online Payment page
+    hasSlip: Boolean(p.slipPath),
   };
 }
 
@@ -64,6 +67,15 @@ export async function nextPeriod(userId, plan) {
   return { start: fy.start, end: fy.end, label: `Year ${fy.label}` };
 }
 
+/** Several months paid together, from the month of `start`: "October – December 2026". */
+export function monthsPeriod(start, months) {
+  const first = monthStart(start);
+  const last = addMonths(first, months - 1);
+  if (months === 1) return { start: first, end: monthEnd(first), label: monthLabel(first) };
+  const from = first.slice(0, 4) === last.slice(0, 4) ? monthLabel(first).replace(/ \d{4}$/, '') : monthLabel(first);
+  return { start: first, end: monthEnd(last), label: `${from} – ${monthLabel(last)}` };
+}
+
 async function nextReceiptNo(tx) {
   const yy = today().slice(2, 4);
   const prefix = `TXN-${yy}-`;
@@ -73,14 +85,18 @@ async function nextReceiptNo(tx) {
   return `${prefix}${String(n).padStart(5, '0')}`;
 }
 
-/** Mark a payment PAID and give it a receipt number. Safe to call twice (webhook + browser). */
-export async function markPaid(paymentId, data = {}) {
+/**
+ * Mark a payment PAID and give it a receipt number. Safe to call twice (webhook + browser).
+ * also(tx): other changes to save together with it — all or nothing.
+ */
+export async function markPaid(paymentId, data = {}, also = null) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await prisma.$transaction(async (tx) => {
         const p = await tx.payment.findUnique({ where: { id: paymentId } });
         if (!p) throw new HttpError(404, 'Payment not found');
         if (p.status === 'PAID') return p;
+        await also?.(tx);
         return tx.payment.update({
           where: { id: paymentId },
           data: { ...data, status: 'PAID', paidAt: data.paidAt ?? new Date(), receiptNo: await nextReceiptNo(tx) },
@@ -134,6 +150,13 @@ export function verifyWebhookSignature(rawBody, signature) {
 export async function upiSettings() {
   const s = await prisma.setting.findUnique({ where: { key: 'payment' } });
   return { upiId: s?.value?.upiId || '', payeeName: s?.value?.payeeName || 'District Bar Association SAS Nagar' };
+}
+
+/** The Association's bank account for bank transfers (Site Settings), or null until all of it is filled in. */
+export async function bankDetails() {
+  const v = (await prisma.setting.findUnique({ where: { key: 'payment' } }))?.value;
+  if (!v?.accountNo || !v.ifsc || !v.bankName) return null;
+  return { accountName: v.accountName || v.payeeName, accountNo: v.accountNo, ifsc: v.ifsc, bankName: v.bankName };
 }
 
 export function upiLink({ upiId, payeeName }, amount, note) {

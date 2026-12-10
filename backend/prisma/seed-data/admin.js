@@ -26,8 +26,8 @@ export function membershipType(since) {
 // ── Admin roles (client brief) ────────────────────────────────
 export const ADMIN_ROLES = {
   President: 'Super admin — everything, and the final approval of new members',
-  Secretary: 'Recommends new members, posts judges’ leave and resolutions, views accounts',
-  Treasurer: 'Views and manages accounts, uploads income & expenditure Excel sheets, e-tickets',
+  Secretary: 'Approves new registrations (step 1), posts judges’ leave and resolutions, views accounts',
+  Treasurer: 'Verifies new members’ payments (step 2), manages accounts, uploads income & expenditure Excel sheets, e-tickets',
   'Office staff': 'Day-to-day data entry: notices, holidays, forms',
 };
 
@@ -38,7 +38,8 @@ export const adminUsers = [
   { name: 'Bar office clerk', role: 'Office staff', login: 'office', last: 'Today, 11:02 am' },
 ];
 
-// ── Registrations: Secretary recommends → President approves ─
+// ── Registrations: Secretary → payment → Treasurer → President ─
+// stage: who they are waiting for. 'president': approved by the Secretary and the payment verified.
 // `submitted` and `recommended`: date and time (IST).
 export const pendingMembers = [
   { id: 'p1', name: 'Gaurav Bhatia', enrolment: 'PH/2291/2026', since: '2026-12-01', mobile: '+91 98••• ••310', submitted: '2026-12-03 10:42', doc: 'enrolment-certificate.pdf', stage: 'secretary' },

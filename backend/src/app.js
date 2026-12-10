@@ -7,6 +7,7 @@ import { prisma } from './lib/prisma.js';
 import { loadUser } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { PUBLIC_DIR } from './middleware/upload.js';
+import accounts from './routes/accounts.js';
 import admin from './routes/admin/index.js';
 import auth from './routes/auth.js';
 import diary from './routes/diary.js';
@@ -16,6 +17,8 @@ import legalLinks from './routes/legalLinks.js';
 import me from './routes/me.js';
 import notices from './routes/notices.js';
 import payments, { razorpayWebhook } from './routes/payments.js';
+import registration from './routes/registration.js';
+import renewals from './routes/renewals.js';
 import site from './routes/site.js';
 
 export function createApp() {
@@ -51,6 +54,9 @@ export function createApp() {
   app.use('/api/judges', judges);
   app.use('/api/legal-links', legalLinks); // the Legal Resources page links (Admin → Legal Links)
   app.use('/api/payments', payments);
+  app.use('/api/accounts', accounts); // e-Diary: the Association's income and expenses, view only
+  app.use('/api/registration', registration); // a new member's own page: status, payment, slip upload
+  app.use('/api/renewals', renewals); // Online Payment page: renew an expired membership without signing in
   app.use('/api/admin', admin);
   app.use('/api', site); // events, gallery, holidays, lok-adalat, forms, content, settings, contact
 

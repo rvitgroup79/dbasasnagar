@@ -13,7 +13,9 @@ import { requirePermission } from '../middleware/auth.js';
 import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import { mailEnabled, sendMail } from '../services/mail.js';
+import { channelUrl } from '../services/channel.js';
 import { contactReplyEmail } from '../services/emailTemplates.js';
+import { officeDetails } from '../services/memberMail.js';
 import { DEFAULT_POLICIES } from '../config/policies.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
 import { planOut, upiSettings } from '../services/payments.js';
@@ -484,15 +486,16 @@ router.post('/content-images', requirePermission('content.edit'), upload({ folde
  * office's contact details (Site Settings → Association contact; null until saved).
  */
 router.get('/settings/public', async (_req, res) => {
-  const [plans, upi, office] = await Promise.all([
+  const [plans, upi, office, channel] = await Promise.all([
     prisma.subscriptionPlan.findMany({ where: { active: true }, orderBy: { amount: 'asc' } }),
     upiSettings(),
     prisma.setting.findUnique({ where: { key: 'office' } }),
+    channelUrl(),
   ]);
-  res.json({ plans: plans.map(planOut), upi, office: office?.value ?? null });
+  res.json({ plans: plans.map(planOut), upi, office: office?.value ?? null, channelUrl: channel });
 });
 
-/** Practice areas for the sign-up, profile and member forms (PracticeArea table). */
+/** Practice areas for the e-Directory's filter (PracticeArea table). */
 router.get('/practice-areas', async (_req, res) => {
   res.json({ areas: await listPracticeAreas() });
 });
@@ -565,7 +568,7 @@ router.post('/contact/:id/reply', requirePermission('contact.view'), async (req,
   if (!mailEnabled()) throw new HttpError(503, 'Email is not set up on the server (MAIL_HOST in backend/.env), so the reply cannot be sent.');
   const [day, time] = istDateTime(m.createdAt).split(' ');
   const sentOn = `${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })} at ${time}`;
-  const office = (await prisma.setting.findUnique({ where: { key: 'office' } }))?.value; // footer: the Bar office's details
+  const office = await officeDetails();
   try {
     await sendMail({ to: { name: m.name, address: m.email }, ...contactReplyEmail({ subject: b.subject, reply: b.message, original: { subject: m.subject, message: m.message, sentOn }, office }) });
   } catch (err) {

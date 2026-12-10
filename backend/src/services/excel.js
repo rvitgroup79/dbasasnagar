@@ -4,6 +4,7 @@
 import { Readable } from 'node:stream';
 import ExcelJS from 'exceljs';
 import { HttpError } from '../lib/http.js';
+import { placeOf } from '../lib/ledger.js';
 import { plainName } from '../lib/members.js';
 import { isDateString, ymd } from '../lib/dates.js';
 
@@ -104,9 +105,10 @@ const LEDGER_SPEC = {
   amount: ['amount', 'amountrs', 'amountinrs', 'amountinr', 'rs', 'inr'],
   mode: ['mode', 'paymentmode', 'modeofpayment', 'paidby', 'receivedby'],
   voucher: ['voucher', 'voucherno', 'vouchernumber', 'receipt', 'receiptno', 'ref', 'refno'],
+  cashAmount: ['cashpart', 'cashamount', 'cashpartrs', 'cashamountrs'], // optional: only for a mode like "UPI/Cash"
 };
 
-/** → { entries: [{date, head, particulars, amount, mode, voucher}], errors: [{row, message}] } */
+/** → { entries: [{date, head, particulars, amount, mode, voucher, cashAmount}], errors: [{row, message}] } */
 export function parseLedgerRows(rows) {
   const { map, headerRow } = mapColumns(rows, LEDGER_SPEC, ['date', 'head', 'amount']);
   const entries = [];
@@ -120,17 +122,21 @@ export function parseLedgerRows(rows) {
     if (!parseDateCell(get('date')) && /total/i.test(values.filter(Boolean).join(' '))) continue;
     const date = parseDateCell(get('date'));
     const amount = parseAmountCell(get('amount'));
+    const mode = text(get('mode'));
+    const both = placeOf(mode) === 'both' && text(get('cashAmount')) !== null; // otherwise the column is ignored
+    const cashAmount = both ? parseAmountCell(get('cashAmount')) : null;
     const problems = [];
     if (!date) problems.push('date is missing or not a date');
     if (!headText) problems.push('head is empty');
     if (amount == null || amount <= 0) problems.push('amount must be a number above 0');
+    else if (both && (cashAmount == null || cashAmount < 0 || cashAmount > amount)) problems.push('cash part must be a number from 0 to the amount');
     if (problems.length) {
       errors.push({ row: rowNumber, message: problems.join('; ') });
       continue;
     }
     entries.push({
       date, head: headText, amount,
-      particulars: text(get('particulars')), mode: text(get('mode')), voucher: text(get('voucher')),
+      particulars: text(get('particulars')), mode, voucher: text(get('voucher')), cashAmount,
     });
   }
   return { entries, errors };
@@ -153,9 +159,10 @@ export async function ledgerTemplate(kind, heads) {
     { header: 'Amount', key: 'amount', width: 14, style: { numFmt: '#,##0' } },
     { header: 'Mode', key: 'mode', width: 16 },
     { header: 'Voucher', key: 'voucher', width: 12 },
+    { header: 'Cash part', key: 'cash', width: 14, style: { numFmt: '#,##0' } }, // only for a mode like "UPI/Cash"
   ];
   styleHeader(ws);
-  ws.addRow({ date: new Date(Date.UTC(2026, 3, 5)), head: heads[0], particulars: 'Example row — delete before uploading', amount: 1000, mode: 'UPI', voucher: kind === 'income' ? 'R-001' : 'V-001' });
+  ws.addRow({ date: new Date(Date.UTC(2026, 3, 5)), head: heads[0], particulars: 'Example row — delete before uploading', amount: 1000, mode: 'UPI/Cash', voucher: kind === 'income' ? 'R-001' : 'V-001', cash: 400 });
   const help = wb.addWorksheet('Heads');
   help.columns = [{ header: `${kind === 'income' ? 'Income' : 'Expenditure'} heads in use`, key: 'h', width: 40 }];
   styleHeader(help);

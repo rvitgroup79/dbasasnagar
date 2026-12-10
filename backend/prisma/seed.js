@@ -158,9 +158,12 @@ async function main() {
   // The demo payments use each member's own fee category plan, at its default amount.
   const planOf = (category, period) => DEFAULT_PLANS.find((p) => p.category === category && p.period === period);
 
-  // ── Approval queue (Secretary → President) ──
+  // ── Approval queue (Secretary → payment → Treasurer → President) ──
+  const newMemberPlan = planOf('PROVISIONAL', 'YEARLY'); // the plan they all chose when registering
+  const verified = []; // with the President: their membership fee is paid (added to the payments below)
   for (const [i, p] of adminData.pendingMembers.entries()) {
-    await prisma.user.create({
+    const atPresident = p.stage === 'president';
+    const u = await prisma.user.create({
       data: {
         name: p.name,
         enrolmentNo: p.enrolment,
@@ -170,13 +173,16 @@ async function main() {
         mobile: `+9190000${String(90000 + i).slice(-5)}`,
         email: `${p.name.toLowerCase().replace(/\s+/g, '.')}@example.in`,
         passwordHash: hash,
-        status: p.stage === 'president' ? 'RECOMMENDED' : 'PENDING',
-        recommendedById: p.stage === 'president' ? admins.SECRETARY.id : null,
-        recommendedAt: p.stage === 'president' ? ist(p.recommended) : null,
+        status: atPresident ? 'PAYMENT_VERIFIED' : 'PENDING',
+        registrationPlanId: newMemberPlan.id,
+        registrationFee: atPresident ? newMemberPlan.amount : null,
+        recommendedById: atPresident ? admins.SECRETARY.id : null,
+        recommendedAt: atPresident ? ist(p.recommended) : null,
         practiceArea: 'Civil',
         createdAt: ist(p.submitted),
       },
     });
+    if (atPresident) verified.push({ id: u.id, at: ist(p.recommended) });
   }
 
   // ── Subscriptions: most members paid for the year; some have dues ──
@@ -191,6 +197,13 @@ async function main() {
       receiptNo: rcpt(), userId: id, planId: plan.id, amount: plan.amount, periodLabel: `Year ${fy.label}`,
       periodStart: d(fy.start), periodEnd: d(fy.end), method: receipt % 3 ? 'UPI' : 'CASH', status: 'PAID', paidAt: d(fy.start), createdAt: d(fy.start),
       recordedById: receipt % 3 ? null : admins.TREASURER.id,
+    });
+  }
+  for (const v of verified) {
+    paymentRows.push({
+      receiptNo: rcpt(), userId: v.id, planId: newMemberPlan.id, amount: newMemberPlan.amount, periodLabel: `Year ${fy.label}`,
+      periodStart: d(fy.start), periodEnd: d(fy.end), method: 'UPI', status: 'PAID', paidAt: v.at, createdAt: v.at,
+      forRegistration: true, recordedById: admins.TREASURER.id,
     });
   }
   const METHOD = { UPI: 'UPI', Card: 'CARD', 'Cash (office)': 'CASH' };

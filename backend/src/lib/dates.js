@@ -37,6 +37,14 @@ export function monthEnd(s) {
   return ymd(d);
 }
 export const monthLabel = (s) => monthFmt.format(toDate(s)); // "December 2026"
+/** The first day of the month n months after (or before, n < 0) the month of s. */
+export function addMonths(s, n) {
+  const d = toDate(monthStart(s));
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return ymd(d);
+}
+/** Calendar months from the month of a to the month of b, both counted: October to December → 3. */
+export const monthsFromTo = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + 1;
 
 /** Indian financial year (April–March) containing date s. */
 export function financialYear(s) {

@@ -1,7 +1,7 @@
 // Role-based access, from the client brief.
 //   President  — super admin: everything, final approval of members
-//   Secretary  — new member approval (recommend), judges' leave, view accounts, resolutions
-//   Treasurer  — view/manage accounts, Excel upload, e-tickets
+//   Secretary  — new member approval (first step), judges' leave, view accounts, resolutions
+//   Treasurer  — verify new members' payments, view/manage accounts, Excel upload, e-tickets
 //   Office staff — day-to-day data entry
 // The President is allowed everything, so is not listed below.
 //
@@ -29,14 +29,16 @@ export const PERMISSIONS = {
   'dashboard.view': [S, T, O],
   'members.view': [S, T, O],
   'members.edit': [S, O],
-  'members.recommend': [S],
+  // The three steps of a new registration (services/registration.js), in order:
+  'members.recommend': [S], // the Secretary's approval
+  'members.verifyPayment': [T], // confirm or reject the membership fee — also of a renewal (services/renewal.js)
   'members.approve': [], // President only — final approval
   'members.import': [],
   'members.delete': [], // President only by default — delete (archive) members and restore them
   'cases.view': [], // President only by default — members' e-Diary cases (never the private notes)
   'notices.post': [S, O],
   'notices.resolution': [S],
-  'whatsapp.send': [S],
+  'whatsapp.send': [S], // the WhatsApp Channel, and by email
   'content.edit': [S, O],
   'calendar.edit': [S, O], // holidays, forms, events, gallery, Lok Adalat
   'judges.edit': [S], // judicial officers list and judges' leave
@@ -58,7 +60,7 @@ export const PERMISSIONS = {
 export const ROLE_NOTE = {
   PRESIDENT: 'Super admin — everything',
   SECRETARY: 'Member approval, judges’ leave, resolutions',
-  TREASURER: 'Accounts, subscriptions, e-tickets',
+  TREASURER: 'New members’ payments, accounts, subscriptions, e-tickets',
   OFFICE_STAFF: 'Day-to-day data entry',
   ADVOCATE: 'Member — own e-Diary, profile and subscription; no admin panel',
 };
@@ -67,14 +69,15 @@ export const PERMISSION_INFO = {
   'dashboard.view': { group: 'Overview', label: 'Admin dashboard' },
   'members.view': { group: 'Members', label: 'View members and reports' },
   'members.edit': { group: 'Members', label: 'Edit member details, reset passwords' },
-  'members.recommend': { group: 'Members', label: 'Recommend new members' },
-  'members.approve': { group: 'Members', label: 'Final approval of new members' },
+  'members.recommend': { group: 'Members', label: 'Approve new registrations (step 1: Secretary)' },
+  'members.verifyPayment': { group: 'Members', label: 'Verify new members’ payments (step 2: Treasurer) and renewals' },
+  'members.approve': { group: 'Members', label: 'Final approval of new members (step 3: President)' },
   'members.import': { group: 'Members', label: 'Import members from Excel' },
   'members.delete': { group: 'Members', label: 'Delete members (archived, can be restored)' },
   'cases.view': { group: 'Members', label: 'View members’ e-Diary cases (not their private notes)' },
   'notices.post': { group: 'Notices', label: 'Post notices' },
   'notices.resolution': { group: 'Notices', label: 'Post resolutions' },
-  'whatsapp.send': { group: 'Notices', label: 'Send notices on WhatsApp' },
+  'whatsapp.send': { group: 'Notices', label: 'Post on the WhatsApp Channel and email notices' },
   'content.edit': { group: 'Website', label: 'Edit website content' },
   'calendar.edit': { group: 'Website', label: 'Holidays, forms, events, gallery, Lok Adalat' },
   'judges.edit': { group: 'Website', label: 'Judicial officers and judges’ leave' },
