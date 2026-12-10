@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { BookOpen, CalendarCheck, ChevronDown, CreditCard, Download, LogIn, Phone, Search, Type, UserPlus, Smartphone } from 'lucide-react';
+import { BookOpen, CalendarCheck, ChevronDown, CreditCard, Download, LogIn, Phone, RotateCcw, Search, Type, UserPlus, Smartphone } from 'lucide-react';
 import { PageHero } from '../../components/ui';
 import { useOffice } from '../../lib/office';
 
@@ -11,8 +11,9 @@ const TOPICS = [
       'Click the red button “Advocate e-Diary Login” at the top of any page, then click “Register as a member”.',
       'Fill in your name, enrolment number, mobile number and email.',
       'Upload a photo or scan of your enrolment certificate or Bar Council ID card.',
-      'Tick the box “I’m not a robot” and click “Submit registration”.',
-      'The Bar office checks your details. You will get your login details on WhatsApp, usually within two working days.',
+      'Choose your membership plan, tick the box “I’m not a robot” and click “Submit registration”.',
+      'The Secretary checks your details. After that you get an email with a UPI QR code: pay the membership fee, then open the link in the email and upload the payment receipt.',
+      'The Treasurer checks the payment and the President gives the final approval. We email you at every step. After the final approval, log in with your enrolment number and the password you chose.',
     ],
     link: ['/register', 'Go to registration'],
   },
@@ -56,14 +57,26 @@ const TOPICS = [
     ],
   },
   {
-    icon: CreditCard, title: 'How to pay my subscription', sub: 'UPI, card or net banking. Receipt comes on WhatsApp.',
+    icon: CreditCard, title: 'How to pay my subscription', sub: 'UPI, card or net banking. Download the receipt here.',
     steps: [
       'Log in and click “Pay Subscription” on the left.',
       'Choose Monthly or Yearly.',
       'Choose UPI, Card or Netbanking and click “Pay”.',
-      'After payment, a receipt is sent to your WhatsApp and email. You can also download it from the same page.',
+      'If you pay with the UPI QR code, enter the UTR / reference number and add your payment receipt. The Treasurer checks the payment.',
+      'Once the payment is confirmed, download the receipt from the same page.',
     ],
     link: ['/diary/payments', 'Pay subscription'],
+  },
+  {
+    icon: RotateCcw, title: 'How to renew my expired membership', sub: 'No login needed.',
+    steps: [
+      'Open “Online Subscription Fees” under Services in the menu.',
+      'Search with your enrolment number, Bar member ID or mobile number.',
+      'Choose a plan, or the months that are due, and pay with the QR code or the other way shown.',
+      'Enter the UTR / reference number, upload your payment receipt and submit.',
+      'The Treasurer checks the payment. Your membership is renewed once it is confirmed, and we email you the result.',
+    ],
+    link: ['/online-payment', 'Renew membership'],
   },
   {
     icon: Search, title: 'How to find another advocate', sub: 'No login needed.',

@@ -26,6 +26,7 @@ import {
 } from './pages/public/About';
 import NotFound from './pages/public/NotFound';
 import { Login, Register } from './pages/public/Auth';
+import Registration from './pages/public/Registration';
 
 // Advocate area (Advocate e-Diary) and admin — loaded on demand to keep the public site fast
 const DiaryOverview = lazy(() => import('./pages/advocate/Overview'));
@@ -104,6 +105,7 @@ export default function App() {
           <Route path="help" element={<Help />} />
           <Route path="policies" element={<Policies />} />
           <Route path="sitemap" element={<Sitemap />} />
+          <Route path="registration/:token" element={<Registration />} /> {/* a new member's own page, from the link in their emails */}
           <Route path="*" element={<NotFound />} />
         </Route>
 
@@ -117,6 +119,7 @@ export default function App() {
           <Route path="calendar" element={<DiaryCalendar />} />
           <Route path="payments" element={<Payments />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="accounts" element={<Accounts member />} /> {/* the Association's accounts, view only */}
         </Route>
 
         <Route path="admin" element={<AppLayout role="admin" />}>

@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 import { Eye, KeyRound, Save } from 'lucide-react';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { api, formData, useApi } from '../../lib/api';
-import { usePracticeAreas } from '../../lib/practiceAreas';
 import { useAuth } from '../../lib/auth';
 import { fmtDate } from '../../lib/dates';
 import { adv, initials } from '../../lib/format';
@@ -13,7 +12,6 @@ const toForm = (m) => ({
   chamber: m.chamberNo || '',
   mobile: m.mobile || '',
   email: m.email || '',
-  practiceArea: m.area || '',
   languages: (m.languages || []).join(', '),
   focus: m.focus || '',
   address: m.address || '',
@@ -37,8 +35,6 @@ function ProfileForm({ m, onSaved }) {
   const fileRef = useRef(null);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const membership = m.membership || {};
-  const { areas: offered } = usePracticeAreas();
-  const areas = f.practiceArea && !offered.includes(f.practiceArea) ? [f.practiceArea, ...offered] : offered; // keep the member's own area even if no longer offered
 
   const save = async (e) => {
     e.preventDefault();
@@ -96,8 +92,7 @@ function ProfileForm({ m, onSaved }) {
             <div className="field"><label htmlFor="p-c">Chamber</label><input id="p-c" className="input" value={f.chamber} onChange={set('chamber')} maxLength={20} placeholder="41" /></div>
             <div className="field"><label htmlFor="p-m">Mobile</label><input id="p-m" className="input" type="tel" value={f.mobile} onChange={set('mobile')} required /></div>
             <div className="field"><label htmlFor="p-em">Email</label><input id="p-em" className="input" type="email" value={f.email} onChange={set('email')} /></div>
-            <div className="field"><label htmlFor="p-a">Main practice area</label><select id="p-a" className="select" value={f.practiceArea} onChange={set('practiceArea')}><option value="">—</option>{areas.map((a) => <option key={a}>{a}</option>)}</select></div>
-            <div className="field"><label htmlFor="p-l">Languages</label><input id="p-l" className="input" value={f.languages} onChange={set('languages')} placeholder="Punjabi, Hindi, English" /></div>
+            <div className="field span-2"><label htmlFor="p-l">Languages</label><input id="p-l" className="input" value={f.languages} onChange={set('languages')} placeholder="Punjabi, Hindi, English" /></div>
             <div className="field span-2"><label htmlFor="p-f">Practice focus (shown on your card)</label><textarea id="p-f" className="textarea" rows={3} value={f.focus} onChange={set('focus')} maxLength={160} /></div>
             <div className="field span-2"><label htmlFor="p-ad">Office address</label><input id="p-ad" className="input" value={f.address} onChange={set('address')} maxLength={200} /></div>
             <div className="field"><label htmlFor="p-r">Residence (area)</label><input id="p-r" className="input" value={f.residence} onChange={set('residence')} maxLength={120} /></div>

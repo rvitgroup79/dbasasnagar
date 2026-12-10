@@ -51,12 +51,12 @@ const OfficeCtx = createContext(null);
 export function OfficeProvider({ children }) {
   const q = useApi('/settings/public');
   const value = useMemo(() => {
-    if (q.data) return view(mergeOffice(q.data.office));
+    if (q.data) return { ...view(mergeOffice(q.data.office)), channelUrl: q.data.channelUrl || '' };
     if (q.error) return view(DEFAULT_OFFICE);
     return LOADING; // nothing shown for the moment it takes to load, rather than the wrong number
   }, [q.data, q.error]);
   return <OfficeCtx.Provider value={value}>{children}</OfficeCtx.Provider>;
 }
 
-/** const { addressLines, phone, phoneHref, whatsapp, email, hours } = useOffice(); */
+/** const { addressLines, phone, phoneHref, whatsapp, email, hours, channelUrl } = useOffice(); — channelUrl: the WhatsApp Channel, '' when there is none */
 export const useOffice = () => useContext(OfficeCtx) ?? view(DEFAULT_OFFICE);

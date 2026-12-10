@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PersonPhoto } from '../../components/PersonCard';
-import { Check, Download, FileSpreadsheet, FileText, Info, MessageCircle, Search, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Camera, Check, Download, FileSpreadsheet, FileText, Info, Mail, MessageCircle, Search, Upload, UserPlus, Users, X } from 'lucide-react';
 import { api, download, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv, plainName } from '../../lib/format';
 import { enrolmentProblem } from '../../lib/enrolment';
 import { BLOOD_GROUPS } from '../../config/constants';
-import { usePracticeAreas } from '../../lib/practiceAreas';
-import { AppHead, Async, Drawer, Modal, StatusBadge, useToast } from '../../components/ui';
-import { fmtDate, iso, today } from '../../lib/dates';
+import { AppHead, Async, Drawer, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
+import { fmtDate, inr, iso, today } from '../../lib/dates';
+import { planLabel } from '../../lib/registration';
 import DateInput from '../../components/DateInput';
 
 /** Provisional / Regular badge. `type` comes from member.membership.type. */
@@ -47,68 +47,198 @@ function useDebounced(value, ms = 300) {
   return v;
 }
 
+/** Toast for a registration step or a renewal payment: what was done, and whether the email to the member went out. */
+export function registrationToast(toast, done, email, { canResend = true } = {}) {
+  if (!email) toast(done);
+  else if (email.sent) toast(`${done} Email sent to ${email.to}.`);
+  else toast.error(`${done} But the email to the member was not sent: ${email.error} ${canResend ? 'You can send it again from the member’s page.' : 'Please tell the member.'}`);
+}
+
+/** Reject a registration, or only a payment: the reason is emailed to the member. `kind`: 'registration' | 'payment' (of a new member) | 'renewal'. */
+export function RejectModal({ kind, who, subtitle, busy, onClose, onReject }) {
+  const [reason, setReason] = useState('');
+  const payment = kind !== 'registration';
+  return (
+    <Modal title={payment ? 'Reject payment' : 'Reject registration'} subtitle={subtitle} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="reject-form" type="submit" disabled={busy || !reason.trim()}><X /> {payment ? 'Reject payment' : 'Reject'}</button></>}>
+      <form id="reject-form" onSubmit={(e) => { e.preventDefault(); onReject(reason.trim()); }} className="field">
+        <label htmlFor="rj-r">Reason (emailed to {who})</label>
+        <textarea id="rj-r" className="input" rows={3} maxLength={300} required value={reason} onChange={(e) => setReason(e.target.value)}
+          placeholder={payment ? 'e.g. UTR not found in the bank statement' : 'e.g. Enrolment certificate is not readable'} />
+        <span className="field__hint">{{ payment: 'The registration stays open: they can pay or upload the receipt again.', renewal: 'The membership is not renewed. They can pay or send the receipt again.', registration: 'This closes the registration.' }[kind]}</span>
+      </form>
+    </Modal>
+  );
+}
+
+/** A registration moved on: the counter next to Members in the menu loads again. */
+const queueChanged = () => window.dispatchEvent(new Event('dba:queue-changed'));
+
+/**
+ * The Treasurer's buttons for a payment a member sent: Reject payment (with a reason) and Confirm payment.
+ * `kind`: 'payment' (a new member's membership fee) | 'renewal'. `onDone(ok)`: load the page again — also when
+ * it failed, as someone else may have decided it already.
+ */
+export function PaymentDecision({ name, payment, kind = 'payment', onDone }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const renewal = kind === 'renewal';
+
+  const decide = async (approve, note) => {
+    setBusy(true);
+    let ok = false;
+    try {
+      const r = await api.post(`/admin/subscriptions/payments/${payment.paymentId}/verify`, { approve, note });
+      const done = !approve ? 'Payment rejected.'
+        : renewal ? `Payment confirmed — receipt ${r.receiptNo}. Membership renewed for ${r.period}.`
+          : 'Payment verified. Sent to the President for final approval.';
+      registrationToast(toast, done, r.email, { canResend: !renewal });
+      setRejecting(false); // after a problem it stays open, with the reason typed
+      ok = true;
+    } catch (err) { toast.error(err); }
+    setBusy(false);
+    if (!renewal) queueChanged();
+    onDone(ok);
+  };
+  const approve = async () => {
+    if (await confirm({
+      title: 'Confirm this payment?',
+      message: `${inr(payment.amount)} from ${adv(name)}${payment.reference ? `, UTR ${payment.reference}` : ''}. Confirm only if the money is in the Association’s account. ${renewal ? 'The membership is then renewed.' : 'The registration then goes to the President.'}`,
+      confirmLabel: 'Payment received',
+    })) decide(true);
+  };
+  return (
+    <>
+      <button type="button" className="btn btn--sm btn--ghost" disabled={busy} onClick={() => setRejecting(true)}><X /> Reject payment</button>
+      <button type="button" className="btn btn--sm btn--dark" disabled={busy} onClick={approve}><Check /> Confirm payment</button>
+      {rejecting && <RejectModal kind={kind} who={adv(name)} subtitle={`${adv(name)} · ${inr(payment.amount)}`} busy={busy} onClose={() => setRejecting(false)} onReject={(reason) => decide(false, reason)} />}
+    </>
+  );
+}
+
+// Member photos: the same rules as the API (backend middleware/upload.js, kind 'image').
+const PHOTO_TYPES = ['jpg', 'jpeg', 'png', 'webp'];
+const PHOTO_MAX_MB = 8;
+export const PHOTO_ACCEPT = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+/** → what is wrong with the chosen photo, or null */
+export function photoProblem(file) {
+  const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
+  if (!PHOTO_TYPES.includes(ext)) return 'Choose a JPG, PNG or WebP image.';
+  if (file.size > PHOTO_MAX_MB * 1024 * 1024) return `This photo is ${(file.size / 1024 / 1024).toFixed(1)} MB. Use one under ${PHOTO_MAX_MB} MB.`;
+  return null;
+}
+
+/** Open the payment receipt a member uploaded. */
+export const openSlip = (paymentId) => openFile(`/admin/subscriptions/payments/${paymentId}/slip`);
+
+const STAGE_BADGE = {
+  secretary: ['warn', '1 · Awaiting Secretary'],
+  payment: ['ink', '2 · Awaiting payment'],
+  treasurer: ['warn', '3 · Awaiting Treasurer'],
+  president: ['info', '4 · Awaiting President'],
+};
+// Who acts at each stage (backend routes/admin/members.js STEP_PERMISSION). 'payment' waits for the member.
+const STAGE_PERMISSION = { secretary: 'members.recommend', treasurer: 'members.verifyPayment', president: 'members.approve' };
+
+/** New registrations: Secretary → membership fee → Treasurer → President. Each role gets the buttons of its own step. */
 function ApprovalQueue({ onChange }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const { can } = useAuth();
   const queue = useApi('/admin/members?status=queue&pageSize=100');
   const [busy, setBusy] = useState(null);
-  const [rejecting, setRejecting] = useState(null);
-  const [reason, setReason] = useState('');
+  const [rejecting, setRejecting] = useState(null); // the registration to reject
+  const myTurn = (p) => Boolean(STAGE_PERMISSION[p.stage] && can(STAGE_PERMISSION[p.stage]));
+  const payment = (p) => p.registration?.payments?.[0] ?? null; // the newest one
+  const day = (at) => fmtDate(at.slice(0, 10)); // '2026-12-10 10:41' → 10 Dec 2026
 
-  const act = async (p, step) => {
+  /** Run one step, then refresh: also when it fails, as someone else may have done it already. */
+  const run = async (p, request, done) => {
     setBusy(p.id);
     try {
-      const m = await api.post(`/admin/members/${p.id}/${step}`);
-      toast(step === 'recommend'
-        ? `${adv(p.name)} recommended — sent to the President for final approval.`
-        : `${adv(p.name)} approved. Membership: ${m.membership?.type}. They can now sign in.`);
-      queue.reload();
+      const res = await request();
+      registrationToast(toast, done, res.email);
+      setRejecting(null);
       onChange?.();
-    } catch (err) { toast.error(err); } finally { setBusy(null); }
+    } catch (err) { toast.error(err); } finally { setBusy(null); queue.reload(); queueChanged(); }
   };
-  const reject = async (e) => {
-    e.preventDefault();
-    setBusy(rejecting.id);
-    try {
-      await api.post(`/admin/members/${rejecting.id}/reject`, { reason });
-      toast(`${adv(rejecting.name)}'s registration rejected.`);
-      setRejecting(null); setReason('');
-      queue.reload();
-    } catch (err) { toast.error(err); } finally { setBusy(null); }
+  const approve = async (p) => {
+    const plan = p.registration?.plan;
+    if (!(await confirm({
+      title: `Approve ${adv(p.name)}?`,
+      message: plan
+        ? `They will be emailed how to pay the membership fee: ${planLabel(plan)}, ${inr(plan.amount)}. The fee can’t be changed after this.`
+        : 'They will be emailed how to pay the membership fee. No plan was saved with this registration, so the yearly plan is used.',
+      confirmLabel: 'Approve and send email',
+    }))) return;
+    run(p, () => api.post(`/admin/members/${p.id}/recommend`), `${adv(p.name)} approved.`);
   };
-  const viewDoc = async (p) => { try { await openFile(`/admin/members/${p.id}/document`); } catch (err) { toast.error(err); } };
+  const finalApproval = async (p) => {
+    if (!(await confirm({
+      title: `Give ${adv(p.name)} final approval?`,
+      message: 'Their account becomes active, and they can sign in to the Advocate e-Diary.',
+      confirmLabel: 'Final approval',
+    }))) return;
+    run(p, () => api.post(`/admin/members/${p.id}/approve`), `${adv(p.name)} is now a member and can sign in.`);
+  };
+  const resend = (p) => run(p, () => api.post(`/admin/members/${p.id}/resend-email`), p.stage === 'payment' ? 'Payment instructions:' : 'Registration status:');
+  const reject = (p, reason) => run(p, () => api.post(`/admin/members/${p.id}/reject`, { reason }), `${adv(p.name)}’s registration rejected.`);
+  const view = async (open) => { try { await open(); } catch (err) { toast.error(err); } };
 
   if (queue.error && !queue.data) return <Async state={queue}>{() => null}</Async>;
-  const items = queue.data?.items ?? [];
+  const items = [...(queue.data?.items ?? [])].sort((a, b) => myTurn(b) - myTurn(a)); // yours first, oldest first within each
   if (!items.length) return null;
+  const mine = items.filter(myTurn).length;
   return (
     <div className="card" style={{ marginBottom: 20 }}>
-      <div className="card__head"><h3>Registrations awaiting approval <span className="badge badge--warn" style={{ marginLeft: 8 }}>{items.length}</span></h3><span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Step 1: Secretary recommends · Step 2: President (Super admin) gives final approval</span></div>
+      <div className="card__head">
+        <h3>New registrations <span className="badge badge--warn" style={{ marginLeft: 8 }}>{mine ? `${mine} waiting for you` : items.length}</span></h3>
+        <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Secretary approves · Member pays · Treasurer verifies · President gives final approval</span>
+      </div>
       <div className="table-wrap">
         <table className="table table--stack table--wide">
-          <thead><tr><th>Applicant</th><th>Enrolment no.</th><th>Member since</th><th>Document</th><th>Stage</th><th className="right">Decision</th></tr></thead>
+          <thead><tr><th>Applicant</th><th>Member since</th><th>Plan and payment</th><th>Stage</th><th className="right">Decision</th></tr></thead>
           <tbody>
             {items.map((p) => {
-              const canAct = p.stage === 'secretary' ? can('members.recommend') : can('members.approve');
+              const pay = payment(p);
+              const plan = p.registration?.plan;
+              const [tone, text] = STAGE_BADGE[p.stage];
+              const turn = myTurn(p);
+              // The Secretary can close a registration until the payment, the President at the end.
+              const canReject = p.stage === 'president' ? can('members.approve') : p.stage !== 'treasurer' && can('members.recommend');
+              const off = busy === p.id;
               return (
                 <tr key={p.id}>
-                  <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><span className="strong">{adv(p.name)}</span><span className="sub">{p.phone}{p.email ? ` · ${p.email}` : ''}</span></span></div></td>
-                  <td data-label="Enrolment" className="mono">{p.enrolment}{p.barMemberId && <span className="sub">{p.barMemberId}</span>}</td>
-                  <td data-label="Member since">{fmtDate(p.memberSinceDate)}<span className="sub"><TypeBadge type={p.membership?.type} /></span></td>
-                  <td data-label="Document">
-                    {p.hasDocument
-                      ? <a href="#doc" onClick={(e) => { e.preventDefault(); viewDoc(p); }}><FileText size={14} /> Enrolment certificate</a>
-                      : <span className="muted">Not uploaded</span>}
-                    <span className="sub">Submitted {p.submitted}</span>
+                  <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><Link to={`/admin/members/${p.id}`} className="row-link">{adv(p.name)}</Link><span className="sub mono">{p.enrolment}{p.barMemberId ? ` · ${p.barMemberId}` : ''}</span><span className="sub">{p.phone}</span>{p.email && <span className="sub">{p.email}</span>}</span></div></td>
+                  <td data-label="Member since">
+                    {fmtDate(p.memberSinceDate)}
+                    <span className="sub">{p.hasDocument
+                      ? <button type="button" className="row-link file-link" onClick={() => view(() => openFile(`/admin/members/${p.id}/document`))}><FileText size={14} /> Certificate</button>
+                      : 'No certificate uploaded'}</span>
+                    <span className="sub">Submitted {day(p.submitted)}</span>
                   </td>
-                  <td data-label="Stage">{p.stage === 'secretary'
-                    ? <span className="badge badge--warn">1 · Awaiting Secretary</span>
-                    : <><span className="badge badge--info">2 · Awaiting President</span><span className="sub">Recommended by {p.recommendedBy || 'Secretary'}{p.recommendedAt ? ` · ${p.recommendedAt}` : ''}</span></>}</td>
+                  <td data-label="Plan and payment">
+                    {plan ? <>{planLabel(plan)}<span className="sub mono">{inr(p.registration.fee ?? plan.amount)}</span></> : <span className="muted">No plan saved</span>}
+                    {pay && <span className="sub">{pay.hasSlip && <><button type="button" className="row-link file-link" onClick={() => view(() => openSlip(pay.paymentId))}><FileText size={14} /> Payment receipt</button><br /></>}{pay.reference ? `UTR ${pay.reference}` : `Sent ${day(pay.submittedAt)}`}</span>}
+                    {pay?.statusCode === 'FAILED' && <span className="sub" style={{ color: 'var(--bad)' }}>Rejected: {pay.note}</span>}
+                  </td>
+                  <td data-label="Stage">
+                    <span className={`badge badge--${tone}`}>{text}</span>
+                    {p.recommendedAt && <span className="sub">Approved by {p.recommendedBy || 'Secretary'} · {day(p.recommendedAt)}</span>}
+                    {pay?.statusCode === 'PAID' && <span className="sub">Payment verified by {pay.recordedBy || 'Treasurer'} · {pay.receiptNo}</span>}
+                    {p.stage === 'payment' && p.registration?.fee === null && <span className="sub" style={{ color: 'var(--bad)' }}>Payment email not sent yet</span>}
+                  </td>
                   <td data-label="" className="right">
-                    {can('members.recommend') && <button className="btn btn--sm btn--ghost" disabled={busy === p.id} onClick={() => { setRejecting(p); setReason(''); }}><X /> Reject</button>}{' '}
-                    {canAct
-                      ? <button className="btn btn--sm btn--dark" disabled={busy === p.id} onClick={() => act(p, p.stage === 'secretary' ? 'recommend' : 'approve')}><Check /> {p.stage === 'secretary' ? 'Recommend' : 'Final approval'}</button>
-                      : <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{p.stage === 'secretary' ? 'Waiting for Secretary' : 'Waiting for President'}</span>}
+                    <div className="queue-actions">
+                      {p.stage === 'payment' && (can('members.edit') || can('members.recommend')) && <button className="btn btn--sm" disabled={off} onClick={() => resend(p)}><Mail /> {p.registration?.fee === null ? 'Send' : 'Resend'} payment email</button>}
+                      {canReject && <button className="btn btn--sm btn--ghost" disabled={off} onClick={() => setRejecting(p)}><X /> Reject</button>}
+                      {turn && p.stage === 'secretary' && <button className="btn btn--sm btn--dark" disabled={off} onClick={() => approve(p)}><Check /> Approve</button>}
+                      {turn && p.stage === 'treasurer' && pay && <PaymentDecision name={p.name} payment={pay} onDone={(ok) => { if (ok) onChange?.(); queue.reload(); }} />}
+                      {turn && p.stage === 'president' && <button className="btn btn--sm btn--dark" disabled={off} onClick={() => finalApproval(p)}><Check /> Final approval</button>}
+                      {!turn && <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{p.stage === 'payment' ? 'Waiting for the member' : `Waiting for the ${STAGE_BADGE[p.stage][1].split(' ').pop()}`}</span>}
+                    </div>
                   </td>
                 </tr>
               );
@@ -117,20 +247,15 @@ function ApprovalQueue({ onChange }) {
         </table>
       </div>
       {rejecting && (
-        <Modal title="Reject registration" subtitle={`${adv(rejecting.name)} · ${rejecting.enrolment}`} onClose={() => setRejecting(null)}
-          footer={<><button className="btn" onClick={() => setRejecting(null)}>Cancel</button><button className="btn btn--primary" form="reject-form" type="submit" disabled={busy === rejecting.id || !reason.trim()}><X /> Reject</button></>}>
-          <form id="reject-form" onSubmit={reject} className="field">
-            <label htmlFor="rj-r">Reason (shown to the applicant)</label>
-            <textarea id="rj-r" className="input" rows={3} maxLength={300} required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Enrolment certificate is not readable" />
-          </form>
-        </Modal>
+        <RejectModal kind="registration" who={adv(rejecting.name)} subtitle={`${adv(rejecting.name)} · ${rejecting.enrolment}`}
+          busy={busy === rejecting.id} onClose={() => setRejecting(null)} onReject={(reason) => reject(rejecting, reason)} />
       )}
     </div>
   );
 }
 
 // Add member fields in form order: the first one with a problem gets the cursor.
-const NEW_MEMBER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'memberSince', 'mobile', 'email', 'chamber', 'practiceArea', 'bloodGroup'];
+const NEW_MEMBER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'memberSince', 'mobile', 'email', 'chamber', 'bloodGroup', 'photo'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // The same rules as the API (backend routes/admin/members.js, createSchema), checked
@@ -170,9 +295,10 @@ function checkNewMember(f) {
 
 function AddMember({ onClose, onDone }) {
   const toast = useToast();
-  const { areas } = usePracticeAreas();
   const [busy, setBusy] = useState(false);
+  const { can } = useAuth();
   const [sendEmail, setSendEmail] = useState(false);
+  const [photo, setPhoto] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({}); // { mobile: 'Enter a 10-digit mobile number.' }
   const formRef = useRef(null);
 
@@ -197,11 +323,23 @@ function AddMember({ onClose, onDone }) {
   const invalid = (name) => (fieldErrors[name] ? { 'aria-invalid': true, 'aria-describedby': `am-err-${name}` } : {});
   const errorFor = (name) => fieldErrors[name] && <span id={`am-err-${name}`} className="field__error">{fieldErrors[name]}</span>;
 
+  const choosePhoto = (e) => {
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = ''; // kept in state, so the same file can be chosen again after removing it
+    if (!file) return;
+    setPhoto(file);
+    const problem = photoProblem(file);
+    if (problem) setFieldErrors((errs) => ({ ...errs, photo: problem })); else clearErrors(['photo']);
+  };
+
   const save = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const errs = checkNewMember(fd);
+    const badPhoto = photo && photoProblem(photo);
+    if (badPhoto) errs.photo = badPhoto;
     if (Object.keys(errs).length) { showFieldErrors(errs); return; }
+    fd.delete('photo'); // uploaded on its own, once the member exists
     const f = Object.fromEntries(fd);
     setBusy(true);
     try {
@@ -210,6 +348,8 @@ function AddMember({ onClose, onDone }) {
       });
       const who = `${adv(res.member.name)} added as ${res.member.barMemberId}`;
       toast(res.email?.sent ? `${who} — sign-in details emailed to ${res.email.to}.` : `${who}.`);
+      // The member is added either way: a failed photo can be uploaded again from their page.
+      if (photo) await api.post(`/admin/members/${res.member.id}/photo`, formData({ photo })).catch((err) => toast.error(`The photo was not saved: ${err.message} Open the member to upload it again.`));
       onDone(res);
     } catch (err) {
       // Field problems (and "already registered") go under their fields; anything else in a toast.
@@ -240,8 +380,18 @@ function AddMember({ onClose, onDone }) {
           <span className="field__hint" style={{ marginLeft: 27 }}>{sendEmail ? 'Sends the sign-in page, their enrolment no. and the temporary password to the email above.' : 'Optional. Either way, the temporary password is shown after adding.'}</span>
         </div>
         <div className="field"><label htmlFor="am-c">Chamber</label><input id="am-c" name="chamber" className="input" maxLength={20} {...invalid('chamber')} />{errorFor('chamber')}</div>
-        <div className="field"><label htmlFor="am-a">Practice area</label><select id="am-a" name="practiceArea" className="select" defaultValue=""><option value="">—</option>{areas.map((a) => <option key={a}>{a}</option>)}</select></div>
         <div className="field"><label htmlFor="am-b">Blood group</label><select id="am-b" name="bloodGroup" className="select" defaultValue=""><option value="">—</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}</select></div>
+        {can('members.edit') && (
+          <div className="field span-2">
+            <span className="field__label">Photo (optional)</span>
+            <label className={`dropzone${fieldErrors.photo ? ' dropzone--invalid' : ''}`}>
+              <input type="file" name="photo" accept={PHOTO_ACCEPT} className="sr-only" onChange={choosePhoto} {...invalid('photo')} />
+              <Camera /><strong>{photo ? photo.name : 'Choose a photo'}</strong><span>JPG, PNG or WebP · up to {PHOTO_MAX_MB} MB</span>
+            </label>
+            {errorFor('photo') || <span className="field__hint">Shown in the e-Directory and on the ID card.</span>}
+            {photo && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start', padding: 0, fontSize: 'var(--fs-sm)' }} onClick={() => { setPhoto(null); clearErrors(['photo']); }}>Remove photo</button>}
+          </div>
+        )}
         <label className="check span-2"><input type="checkbox" name="lifeMember" /> Life member</label>
         <label className="check span-2"><input type="checkbox" name="afterRetirement" /> Joined the Bar after retirement (pays the After retirement fees)</label>
       </form>
@@ -343,7 +493,7 @@ export default function Members() {
                       <tr key={m.id}>
                         <td data-label=""><div className="member-cell"><PersonPhoto name={m.name} photo={m.photo} className="mini-portrait" /><span><Link to={`/admin/members/${m.id}`} className="row-link">{adv(m.name)}</Link><span className="sub">{m.email || m.phone}</span></span></div></td>
                         <td data-label="Enrolment" className="mono">{m.enrolment}{m.barMemberId && <span className="sub">{m.barMemberId}</span>}</td>
-                        <td data-label="Membership"><TypeBadge type={m.membership?.type} /><span className="sub">since {fmtDate(m.memberSinceDate)}</span></td>
+                        <td data-label="Membership"><span className="badge-row"><TypeBadge type={m.membership?.type} />{m.afterRetirement && <span className="badge badge--plain badge--ink" title="Joined the Bar after retiring from service">After retirement</span>}</span><span className="sub">since {fmtDate(m.memberSinceDate)}</span></td>
                         <td data-label="Chamber">{m.chamber || '—'}</td>
                         <td data-label="Subscription">
                           {m.status !== 'APPROVED'

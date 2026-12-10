@@ -339,9 +339,11 @@
 /* Admin: member detail */
 .member-hero { display: grid; grid-template-columns: auto 1fr auto; gap: 24px; align-items: center; padding: 22px; }
 .member-hero__photo { width: 96px !important; height: 110px; border-radius: var(--r); }
+.member-photo { display: grid; justify-items: center; gap: 8px; }
+.member-photo .link-btn { padding: 0; font-size: var(--fs-xs); }
 .member-hero h1 { font-size: var(--fs-2xl); margin: 6px 0 4px; }
-@media (max-width: 1100px) { .member-hero { grid-template-columns: auto 1fr; } .member-hero__actions { grid-column: 1 / -1; } }
-@media (max-width: 560px) { .member-hero { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1400px) { .member-hero { grid-template-columns: auto 1fr; } .member-hero__actions { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .member-hero { grid-template-columns: minmax(0, 1fr); } .member-photo { justify-items: start; } }
 .months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
 .month { border-radius: 8px; padding: 8px 4px; text-align: center; background: var(--paper-2); border: 1px solid var(--line); font-size: 11.5px; }
 .month span { display: block; color: var(--muted); font-weight: 600; }
@@ -1484,7 +1486,6 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .payinfo { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
 .payinfo__main > h2 { font-size: clamp(1.35rem, 2.4vw, 1.7rem); margin: 44px 0 16px; }
 .payinfo__main > h2:first-child { margin-top: 0; }
-.payinfo__intro { color: var(--ink-2); margin: -6px 0 18px; max-width: 64ch; }
 /* Fee category tabs (the Register form). */
 .fee-tabs { margin-bottom: 14px; }
 .fee-tabs__hint { margin: 0 0 10px; }
@@ -1497,16 +1498,6 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .payinfo__steps strong { display: block; margin-bottom: 2px; }
 .payinfo__steps span { color: var(--muted); font-size: var(--fs-sm); }
 .payinfo__more { margin: 18px 0 0; color: var(--muted); font-size: var(--fs-sm); }
-.payinfo__ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 16px; }
-.payinfo__way { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 20px; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); }
-.payinfo__way-body { display: flex; flex-direction: column; gap: 4px; }
-.payinfo__way-body > span { color: var(--muted); font-size: var(--fs-sm); }
-/* Only one way to pay: a single row, icon beside the text. */
-.payinfo__ways--one .payinfo__way { flex-direction: row; align-items: center; gap: 16px; }
-.payinfo__ways--one .payinfo__way-icon { margin-bottom: 0; flex: none; }
-.payinfo__way-icon { width: 40px; height: 40px; margin-bottom: 4px; border-radius: 10px; display: grid; place-items: center; background: var(--sandstone-50); color: var(--sandstone); }
-.payinfo__way-icon svg { width: 20px; height: 20px; }
-.payinfo__links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .payinfo__aside { position: sticky; top: 84px; padding: 24px; }
 .payinfo__aside h3 { margin: 0 0 6px; font-size: 1.3rem; }
 .payinfo__aside > p { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-sm); }
@@ -1523,7 +1514,6 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .payinfo__aside { position: static; }
 }
 @media (max-width: 640px) {
-  .payinfo__ways, .payinfo__links { grid-template-columns: minmax(0, 1fr); }
   /* The fee tabs share the width (two-line labels) instead of scrolling sideways. */
   .fee-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; overflow: visible; }
   .fee-tabs button { height: auto; min-height: 44px; padding: 8px 6px; white-space: normal; line-height: 1.25; }
@@ -1548,3 +1538,82 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .fees__steps li { padding: 16px 18px 16px 64px; }
   .fees__steps li::before { top: 16px; }
 }
+
+/* ── A new member's registration page (pages/public/Registration.jsx) ── */
+.reg { display: grid; gap: 28px; max-width: 1000px; }
+.reg .payinfo__more { margin: 0; }
+/* The steps: a row of dots joined by a line; a column on phones. */
+.regsteps { isolation: isolate; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.regsteps li { position: relative; display: grid; justify-items: center; align-content: start; gap: 8px; padding: 0 6px; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
+.regsteps li + li::before { content: ''; position: absolute; top: 16px; right: 50%; width: 100%; height: 2px; background: var(--line-2); }
+.regsteps__dot { position: relative; z-index: 1; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--white); border: 2px solid var(--line-2); font-weight: 700; }
+.regsteps__dot svg { width: 17px; height: 17px; }
+.regsteps .is-done, .regsteps .is-now { color: var(--ink); }
+.regsteps .is-now { font-weight: 600; }
+.regsteps .is-done .regsteps__dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.regsteps .is-now .regsteps__dot { border-color: var(--sandstone); background: var(--sandstone); color: #fff; box-shadow: 0 0 0 4px var(--sandstone-100); }
+.regsteps li.is-done::before, .regsteps li.is-now::before { background: var(--ok); }
+.regstatus { display: flex; gap: 18px; align-items: flex-start; padding: 28px; }
+.regstatus__icon { flex: none; width: 30px; height: 30px; margin-top: 2px; color: var(--sandstone); }
+.regstatus--approved .regstatus__icon, .regstatus--payment_verified .regstatus__icon { color: var(--ok); }
+.regstatus h2 { margin: 0 0 6px; font-size: 1.35rem; }
+.regstatus p { margin: 0; color: var(--ink-2); max-width: 62ch; }
+.regstatus .btn { margin-top: 18px; }
+.regpay { padding: 28px; display: grid; gap: 22px; }
+.regpay__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; align-items: start; }
+.regpay h3 { margin: 0 0 14px; }
+.regpay__kv { grid-template-columns: 130px 1fr; margin-bottom: 18px; }
+.regpay form { display: grid; gap: 18px; }
+.regpay form h3 { margin-bottom: 0; }
+@media (max-width: 760px) {
+  .regsteps { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .regsteps li { grid-template-columns: 34px 1fr; justify-items: start; align-items: center; gap: 14px; padding: 0; text-align: left; }
+  .regsteps li + li::before { top: auto; bottom: calc(50% + 17px); right: auto; left: 16px; width: 2px; height: 14px; }
+  .regstatus, .regpay { padding: 20px 16px; }
+  .regpay__grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+}
+
+/* Online Payment: renewing an expired membership */
+.renew { display: grid; gap: 20px; }
+.renew + h2 { margin-top: 48px; }
+.renew h3 { margin: 0; }
+.renew__search { padding: 28px; display: grid; gap: 18px; justify-items: start; }
+.renew__search > .field, .renew__search > .note { width: 100%; }
+.renew__member { padding: 24px 28px; }
+.renew__member h4 { margin: 22px 0 8px; font-size: 1rem; }
+.renew__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.renew__head h3:focus { outline: none; }
+.renew__head .btn { margin-left: auto; }
+.renew__facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; margin: 20px 0 0; }
+.renew__facts dt { color: var(--muted); font-size: var(--fs-xs); }
+.renew__facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.renew__private { display: flex; align-items: center; gap: 8px; margin: 16px 0 0; color: var(--muted); font-size: var(--fs-xs); }
+.renew__private svg { width: 14px; height: 14px; flex: none; }
+.renew__hint { margin: 10px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.renew__pay section > .renew__hint:nth-child(2) { margin: 4px 0 14px; }
+.renew__pay .regpay__grid { padding-top: 24px; border-top: 1px solid var(--line); }
+.renew__pay .regpay__grid h3 { margin-bottom: 14px; }
+.renew__pay .regpay__grid form h3, .renew__pay form .renew__hint { margin: 0; }
+.renew__pay .regpay__app { margin-top: 12px; }
+.renew__methods { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 18px; }
+.renew__bank { grid-template-columns: 110px minmax(0, 1fr); }
+.renew .regstatus h3 { margin: 0 0 6px; font-size: 1.25rem; }
+@media (max-width: 760px) {
+  .renew__search, .renew__member { padding: 20px 16px; }
+  .renew__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+}
+
+/* Admin → Members: the buttons of a new registration. */
+/* Admin → a member: the Details card, in titled parts */
+.detail-group + .detail-group { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.detail-group h4 { margin: 0 0 12px; font-family: var(--sans); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.detail-group .kv { grid-template-columns: 120px minmax(0, 1fr); }
+.file-link { display: inline-flex; align-items: center; gap: 5px; }
+/* Admin → a member: a payment the Treasurer can confirm or reject here */
+.pay-verify { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 24px; border-top: 1px solid var(--line); background: var(--sandstone-50); }
+.pay-verify:last-child { border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.pay-verify p { margin: 0; flex: 1 1 260px; display: grid; justify-items: start; gap: 2px; font-size: var(--fs-sm); }
+.pay-verify p span { color: var(--muted); }
+.pay-verify .link-btn { padding: 0; }
+.queue-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+@media (max-width: 760px) { .queue-actions { justify-content: flex-start; } }

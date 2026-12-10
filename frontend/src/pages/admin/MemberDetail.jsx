@@ -1,21 +1,21 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Ban, Check, FileText, IndianRupee, Info, KeyRound, MessageCircle, Pencil, Printer, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
-import { TempPasswordModal, TypeBadge } from './Members';
+import { ArrowLeft, Ban, Camera, Check, FileText, IndianRupee, Info, KeyRound, Mail, MessageCircle, Pencil, Printer, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
+import { PHOTO_ACCEPT, PaymentDecision, TempPasswordModal, TypeBadge, openSlip, photoProblem, registrationToast } from './Members';
 import { daysFrom, fmtDate, inr, iso, relative, today } from '../../lib/dates';
-import { api, openFile, qs, useApi } from '../../lib/api';
+import { api, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { plansFor } from '../../lib/fees';
+import { REGISTRATION_STEPS, isRegistering, planLabel, stepIndex } from '../../lib/registration';
 import { adv } from '../../lib/format';
 import { BLOOD_GROUPS } from '../../config/constants';
-import { usePracticeAreas } from '../../lib/practiceAreas';
 import { Drawer, ErrorState, Loading, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
 import { IdCardModal } from '../../components/IdCard';
 import DateInput from '../../components/DateInput';
 
 const MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
-const STATUS_BADGE = { APPROVED: 'Approved', PENDING: 'Awaiting approval', RECOMMENDED: 'Awaiting approval' };
+const PAYMENT_STATE = { SUBMITTED: ['warn', 'Pending verification'], PAID: ['ok', 'Payment verified'], FAILED: ['bad', 'Payment rejected'] };
 
 /** The 12 months (YYYY-MM) of the financial year containing `d`. */
 function fyMonths(d) {
@@ -23,7 +23,23 @@ function fyMonths(d) {
   return { label: `${y}–${String(y + 1).slice(2)}`, start: `${y}-04-01`, end: `${y + 1}-03-31`, months: MONTHS.map((_, i) => { const x = new Date(y, 3 + i, 1); return iso(x).slice(0, 7); }) };
 }
 
-function SubscriptionCard({ m, plans, onRecord, canRecord }) {
+/** A payment waiting for the Treasurer: what to check, the receipt, and the buttons to confirm or reject it. */
+function PaymentToVerify({ m, payment, kind, onDone }) {
+  const toast = useToast();
+  const view = async () => { try { await openSlip(payment.paymentId); } catch (err) { toast.error(err); } };
+  return (
+    <div className="pay-verify">
+      <p>
+        <strong>{kind === 'renewal' ? `Renewal payment to verify: ${inr(payment.amount)}, ${payment.period}` : 'This payment is waiting for you'}</strong>
+        <span>{payment.reference ? `Match UTR ${payment.reference} with the bank statement, then confirm.` : 'No UTR was given: check the receipt and the bank statement, then confirm.'}</span>
+        {kind === 'renewal' && payment.hasSlip && <button type="button" className="link-btn" onClick={view}>Open the payment receipt</button>}
+      </p>
+      <div className="queue-actions"><PaymentDecision name={m.name} payment={payment} kind={kind} onDone={onDone} /></div>
+    </div>
+  );
+}
+
+function SubscriptionCard({ m, plans, onRecord, canRecord, canVerify, onChange }) {
   const now = iso(today());
   const fy = fyMonths(today());
   const paid = m.payments.filter((p) => p.statusCode === 'PAID');
@@ -35,7 +51,8 @@ function SubscriptionCard({ m, plans, onRecord, canRecord }) {
   const joined = m.memberSinceDate?.slice(0, 7) ?? null; // YYYY-MM
   const owed = (ym) => !m.lifeMember && ym <= now.slice(0, 7) && (!joined || ym >= joined) && !covered(ym);
   const dueMonths = fy.months.filter(owed).length;
-  const submitted = m.payments.filter((p) => p.statusCode === 'SUBMITTED');
+  const toVerify = canVerify ? m.payments.filter((p) => p.statusCode === 'SUBMITTED' && p.forRenewal) : []; // decided here
+  const submitted = m.payments.filter((p) => p.statusCode === 'SUBMITTED' && !toVerify.includes(p));
   return (
     <div className="card">
       <div className="card__head"><h3>Subscription — FY {fy.label}</h3>{canRecord && m.status === 'APPROVED' && !m.lifeMember && <button className="btn btn--sm" onClick={onRecord}><IndianRupee /> Record cash payment</button>}</div>
@@ -69,10 +86,11 @@ function SubscriptionCard({ m, plans, onRecord, canRecord }) {
         )}
         {submitted.length > 0 && (
           <p className="sample-note" style={{ marginBottom: 0 }}>
-            {submitted.length} UPI payment{submitted.length > 1 ? 's' : ''} awaiting verification ({submitted.map((p) => `${inr(p.amount)} · UTR ${p.reference}`).join(', ')}). <Link to="/admin/subscriptions">Verify in Subscription Fees</Link>
+            {submitted.length} payment{submitted.length > 1 ? 's' : ''} awaiting verification ({submitted.map((p) => `${inr(p.amount)} · UTR ${p.reference}`).join(', ')}). <Link to="/admin/subscriptions">Verify in Subscription Fees</Link>
           </p>
         )}
       </div>
+      {toVerify.map((p) => <PaymentToVerify key={p.paymentId} m={m} payment={p} kind="renewal" onDone={onChange} />)}
       {m.payments.length > 0 && (
         <div className="table-wrap">
           <table className="table table--stack">
@@ -95,10 +113,75 @@ function SubscriptionCard({ m, plans, onRecord, canRecord }) {
   );
 }
 
+/** An online registration: the plan chosen, each approval step with who did it and when, and the payments with their receipts. */
+function RegistrationCard({ m, canResend, canVerify, onChange }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const r = m.registration;
+  const at = stepIndex(m.status);
+  const paid = r.payments.find((p) => p.statusCode === 'PAID');
+  const toVerify = canVerify && m.status === 'PAYMENT_SUBMITTED' ? r.payments.find((p) => p.statusCode === 'SUBMITTED') : null;
+  const who = (name, when) => (when ? byAt(name, when) : null);
+  const done = {
+    secretary: who(m.recommendedBy, m.recommendedAt),
+    payment: r.payments[0] && `${inr(r.payments[0].amount)} · ${fmtDate(r.payments[0].submittedAt.slice(0, 10))}, ${r.payments[0].submittedAt.slice(11)}`,
+    treasurer: paid && who(paid.recordedBy, paid.verifiedAt),
+    president: who(m.approvedBy, m.approvedAt),
+  };
+  const resend = async () => {
+    setBusy(true);
+    try {
+      const { email } = await api.post(`/admin/members/${m.id}/resend-email`);
+      registrationToast(toast, 'Registration email:', email);
+      onChange();
+    } catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
+  const view = async (p) => { try { await openSlip(p.paymentId); } catch (err) { toast.error(err); } };
+  return (
+    <div className="card">
+      <div className="card__head"><h3>Registration</h3>{canResend && isRegistering(m.status) && <button className="btn btn--sm" disabled={busy} onClick={resend}><Mail /> Resend email</button>}</div>
+      <div className="card__pad">
+        <dl className="kv" style={{ gridTemplateColumns: '140px 1fr', marginBottom: 20 }}>
+          <dt>Plan chosen</dt><dd>{r.plan ? planLabel(r.plan) : 'Not saved'}</dd>
+          <dt>Membership fee</dt><dd className="mono">{r.fee !== null ? inr(r.fee) : r.plan ? `${inr(r.plan.amount)} (fixed when the Secretary approves)` : '—'}</dd>
+        </dl>
+        <ol className="timeline">
+          {REGISTRATION_STEPS.map((s, i) => (
+            <li key={s.id} className={i === at ? 'is-next' : i < at ? 'is-latest' : undefined}>
+              <strong>{s.title}</strong>
+              <p>{(i < at || m.status === 'REJECTED') && done[s.id] ? done[s.id] : i === at ? 'Waiting' : i < at ? 'Done' : 'Not reached'}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+      {r.payments.length > 0 && (
+        <div className="table-wrap">
+          <table className="table table--stack">
+            <thead><tr><th>Payment</th><th className="right">Amount</th><th>Receipt</th><th>Status</th></tr></thead>
+            <tbody>
+              {r.payments.map((p) => {
+                const [tone, text] = PAYMENT_STATE[p.statusCode] ?? ['ink', p.status];
+                return (
+                  <tr key={p.paymentId}>
+                    <td data-label="Payment">{p.submittedAt}<span className="sub mono">{p.reference ? `UTR ${p.reference}` : 'No UTR given'}</span></td>
+                    <td data-label="Amount" className="right mono strong">{inr(p.amount)}</td>
+                    <td data-label="Receipt">{p.hasSlip ? <button type="button" className="row-link file-link" onClick={() => view(p)}><FileText size={14} /> Open</button> : '—'}</td>
+                    <td data-label="Status"><span className={`badge badge--${tone}`}>{text}</span><span className="sub">{[p.receiptNo, p.recordedBy && `by ${p.recordedBy}`, p.note].filter(Boolean).join(' · ')}</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {toVerify && <PaymentToVerify m={m} payment={toVerify} kind="payment" onDone={onChange} />}
+    </div>
+  );
+}
+
 function EditDrawer({ m, onClose, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const { areas, ready: areasReady } = usePracticeAreas();
   const save = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -127,10 +210,9 @@ function EditDrawer({ m, onClose, onSaved }) {
         <div className="field"><label htmlFor="em-m">Mobile</label><input id="em-m" name="mobile" className="input" type="tel" defaultValue={m.phone ?? ''} required /></div>
         <div className="field span-2"><label htmlFor="em-em">Email</label><input id="em-em" name="email" className="input" type="email" defaultValue={m.email ?? ''} /></div>
         <div className="field"><label htmlFor="em-c">Chamber</label><input id="em-c" name="chamber" className="input" defaultValue={m.chamberNo ?? ''} /></div>
-        <div className="field"><label htmlFor="em-a">Practice area</label><select key={areasReady ? 'ready' : 'loading'} id="em-a" name="practiceArea" className="select" defaultValue={m.area ?? ''}><option value="">—</option>{areas.map((a) => <option key={a}>{a}</option>)}{m.area && !areas.includes(m.area) && <option>{m.area}</option>}</select></div>
-        <div className="field span-2"><label htmlFor="em-f">Practice focus</label><input id="em-f" name="focus" className="input" defaultValue={m.focus ?? ''} /></div>
         <div className="field"><label htmlFor="em-b">Blood group</label><select id="em-b" name="bloodGroup" className="select" defaultValue={m.bloodGroup ?? ''}><option value="">—</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}{m.bloodGroup && !BLOOD_GROUPS.includes(m.bloodGroup) && <option>{m.bloodGroup}</option>}</select></div>
-        <div className="field"><label htmlFor="em-r">Residence</label><input id="em-r" name="residence" className="input" defaultValue={m.residence ?? ''} /></div>
+        <div className="field span-2"><label htmlFor="em-f">Practice focus</label><input id="em-f" name="focus" className="input" defaultValue={m.focus ?? ''} /></div>
+        <div className="field span-2"><label htmlFor="em-r">Residence</label><input id="em-r" name="residence" className="input" defaultValue={m.residence ?? ''} /></div>
         <div className="field span-2"><label htmlFor="em-ad">Office address</label><input id="em-ad" name="address" className="input" defaultValue={m.address ?? ''} /></div>
         <label className="check span-2"><input type="checkbox" name="lifeMember" defaultChecked={m.lifeMember} /> Life member (no monthly subscription)</label>
         <label className="check span-2"><input type="checkbox" name="afterRetirement" defaultChecked={m.afterRetirement} /> Joined the Bar after retirement (pays the After retirement fees)</label>
@@ -342,6 +424,53 @@ function DeleteMemberModal({ m, onClose, onDeleted }) {
   );
 }
 
+/** The member's photo with buttons to upload, change or remove it. */
+function MemberPhoto({ m, onChange }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const input = useRef(null);
+  const run = async (request, done) => {
+    setBusy(true);
+    try { await request(); toast(done); onChange(); } catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
+  const choose = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // so the same file can be chosen again
+    if (!file) return;
+    const problem = photoProblem(file);
+    if (problem) { toast.error(problem); return; }
+    run(() => api.post(`/admin/members/${m.id}/photo`, formData({ photo: file })), m.photo ? 'Photo changed.' : 'Photo uploaded.');
+  };
+  const remove = async () => {
+    if (!(await confirm({ message: `Remove the photo of ${adv(m.name)}?`, confirmLabel: 'Remove photo', danger: true }))) return;
+    run(() => api.del(`/admin/members/${m.id}/photo`), 'Photo removed.');
+  };
+  return (
+    <div className="member-photo">
+      <PersonPhoto name={m.name} photo={m.photo} className="member-hero__photo" />
+      <input ref={input} type="file" accept={PHOTO_ACCEPT} hidden onChange={choose} />
+      <button type="button" className="btn btn--sm" disabled={busy} onClick={() => input.current?.click()} title="JPG, PNG or WebP, up to 8 MB"><Camera /> {busy ? 'Saving…' : m.photo ? 'Change photo' : 'Upload photo'}</button>
+      {m.photo && <button type="button" className="link-btn" disabled={busy} onClick={remove}>Remove photo</button>}
+    </div>
+  );
+}
+
+const dateTime = (at) => `${fmtDate(at.slice(0, 10))}, ${at.slice(11)}`; // '2026-12-10 10:41' → 10 Dec 2026, 10:41
+const byAt = (name, at) => [name, at && dateTime(at)].filter(Boolean).join(' · ');
+
+/** One titled part of the Details card. rows: [label, value]; a falsy row is left out, an empty value shows as "—". */
+function DetailGroup({ title, rows }) {
+  return (
+    <section className="detail-group">
+      <h4>{title}</h4>
+      <dl className="kv">
+        {rows.filter(Boolean).map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value || '—'}</dd></Fragment>)}
+      </dl>
+    </section>
+  );
+}
+
 export default function MemberDetail() {
   const { id } = useParams();
   const toast = useToast();
@@ -402,6 +531,7 @@ export default function MemberDetail() {
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
   const deleted = m.status === 'ARCHIVED';
+  const registering = isRegistering(m.status);
   const canSuspend = can('members.approve') && (m.status === 'APPROVED' || m.status === 'SUSPENDED');
   const canDelete = can('members.delete') && m.role === 'ADVOCATE' && !deleted;
   const viewDoc = async () => { try { await openFile(`/admin/members/${m.id}/document`); } catch (err) { toast.error(err); } };
@@ -411,11 +541,11 @@ export default function MemberDetail() {
     <>
       <Link to="/admin/members" className="link-arrow" style={{ color: 'var(--muted)', marginBottom: 18 }}><ArrowLeft /> All members</Link>
       <div className="member-hero card">
-        <PersonPhoto name={m.name} photo={m.photo} className="member-hero__photo" />
+        {can('members.edit') && !deleted ? <MemberPhoto m={m} onChange={q.reload} /> : <PersonPhoto name={m.name} photo={m.photo} className="member-hero__photo" />}
         <div className="member-hero__info">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <span className="mono muted">{[m.barMemberId, m.enrolment].filter(Boolean).join(' · ')}</span>
-            {STATUS_BADGE[m.status] ? <StatusBadge status={STATUS_BADGE[m.status]} /> : <span className="badge badge--bad">{m.statusLabel}</span>}
+            {m.status === 'APPROVED' ? <StatusBadge status="Approved" /> : <span className={`badge badge--${registering ? 'warn' : 'bad'}`}>{m.statusLabel}</span>}
             {m.status === 'APPROVED' && !m.lifeMember && <StatusBadge status={m.duesPending ? 'Dues pending' : 'Paid'} />}
             {m.lifeMember && <span className="badge badge--gold">Life member</span>}
             {m.afterRetirement && <span className="badge badge--plain badge--ink" title="Pays the After retirement subscription fees">After retirement</span>}
@@ -440,7 +570,8 @@ export default function MemberDetail() {
 
       <div className="split" style={{ marginTop: 20 }}>
         <div className="grid">
-          <SubscriptionCard m={m} plans={plans.data} canRecord={can('subscriptions.record') && !deleted} onRecord={() => setCash(true)} />
+          {m.registration && <RegistrationCard m={m} onChange={q.reload} canVerify={can('members.verifyPayment')} canResend={['members.edit', 'members.recommend', 'members.verifyPayment', 'members.approve'].some(can)} />}
+          {!registering && <SubscriptionCard m={m} plans={plans.data} onChange={q.reload} canVerify={can('members.verifyPayment') && !deleted} canRecord={can('subscriptions.record') && !deleted} onRecord={() => setCash(true)} />}
           {can('cases.view') && <MemberCases m={m} />}
           <div className="card">
             <div className="card__head"><h3>Activity</h3></div>
@@ -449,7 +580,7 @@ export default function MemberDetail() {
                 {m.activity.map((a, i) => (
                   <li key={`${a.at}${i}`} className={i === 0 ? 'is-latest' : undefined}><time>{fmtDate(a.at.slice(0, 10))} · {a.at.slice(11)}</time><strong>{a.action}</strong><p>{a.detail}{a.user && a.user !== m.name ? ` — by ${a.user}` : ''}</p></li>
                 ))}
-                {m.approvedAt && <li><time>{fmtDate(m.approvedAt.slice(0, 10))}</time><strong>Membership approved</strong><p>{m.recommendedBy ? `Recommended by ${m.recommendedBy}. ` : ''}{m.approvedBy ? `Final approval by ${m.approvedBy}.` : ''}</p></li>}
+                {m.approvedAt && <li><time>{fmtDate(m.approvedAt.slice(0, 10))}</time><strong>Membership approved</strong><p>{m.recommendedBy ? `Approved by ${m.recommendedBy} (Secretary’s step). ` : ''}{m.approvedBy ? `Final approval by ${m.approvedBy}.` : ''}</p></li>}
                 {m.memberSinceDate && <li><time>{fmtDate(m.memberSinceDate)}</time><strong>Joined the Association</strong></li>}
                 {!m.activity.length && !m.approvedAt && !m.memberSinceDate && <li><strong>No activity recorded yet.</strong></li>}
               </ol>
@@ -459,21 +590,44 @@ export default function MemberDetail() {
         <div className="card">
           <div className="card__head"><h3>Details</h3></div>
           <div className="card__pad">
-            <dl className="kv" style={{ gridTemplateColumns: '120px 1fr' }}>
-              <dt>Mobile</dt><dd className="mono">{m.phone || '—'}</dd>
-              <dt>Email</dt><dd>{m.email || '—'}</dd>
-              <dt>Chamber</dt><dd>{m.chamber || '—'}</dd>
-              {m.address && <><dt>Office</dt><dd>{m.address}</dd></>}
-              <dt>Residence</dt><dd>{m.residence || '—'}</dd>
-              <dt>Blood group</dt><dd>{m.bloodGroup || '—'}</dd>
-              <dt>Membership</dt><dd><TypeBadge type={m.membership?.type} /> <span className="muted">{m.memberSinceDate ? `since ${fmtDate(m.memberSinceDate)}` : 'member-since date not set'}{m.membership?.type === 'Provisional' && m.membership.regularFrom ? ` · Regular from ${fmtDate(m.membership.regularFrom)}` : ''}</span></dd>
-              <dt>Enrolled</dt><dd>{m.enrolledYear ? `${m.enrolledYear} · ${m.experience} yrs` : '—'}</dd>
-              <dt>e-Diary</dt><dd>{m.caseCount} case{m.caseCount === 1 ? '' : 's'}</dd>
-              <dt>Directory</dt><dd>{m.showInDirectory ? <span className="badge badge--ok">Listed</span> : <span className="badge badge--ink">Hidden</span>}</dd>
-              <dt>Last sign-in</dt><dd>{m.lastLogin || 'Never'}</dd>
-              <dt>Document</dt><dd>{m.hasDocument ? <a href="#doc" onClick={(e) => { e.preventDefault(); viewDoc(); }}><FileText size={14} /> Enrolment certificate</a> : <span className="muted">Not uploaded</span>}</dd>
-              {m.rejectionReason && <><dt>Rejected</dt><dd>{m.rejectionReason}</dd></>}
-            </dl>
+            <DetailGroup title="Contact" rows={[
+              ['Mobile', m.phone && <span className="mono">{m.phone}</span>],
+              ['Email', m.email],
+              ['Chamber', m.chamber],
+              ['Office address', m.address],
+              ['Residence', m.residence],
+            ]} />
+            <DetailGroup title="Personal and practice" rows={[
+              ['Full name', adv(m.name)],
+              ['Blood group', m.bloodGroup],
+              ['Practice area', m.area],
+              ['Practice focus', m.focus],
+              ['Languages', m.languages?.join(', ')],
+            ]} />
+            <DetailGroup title="Enrolment" rows={[
+              ['Enrolment no.', m.enrolment && <span className="mono">{m.enrolment}</span>],
+              ['Enrolled', m.enrolledYear && `${m.enrolledYear} · ${m.experience} yrs`],
+              ['Document', m.hasDocument ? <a href="#doc" className="file-link" onClick={(e) => { e.preventDefault(); viewDoc(); }}><FileText size={14} /> Enrolment certificate</a> : <span className="muted">Not uploaded</span>],
+            ]} />
+            <DetailGroup title="Membership" rows={[
+              ['Bar member ID', m.barMemberId && <span className="mono">{m.barMemberId}</span>],
+              ['Status', m.statusLabel],
+              ['Membership', <><TypeBadge type={m.membership?.type} /> <span className="muted">{m.memberSinceDate ? `since ${fmtDate(m.memberSinceDate)}` : 'Member-since date not set'}{m.membership?.type === 'Provisional' && m.membership.regularFrom ? ` · Regular from ${fmtDate(m.membership.regularFrom)}` : ''}</span></>],
+              ['Fee category', m.lifeMember ? 'None (life member)' : m.feeCategoryLabel],
+              ['Life member', m.lifeMember ? 'Yes' : 'No'],
+              ['After retirement', m.afterRetirement ? 'Yes' : 'No'],
+              ['Secretary approval', byAt(m.recommendedBy, m.recommendedAt)],
+              ['Final approval', byAt(m.approvedBy, m.approvedAt)],
+              m.rejectionReason && ['Rejected', m.rejectionReason],
+            ]} />
+            <DetailGroup title="Account" rows={[
+              m.role !== 'ADVOCATE' && ['Role', m.roleLabel],
+              m.username && ['Admin login', <span className="mono">{m.username}</span>],
+              ['Last sign-in', m.lastLogin ? dateTime(m.lastLogin) : 'Never'],
+              ['Record added', m.submitted && dateTime(m.submitted)],
+              ['e-Directory', m.showInDirectory ? <span className="badge badge--ok">Listed</span> : <span className="badge badge--ink">Hidden</span>],
+              ['e-Diary', `${m.caseCount} case${m.caseCount === 1 ? '' : 's'}`],
+            ]} />
             {(canSuspend || canDelete) && (
               <>
                 <hr className="divider" />
@@ -485,8 +639,8 @@ export default function MemberDetail() {
                 </div>
               </>
             )}
-            {(m.status === 'PENDING' || m.status === 'RECOMMENDED') && (
-              <><hr className="divider" /><p className="muted" style={{ margin: 0 }}>{m.statusLabel}. Approve or reject it from the <Link to="/admin/members">approval queue</Link>.</p></>
+            {registering && !(m.status === 'PAYMENT_SUBMITTED' && can('members.verifyPayment')) && (
+              <><hr className="divider" /><p className="muted" style={{ margin: 0 }}>{m.statusLabel}. Approve or reject it from <Link to="/admin/members">New registrations</Link>.</p></>
             )}
           </div>
         </div>

@@ -100,7 +100,7 @@ function AccountForm({ m, onSaved }) {
           {m.enrolment && (
             <div className="card card__pad">
               <h4>Member profile</h4>
-              <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Your chamber, practice area and e-Directory listing are in your e-Diary.</p>
+              <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Your chamber and e-Directory listing are in your e-Diary.</p>
               <Link to="/diary/profile" className="btn"><BookOpen /> Open My Profile</Link>
             </div>
           )}

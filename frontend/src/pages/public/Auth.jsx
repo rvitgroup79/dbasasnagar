@@ -67,6 +67,7 @@ export function Login() {
   const [resetKey, setResetKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [registration, setRegistration] = useState(null); // not approved yet: the link to their registration page
   const next = safeNext(params.get('next'));
   // A different tab is a different kind of account: its fields start empty (key={role}
   // on them below). The robot check stays ticked.
@@ -74,6 +75,7 @@ export function Login() {
     if (r === role) return;
     setRole(r);
     setError('');
+    setRegistration(null);
   };
 
   if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
@@ -84,6 +86,7 @@ export function Login() {
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError('');
+    setRegistration(null);
     try {
       // The server refuses an account that doesn't belong to the chosen tab.
       const res = await login({ identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: token === 'unavailable' ? undefined : token, as: role });
@@ -91,6 +94,7 @@ export function Login() {
       nav(next && (!next.startsWith('/admin') || res.user.isAdmin) ? next : res.redirect, { replace: true });
     } catch (err) {
       setError(err.message);
+      setRegistration(safeNext(err.details?.registration));
       setResetKey((k) => k + 1);
     } finally {
       setBusy(false);
@@ -129,7 +133,7 @@ export function Login() {
 
             <Recaptcha onChange={setToken} resetKey={resetKey} />
 
-            {error && <div className="note" role="alert"><Info /><span>{error}</span></div>}
+            {error && <div className="note" role="alert"><Info /><span>{error}{registration && <> <Link to={registration}>See your registration</Link></>}</span></div>}
 
             <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={!token || busy}>
               <LogIn /> {busy ? 'Signing in…' : `Sign in to ${role === 'admin' ? 'admin panel' : 'Advocate Diary'}`}
@@ -148,7 +152,7 @@ export function Login() {
 
 // Registration fields in form order (names match the API, plus the repeat password).
 // In page order: the first one with a problem gets the cursor.
-const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'mobile', 'email', 'password', 'password2', 'document', 'captcha', 'confirm'];
+const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'mobile', 'email', 'password', 'password2', 'document', 'planId', 'captcha', 'confirm'];
 
 // The same rules as the API (backend/src/routes/auth.js, registerSchema), checked here
 // first so every problem shows under its own field at once. → { field: message }
@@ -279,12 +283,12 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
         email: f.get('email'),
         password: f.get('password'),
         chamber: f.get('chamber'),
-        afterRetirement: feeGroup?.id === 'RETIRED', // chose the After retirement fees
+        planId: plans.some((p) => p.id === plan) ? plan : undefined, // the membership fee they will be asked to pay
         recaptchaToken: token === 'unavailable' ? undefined : token,
         document: file,
       }));
       toast(res.message);
-      nav('/login');
+      nav(res.registration); // their own registration page: the next steps, and later the payment
     } catch (err) {
       // Field problems go under their fields; anything else (duplicate enrolment no., captcha) above the button.
       const details = err.details ?? [];
@@ -326,7 +330,7 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
           {errorFor('document')}
         </div>
         {feeGroup && (
-          <div className="field span-2">
+          <div className="field span-2" id="r-planId">
             <span className="field__label" id="r-plan-label">Subscription plan{feeGroups.length === 1 && ` · ${feeGroup.label}`}</span>
             {/* The fee categories a new member can have (Existing members start two years after "member since"). */}
             {feeGroups.length > 1 && (
@@ -340,7 +344,7 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
               <p className="field__hint fee-tabs__hint">{feeGroup.hint}</p>
               <div className="plan-grid" role="group" aria-labelledby="r-plan-label">
                 {plans.map((p) => (
-                  <button type="button" key={p.id} className="plan" aria-pressed={plan === p.id} onClick={() => setPlan(p.id)}>
+                  <button type="button" key={p.id} className="plan" aria-pressed={plan === p.id} onClick={() => { setPlan(p.id); clearErrors(['planId']); }}>
                     {p.featured && <span className="badge badge--sandstone badge--plain">Best value</span>}
                     <span className="plan__name">{p.name}</span>
                     <span className="plan__price">{inr(p.amount)}<small> / {p.period}</small></span>
@@ -351,8 +355,9 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
             </div>
             <span className="field__hint">
               {feeGroups.length > 1 && 'New members pay the Provisional period fees for the first two years from “member since”. Choose After retirement if you joined the Bar after retiring from service. '}
-              You pay from your e-Diary after your account is approved.
+              This is your membership fee. After the Secretary approves your registration, we email you how to pay it.
             </span>
+            {errorFor('planId')}
           </div>
         )}
         <div className="field span-2" id="r-captcha"><Recaptcha onChange={onCaptcha} resetKey={resetKey} />{errorFor('captcha')}</div>
@@ -370,13 +375,13 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
 export function Register() {
   return (
     <div className="auth">
-      <Visual quote="One registration gives you the case diary, the directory listing and the Bar's WhatsApp notices." by="Membership is verified against the Bar Council enrolment register." />
+      <Visual quote="One registration gives you the case diary, the directory listing and the Bar's notices." by="Membership is verified against the Bar Council enrolment register." />
       <main className="auth__panel">
         <div className="auth__box auth__box--wide">
           <div className="auth__mobile-brand"><Brand large /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Register as a member</h1>
-          <p>The Secretary checks every registration, and the President gives the final approval. You can sign in once it is approved.</p>
+          <p>The Secretary checks your registration, then you pay the membership fee and the President gives the final approval. You can sign in after that.</p>
           <RegisterForm />
           <p className="auth__switch">Already registered? <Link to="/login">Sign in</Link></p>
         </div>

@@ -36,6 +36,7 @@ const NAV = {
       {
         label: 'Association',
         items: [
+          { to: '/diary/accounts', label: 'Income & Expenses', icon: Wallet, member: true },
           { to: '/notices', label: 'Notices', icon: Megaphone },
           { to: '/calendar', label: 'Court Holidays', icon: CalendarDays },
           { to: '/resources', label: 'Legal Links', icon: Globe },
@@ -104,17 +105,17 @@ function NoAccess({ diary }) {
       <Lock />
       <h2 style={{ margin: '0 0 8px', color: 'var(--ink)' }}>{diary ? 'Only for Bar members' : 'Not available for your role'}</h2>
       <p style={{ margin: '0 0 16px' }}>{diary
-        ? 'Subscriptions and the member profile are for advocates with an enrolment no. Your Bar office login has none.'
+        ? 'This page is for advocates with an enrolment no. Your Bar office login has none.'
         : 'Ask the President if you need access to this page.'}</p>
       <Link className="btn btn--sm" to={diary ? '/diary' : '/admin'}>{diary ? 'Back to diary home' : 'Back to admin home'}</Link>
     </div>
   );
 }
 
-/** Small counters next to menu items: today's cases / registrations waiting / new contact messages. */
+/** Small counters next to menu items: today's cases / registrations waiting for this role / new contact messages. */
 function usePills(role, can) {
   const diary = useApi(role === 'advocate' ? '/diary/overview' : null);
-  const queue = useApi(role === 'admin' && can('members.view') ? '/admin/members?status=queue&pageSize=1' : null);
+  const queue = useApi(role === 'admin' && can('members.view') ? '/admin/members?status=todo&pageSize=1' : null);
   const messages = useApi(role === 'admin' && can('contact.view') ? '/contact?status=open&pageSize=1' : null);
   // The Contact Messages page fires this after marking a message handled.
   const reloadMessages = messages.reload;
@@ -122,6 +123,12 @@ function usePills(role, can) {
     window.addEventListener('dba:messages-changed', reloadMessages);
     return () => window.removeEventListener('dba:messages-changed', reloadMessages);
   }, [reloadMessages]);
+  // The Members pages fire this after a new registration moves on a step.
+  const reloadQueue = queue.reload;
+  useEffect(() => {
+    window.addEventListener('dba:queue-changed', reloadQueue);
+    return () => window.removeEventListener('dba:queue-changed', reloadQueue);
+  }, [reloadQueue]);
   return {
     today: diary.data?.counts?.today || null,
     queue: queue.data?.total || null,
@@ -151,7 +158,7 @@ export default function AppLayout({ role }) {
     .map((g) => ({ ...g, items: g.items.filter(shown) }))
     .filter((g) => g.items.length);
   const allItems = cfg.groups.flatMap((g) => g.items);
-  const current = allItems.filter((i) => pathname === i.to || (!i.end && pathname.startsWith(i.to))).pop();
+  const current = allItems.filter((i) => pathname === i.to || (!i.end && pathname.startsWith(`${i.to}/`))).pop();
   const blocked = current && !shown(current);
 
   const meta = role === 'admin' || officeOnly

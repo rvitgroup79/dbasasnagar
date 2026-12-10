@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Check, CreditCard, Download, IndianRupee, MessageCircle, Plus, Save, Search, ShieldCheck, Users, X } from 'lucide-react';
+import { Check, CreditCard, Download, FileText, IndianRupee, Mail, Plus, Save, Search, ShieldCheck, Users, X } from 'lucide-react';
 import { RecordPayment } from './MemberDetail';
+import { RejectModal, openSlip, registrationToast } from './Members';
 import { api, download, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
@@ -15,9 +16,17 @@ function useDebounced(value, ms = 300) {
   return v;
 }
 
-/** UPI payments members submitted with a UTR — confirm against the bank statement. */
+/**
+ * Payments members submitted — confirm against the bank statement. A new member's membership fee (forRegistration)
+ * and the renewal of an expired membership (forRenewal) are verified by the Treasurer; rejecting them needs a
+ * reason, which is emailed to the member.
+ */
+const byTreasurer = (p) => p.forRegistration || p.forRenewal;
 function VerifyQueue({ onChange }) {
   const toast = useToast();
+  const { can } = useAuth();
+  const mayDecide = (p) => can(byTreasurer(p) ? 'members.verifyPayment' : 'subscriptions.record');
+  const viewSlip = async (p) => { try { await openSlip(p.paymentId); } catch (err) { toast.error(err); } };
   const q = useApi('/admin/subscriptions/payments?status=SUBMITTED&pageSize=100');
   const [busy, setBusy] = useState(null);
   const [rejecting, setRejecting] = useState(null);
@@ -27,7 +36,9 @@ function VerifyQueue({ onChange }) {
     setBusy(p.paymentId);
     try {
       const r = await api.post(`/admin/subscriptions/payments/${p.paymentId}/verify`, { approve, note: why || undefined });
-      toast(approve ? `Payment confirmed — receipt ${r.receiptNo}.` : 'Payment marked as not received.');
+      const next = p.forRegistration ? ' Sent to the President for final approval.' : p.forRenewal ? ` Membership renewed for ${r.period}.` : '';
+      const done = approve ? `Payment confirmed — receipt ${r.receiptNo}.${next}` : byTreasurer(p) ? 'Payment rejected.' : 'Payment marked as not received.';
+      registrationToast(toast, done, r.email, { canResend: !p.forRenewal }); // an email only goes out for registrations and renewals
       setRejecting(null); setNote('');
       q.reload(); onChange?.();
     } catch (err) { toast.error(err); } finally { setBusy(null); }
@@ -36,7 +47,7 @@ function VerifyQueue({ onChange }) {
   return (
     <div className="card" style={{ marginBottom: 20 }}>
       <div className="card__head">
-        <h3>UPI payments to verify {q.data?.total > 0 && <span className="badge badge--warn" style={{ marginLeft: 8 }}>{q.data.total}</span>}</h3>
+        <h3>Payments to verify {q.data?.total > 0 && <span className="badge badge--warn" style={{ marginLeft: 8 }}>{q.data.total}</span>}</h3>
         <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Match the UTR with the bank statement, then confirm.</span>
       </div>
       <Async state={q}>
@@ -48,21 +59,27 @@ function VerifyQueue({ onChange }) {
                 {d.items.map((p) => (
                   <tr key={p.paymentId}>
                     <td data-label=""><span className="strong">{p.member ? <Link to={`/admin/members/${p.member.id}`} className="row-link">{adv(p.member.name)}</Link> : '—'}</span><span className="sub mono">{fmtDate(p.date)} · {p.member?.enrolment}</span></td>
-                    <td data-label="Period">{p.period}</td>
-                    <td data-label="UTR" className="mono">{p.reference || '—'}</td>
+                    <td data-label="Period">{p.period}{p.forRegistration && <span className="sub"><span className="badge badge--plain badge--info">New member</span></span>}{p.forRenewal && <span className="sub"><span className="badge badge--plain badge--sandstone">Renewal</span></span>}</td>
+                    <td data-label="UTR"><span className="mono">{p.reference || '—'}</span>{p.method && <span className="sub">{p.method}</span>}{p.hasSlip && <span className="sub"><button type="button" className="row-link file-link" onClick={() => viewSlip(p)}><FileText size={14} /> Payment receipt</button></span>}</td>
                     <td data-label="Amount" className="right mono strong">{inr(p.amount)}</td>
                     <td data-label="" className="right" style={{ whiteSpace: 'nowrap' }}>
-                      <button className="btn btn--sm btn--ghost" disabled={busy === p.paymentId} onClick={() => { setRejecting(p); setNote(''); }}><X /> Not received</button>{' '}
-                      <button className="btn btn--sm btn--dark" disabled={busy === p.paymentId} onClick={() => verify(p, true)}><Check /> Confirm</button>
+                      {mayDecide(p) ? <>
+                        <button className="btn btn--sm btn--ghost" disabled={busy === p.paymentId} onClick={() => { setRejecting(p); setNote(''); }}><X /> {byTreasurer(p) ? 'Reject' : 'Not received'}</button>{' '}
+                        <button className="btn btn--sm btn--dark" disabled={busy === p.paymentId} onClick={() => verify(p, true)}><Check /> Confirm</button>
+                      </> : <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Waiting for the Treasurer</span>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : <div className="empty"><ShieldCheck /><p>No UPI payments waiting for verification.</p></div>)}
+        ) : <div className="empty"><ShieldCheck /><p>No payments waiting for verification.</p></div>)}
       </Async>
-      {rejecting && (
+      {rejecting && byTreasurer(rejecting) && (
+        <RejectModal kind={rejecting.forRenewal ? 'renewal' : 'payment'} who={adv(rejecting.member?.name ?? '')} subtitle={`${adv(rejecting.member?.name ?? '')} · ${inr(rejecting.amount)}`}
+          busy={busy === rejecting.paymentId} onClose={() => setRejecting(null)} onReject={(reason) => verify(rejecting, false, reason)} />
+      )}
+      {rejecting && !byTreasurer(rejecting) && (
         <Modal title="Payment not received" subtitle={`${adv(rejecting.member?.name ?? '')} · ${inr(rejecting.amount)} · UTR ${rejecting.reference}`} onClose={() => setRejecting(null)}
           footer={<><button className="btn" onClick={() => setRejecting(null)}>Cancel</button><button className="btn btn--primary" disabled={busy === rejecting.paymentId} onClick={() => verify(rejecting, false, note)}><X /> Mark not received</button></>}>
           <div className="field"><label htmlFor="vr-n">Note (optional)</label><input id="vr-n" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. UTR not found in bank statement" /></div>
@@ -184,9 +201,9 @@ export default function Subscriptions() {
 
   return (
     <>
-      <AppHead title="Subscription Fees" sub="Fee settings, collections, UPI verification and pending dues."
+      <AppHead title="Subscription Fees" sub="Fee settings, collections, payments to verify and pending dues."
         actions={<>
-          {can('notices.post') && s && <Link to="/admin/announcements" className="btn btn--whatsapp"><MessageCircle /> Remind {s.duesPending} pending</Link>}
+          {can('notices.post') && s && <Link to="/admin/announcements" className="btn"><Mail /> Remind {s.duesPending} pending</Link>}
           {canView && <button className="btn" onClick={exportXlsx} disabled={exporting}><Download /> Export Excel</button>}
           {can('subscriptions.record') && <button className="btn btn--primary" onClick={() => setRecording(true)}><Plus /> Record cash payment</button>}
         </>} />
@@ -197,14 +214,14 @@ export default function Subscriptions() {
             <div className="grid grid-4" style={{ marginBottom: 20 }}>
               <Stat icon={IndianRupee} label={`Collected — ${monthName}`} value={inr(d.collectedThisMonth)} foot={`${d.paymentsThisMonth} payments this month`} />
               <Stat icon={Users} label="Paid members" value={d.paidUp.toLocaleString('en-IN')} foot={`of ${d.members} registered`} />
-              <Stat icon={ShieldCheck} label="UPI to verify" value={d.awaitingVerification} foot="submitted with a UTR" />
+              <Stat icon={ShieldCheck} label="To verify" value={d.awaitingVerification} foot="payments sent by members" />
               <Stat icon={CreditCard} label="Dues pending" value={d.duesPending.toLocaleString('en-IN')} foot="no paid period covering today" />
             </div>
           )}
         </Async>
       )}
 
-      {can('subscriptions.record') && <VerifyQueue onChange={refresh} />}
+      {(can('subscriptions.record') || can('members.verifyPayment')) && <VerifyQueue onChange={refresh} />}
 
       <div className="split">
         <div className="card">

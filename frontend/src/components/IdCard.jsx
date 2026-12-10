@@ -109,7 +109,7 @@ export function IdCardModal({ m, onClose }) {
   };
 
   const notes = [
-    !m.photo && 'No photo yet: the member can add one in My Profile, or a passport photo can be pasted on the printed card.',
+    !m.photo && 'No photo yet: use “Upload photo” on this page, or paste a passport photo on the printed card.',
     m.duesPending && `Subscription dues are pending (${m.paidUntil ? `paid until ${fmtDate(m.paidUntil)}` : 'never paid'}).`,
     !m.showInDirectory && 'Hidden from the e-Directory, so the card has no QR code to verify it.',
   ].filter(Boolean);

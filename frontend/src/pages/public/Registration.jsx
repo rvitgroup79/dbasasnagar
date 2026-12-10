@@ -1,0 +1,160 @@
+// A new member's own registration page (/registration/:token), opened from the link in their emails or right
+// after registering: where the registration is, paying the membership fee by UPI QR code, and uploading the
+// payment receipt. They can't sign in until the President's final approval, so the link stands in for a session.
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { Check, CircleCheck, Hourglass, Info, LogIn, Phone, Send, Smartphone } from 'lucide-react';
+import { api, formData, useApi } from '../../lib/api';
+import { inr } from '../../lib/dates';
+import { adv } from '../../lib/format';
+import { useOffice } from '../../lib/office';
+import { REGISTRATION_STEPS, planLabel, stepIndex } from '../../lib/registration';
+import { Loading, PageHero, useToast } from '../../components/ui';
+import SlipField, { slipProblem } from '../../components/SlipField';
+import UpiQr from '../../components/UpiQr';
+
+/** The Bar office's reason, ending in one full stop. */
+const sentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
+
+function Steps({ status }) {
+  const at = stepIndex(status);
+  const steps = [{ id: 'registered', title: 'Registered' }, ...REGISTRATION_STEPS];
+  return (
+    <ol className="regsteps" aria-label="Registration steps">
+      {steps.map((s, i) => {
+        const state = i <= at ? 'done' : i === at + 1 ? 'now' : 'todo'; // i = 0 is "Registered", so step `at` is at i = at + 1
+        return (
+          <li key={s.id} className={`is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+            <span className="regsteps__dot" aria-hidden="true">{state === 'done' ? <Check /> : i + 1}</span>
+            <span>{s.title}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Pay by QR code, then upload the receipt. */
+function PayCard({ token, reg, onSent }) {
+  const toast = useToast();
+  const [file, setFile] = useState(null);
+  const [utr, setUtr] = useState('');
+  const [errors, setErrors] = useState({}); // { slip, utr }
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const ref = utr.replace(/\s+/g, '');
+    const errs = {};
+    if (slipProblem(file)) errs.slip = slipProblem(file);
+    if (ref && !/^[A-Za-z0-9]{8,30}$/.test(ref)) errs.utr = 'Enter the UTR as shown in your UPI app, or leave it empty.';
+    setErrors(errs);
+    setError('');
+    if (Object.keys(errs).length) return;
+    setBusy(true);
+    try {
+      const next = await api.post(`/registration/${token}/payment`, formData({ slip: file, utr: ref }));
+      toast('Payment receipt sent. The Treasurer will verify it.');
+      onSent(next);
+    } catch (err) {
+      const details = Array.isArray(err.details) ? err.details.filter((d) => ['slip', 'utr'].includes(d?.field)) : [];
+      if (details.length) setErrors(Object.fromEntries(details.map((d) => [d.field, d.message])));
+      else setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card regpay">
+      {reg.payment?.reason && (
+        <div className="note" role="alert"><Info /><span><b>Your last payment could not be verified:</b> {sentence(reg.payment.reason)} If you have already paid, upload a clear receipt again. If not, pay with the QR code below.</span></div>
+      )}
+      <div className="regpay__grid">
+        <section>
+          <h3>1. Pay {inr(reg.fee)}</h3>
+          <dl className="kv regpay__kv">
+            <dt>Plan</dt><dd>{planLabel(reg.plan)}</dd>
+            <dt>Membership fee</dt><dd className="strong">{inr(reg.fee)}</dd>
+            {reg.upi && <><dt>Pay to</dt><dd>{reg.upi.payeeName}</dd></>}
+          </dl>
+          {reg.upi ? (
+            <>
+              <UpiQr link={reg.upi.link} upiId={reg.upi.upiId} amount={reg.fee} />
+              <a className="btn btn--sm regpay__app" href={reg.upi.link}><Smartphone /> Open UPI app (on this phone)</a>
+            </>
+          ) : <div className="note"><Info /><span>Online payment is not available right now. Please contact the Bar office.</span></div>}
+        </section>
+        <form onSubmit={submit} noValidate>
+          <h3>2. Upload your payment receipt</h3>
+          <SlipField id="rp-slip" file={file} error={errors.slip} onChange={(f) => { setFile(f); setErrors((x) => ({ ...x, slip: undefined })); }} />
+          <div className="field">
+            <label htmlFor="rp-utr">UTR / UPI reference no. (optional)</label>
+            <input id="rp-utr" className="input mono" value={utr} maxLength={40} autoComplete="off" placeholder="12-digit number in your UPI app" aria-invalid={errors.utr ? true : undefined}
+              onChange={(e) => { setUtr(e.target.value); setErrors((x) => ({ ...x, utr: undefined })); }} />
+            {errors.utr ? <span className="field__error">{errors.utr}</span> : <span className="field__hint">Helps the Treasurer find your payment faster.</span>}
+          </div>
+          {error && <div className="note" role="alert"><Info /><span>{error}</span></div>}
+          <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={busy}><Send /> {busy ? 'Sending…' : 'Submit payment receipt'}</button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/** What is happening now, and whether the member has anything to do. */
+function StatusCard({ reg }) {
+  const { phone, phoneHref } = useOffice();
+  const paid = reg.payment && `${inr(reg.payment.amount)}${reg.payment.reference ? ` · UTR ${reg.payment.reference}` : ''}`;
+  const [Icon, title, text] = {
+    PENDING: [Hourglass, 'Waiting for the Secretary’s approval', `There is nothing to pay or do yet. After the Secretary approves your registration, we will email ${reg.email} how to pay the membership fee.`],
+    PAYMENT_SUBMITTED: [Hourglass, 'Payment submitted, pending verification', `We have your receipt (${paid}). The Treasurer will check it, and we will email you the result.`],
+    PAYMENT_VERIFIED: [CircleCheck, 'Payment verified', `The Treasurer has verified your payment${reg.payment?.receiptNo ? ` (receipt ${reg.payment.receiptNo})` : ''}. Your registration is now with the President for the final approval.`],
+    APPROVED: [CircleCheck, 'Your membership is confirmed', 'The Secretary, the Treasurer and the President have all approved. Your account is active: sign in with your enrolment number and the password you chose.'],
+    REJECTED: [Info, 'Your registration was not approved', `${reg.rejectionReason ? `Reason: ${sentence(reg.rejectionReason)} ` : ''}Please contact the Bar office if you have questions.`],
+    AWAITING_PAYMENT: [Hourglass, 'Membership fee', 'We will email you how to pay the membership fee.'], // not asked to pay yet (no fee set)
+  }[reg.status];
+  return (
+    <div className={`card regstatus regstatus--${reg.status.toLowerCase()}`}>
+      <Icon className="regstatus__icon" aria-hidden="true" />
+      <div>
+        <h2>{title}</h2>
+        <p>{text}</p>
+        {reg.status === 'APPROVED' && <Link className="btn btn--primary" to="/login"><LogIn /> Sign in</Link>}
+        {reg.status === 'REJECTED' && phone && <a className="btn" href={phoneHref}><Phone /> {phone}</a>}
+      </div>
+    </div>
+  );
+}
+
+export default function Registration() {
+  const { token } = useParams();
+  const q = useApi(`/registration/${token}`);
+  const reg = q.data;
+  const toPay = reg?.status === 'AWAITING_PAYMENT' && reg.fee !== null;
+
+  return (
+    <>
+      <meta name="robots" content="noindex" />
+      <PageHero
+        crumbs={[{ label: 'Your registration' }]}
+        eyebrow="Membership"
+        title="Your registration"
+        lede={reg ? `${adv(reg.name)} · Member ID ${reg.barMemberId} · Enrolment no. ${reg.enrolment}` : undefined}
+      />
+      <section className="section--tight">
+        <div className="wrap reg">
+          {q.error && !reg ? (
+            <div className="card empty"><p>{q.error.message}</p><Link className="btn" to="/contact">Contact the Bar office</Link></div>
+          ) : !reg ? <Loading /> : (
+            <>
+              {reg.status !== 'REJECTED' && <Steps status={reg.status} />}
+              {toPay ? <PayCard token={token} reg={reg} onSent={q.setData} /> : <StatusCard reg={reg} />}
+              {reg.status !== 'APPROVED' && reg.status !== 'REJECTED' && <p className="payinfo__more">You can sign in after the President’s final approval. Keep the link in our email to come back to this page.</p>}
+            </>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

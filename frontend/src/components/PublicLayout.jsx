@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
   BookOpen, CalendarDays, ChevronDown, ChevronRight, Clock, Download, Globe, Home,
-  Image, Landmark, Mail, MapPin, Megaphone, Menu, MessageSquareQuote, Phone, Users, UserRound, X, Briefcase,
+  Image, Landmark, Mail, MapPin, Megaphone, Menu, MessageCircle, MessageSquareQuote, Phone, Users, UserRound, X, Briefcase,
   History, ScrollText, Building2, Newspaper, Gavel, Scale, ExternalLink, IndianRupee, ShieldCheck, CreditCard,
 } from 'lucide-react';
 import Brand from './Brand';
@@ -25,8 +25,8 @@ export const PUBLIC_NAV = [
   {
     label: 'Services', icon: Briefcase,
     children: [
-      { to: '/membership-fees', label: 'Online Membership Forms', icon: IndianRupee, desc: 'Register and pay your subscription' },
-      { to: '/online-payment', label: 'Online Subscription Fees', icon: CreditCard, desc: 'Ways to pay, court fee portals' },
+      { to: '/membership-fees', label: 'Online Membership Forms', icon: IndianRupee, desc: 'Register as a new member' },
+      { to: '/online-payment', label: 'Online Subscription Fees', icon: CreditCard, desc: 'Renew an expired membership' },
       { to: '/forms', label: 'Forms', icon: Download, desc: 'Vakalatnama, affidavits and more' },
     ],
   },
@@ -200,7 +200,7 @@ function BottomBar({ onMenu }) {
 function Footer() {
   const year = new Date().getFullYear();
   const { user } = useAuth();
-  const { addressLines, phone, phoneHref, email, hours } = useOffice();
+  const { addressLines, phone, phoneHref, email, hours, channelUrl } = useOffice();
   return (
     <footer className="site-footer jaali-bg">
       {/* Band 2: links */}
@@ -249,6 +249,7 @@ function Footer() {
             {addressLines.length > 0 && <li><MapPin /><span>{addressLines.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{l}</Fragment>)}</span></li>}
             {phone && <li><Phone /><a href={phoneHref}>{phone}</a></li>}
             {email && <li><Mail /><a href={`mailto:${email}`}>{email}</a></li>}
+            {channelUrl && <li><MessageCircle /><a href={channelUrl} target="_blank" rel="noreferrer">Follow our WhatsApp Channel ↗</a></li>}
           </ul>
           {hours.length > 0 && (
             <table className="footer-hours">

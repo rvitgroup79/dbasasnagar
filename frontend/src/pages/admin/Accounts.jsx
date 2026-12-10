@@ -6,7 +6,12 @@ import { useAuth } from '../../lib/auth';
 import { AppHead, Async, Drawer, Modal, useConfirm, useToast } from '../../components/ui';
 import { Legend, MonthBars } from './Dashboard';
 
-const TEMPLATE_COLS = ['Date (DD-MM-YYYY)', 'Head', 'Particulars', 'Amount', 'Mode', 'Voucher No.'];
+const TEMPLATE_COLS = ['Date (DD-MM-YYYY)', 'Head', 'Particulars', 'Amount', 'Mode', 'Voucher No.', 'Cash part (only for UPI/Cash)'];
+/** A mode that is cash and bank together, like "UPI/Cash": the same rule as the API (backend lib/ledger.js). */
+const bothWays = (mode) => /\b(cash|hand)\b/i.test(mode) && /\b(upi|bank|cheque|check|online|card|transfer|neft|rtgs|imps|draft|dd)\b/i.test(mode);
+/** The modes to choose from in the entry form. Any other mode already used (from an uploaded sheet) is added to the list. */
+const MODES = ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Demand draft', 'Card', 'Online', 'UPI/Cash'];
+const NEW_HEAD = '+new'; // the last choice in the Head list: type a head that isn't there yet
 const kindLabel = (k) => (k === 'income' ? 'income' : 'expenditure');
 
 /** Financial years to offer: the current one and the four before it. */
@@ -97,29 +102,62 @@ function UploadDialog({ kind, onClose, onDone }) {
 function EntryDrawer({ entry, heads, onClose, onSaved }) {
   const toast = useToast();
   const [kind, setKind] = useState(entry?.kind ?? 'income');
+  const [amount, setAmount] = useState(entry?.amount ?? '');
+  const [head, setHead] = useState(entry?.head ?? '');
+  const [newHead, setNewHead] = useState('');
+  const [mode, setMode] = useState(entry?.mode ?? '');
+  const [cash, setCash] = useState(entry?.cashAmount ?? '');
   const [busy, setBusy] = useState(false);
+  const bank = cash === '' ? null : Number(amount) - Number(cash); // the rest of an entry paid both ways
+  // The entry's own head and mode are always in the lists, even before the lists have loaded.
+  const headList = [...new Set([...(heads?.[kind] ?? []), ...(entry?.head && entry.kind === kind ? [entry.head] : [])])];
+  const modeList = [...new Set([...MODES, ...(heads?.modes ?? []), ...(entry?.mode ? [entry.mode] : [])])];
+  const chosen = head === NEW_HEAD || headList.includes(head) ? head : ''; // Income and Expenditure have different heads
   const save = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
+    const typed = newHead.trim();
     setBusy(true);
     try {
-      const body = { ...f, kind, amount: Number(f.amount) };
+      // A typed head that is already in the list ("donations") is saved as the one in the list.
+      const headOut = chosen === NEW_HEAD ? headList.find((h) => h.toLowerCase() === typed.toLowerCase()) ?? typed : chosen;
+      const body = { ...f, kind, head: headOut, amount: Number(f.amount) };
       if (entry) await api.patch(`/admin/accounts/${entry.id}`, body); else await api.post('/admin/accounts', body);
       toast(entry ? 'Entry updated.' : 'Entry added.');
       onSaved();
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
-  const list = heads?.[kind] ?? [];
   return (
     <Drawer title={entry ? 'Edit entry' : 'Add entry'} subtitle="A single income or expenditure entry" onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="entry-form" type="submit" disabled={busy}><Save /> Save</button></>}>
       <form id="entry-form" className="form-grid" onSubmit={save}>
         <div className="field"><label htmlFor="en-k">Type</label><select id="en-k" className="select" value={kind} onChange={(e) => setKind(e.target.value)}><option value="income">Income</option><option value="expense">Expenditure</option></select></div>
         <div className="field"><label htmlFor="en-d">Date</label><input id="en-d" name="date" className="input" type="date" defaultValue={entry?.date ?? iso(today())} required /></div>
-        <div className="field span-2"><label htmlFor="en-h">Head</label><input id="en-h" name="head" className="input" list="en-heads" defaultValue={entry?.head ?? ''} required /><datalist id="en-heads">{list.map((h) => <option key={h} value={h} />)}</datalist></div>
+        <div className="field span-2"><label htmlFor="en-h">Head</label>
+          <select id="en-h" className="select" value={chosen} onChange={(e) => setHead(e.target.value)} required>
+            <option value="" disabled>Choose a head</option>
+            {headList.map((h) => <option key={h} value={h}>{h}</option>)}
+            <option value={NEW_HEAD}>+ Add a new head…</option>
+          </select>
+        </div>
+        {chosen === NEW_HEAD && (
+          <div className="field span-2"><label htmlFor="en-nh">New head</label><input id="en-nh" className="input" value={newHead} onChange={(e) => setNewHead(e.target.value)} maxLength={80} pattern=".*\S.*" title="Type the name of the head" autoFocus required />
+            <span className="field__hint">It will be in the {kind === 'income' ? 'Income' : 'Expenditure'} list from the next entry.</span>
+          </div>
+        )}
         <div className="field span-2"><label htmlFor="en-p">Particulars</label><input id="en-p" name="particulars" className="input" defaultValue={entry?.particulars ?? ''} /></div>
-        <div className="field"><label htmlFor="en-a">Amount (₹)</label><input id="en-a" name="amount" className="input mono" type="number" min="1" defaultValue={entry?.amount ?? ''} required /></div>
-        <div className="field"><label htmlFor="en-m">Mode</label><input id="en-m" name="mode" className="input" list="en-modes" defaultValue={entry?.mode ?? ''} /><datalist id="en-modes">{(heads?.modes ?? []).map((m) => <option key={m} value={m} />)}</datalist></div>
+        <div className="field"><label htmlFor="en-a">Amount (₹)</label><input id="en-a" name="amount" className="input mono" type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} required /></div>
+        <div className="field"><label htmlFor="en-m">Mode</label>
+          <select id="en-m" name="mode" className="select" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="">Choose a mode</option>
+            {modeList.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </div>
+        {bothWays(mode) && (
+          <div className="field span-2"><label htmlFor="en-c">Cash part (₹)</label><input id="en-c" name="cashAmount" className="input mono" type="number" min="0" max={amount || undefined} value={cash} onChange={(e) => setCash(e.target.value)} />
+            <span className="field__hint">{bank !== null && bank >= 0 ? `Cash in hand ${inr(Number(cash))} + Bank ${inr(bank)} = ${inr(Number(amount))}` : 'How much of this amount was cash. The rest is counted as bank.'}</span>
+          </div>
+        )}
         <div className="field"><label htmlFor="en-v">Voucher no.</label><input id="en-v" name="voucher" className="input mono" defaultValue={entry?.voucher ?? ''} /></div>
       </form>
     </Drawer>
@@ -163,11 +201,31 @@ function Uploads({ canManage, onChange }) {
   );
 }
 
-export default function Accounts() {
+/**
+ * The balance as bank + cash in hand, on one line under the amount. "Not split yet": entries that don't say which
+ * (see EntryDrawer, "Cash part"), shown while there are any so that the parts always add up to the balance.
+ */
+function BalanceSplit({ t }) {
+  const n = t.unsplitCount;
+  return (
+    <dl className="balance-split">
+      <div><dt>Bank</dt><dd>{inr(t.bank)}</dd></div>
+      <div><dt>Cash in hand</dt><dd>{inr(t.cash)}</dd></div>
+      {n > 0 && <div title={`${n} ${n === 1 ? 'entry doesn’t' : 'entries don’t'} say how much was cash`}><dt>Not split yet</dt><dd>{inr(t.unsplit)}</dd></div>}
+    </dl>
+  );
+}
+
+/**
+ * Income & Expenses. Admin: the Treasurer uploads and edits, the Secretary and President view and export.
+ * `member`: the same page in the Advocate e-Diary, view only for every Bar member — whatever their role.
+ */
+export default function Accounts({ member = false }) {
   const toast = useToast();
   const confirm = useConfirm();
   const { can } = useAuth();
-  const canManage = can('accounts.manage');
+  const canManage = !member && can('accounts.manage');
+  const path = member ? '/accounts' : '/admin/accounts';
   const fys = fyOptions();
   const [fy, setFy] = useState(fys[0].value);
   const [kind, setKind] = useState('all');
@@ -185,12 +243,12 @@ export default function Accounts() {
   const [ver, setVer] = useState(0);
   const dq = useDebounced(q.trim());
 
-  const summary = useApi(`/admin/accounts/summary?fy=${fy}`);
-  const heads = useApi('/admin/accounts/heads');
+  const summary = useApi(`${path}/summary?fy=${fy}`);
+  const heads = useApi(`${path}/heads`);
   // A month or a date range overrides the financial year.
   const range = month ? { from: `${month}-01`, to: lastDay(month) } : (from || to) ? { from, to } : { fy };
   const filters = { kind: kind === 'all' ? '' : kind, head, mode, q: dq, ...range };
-  const list = useApi(`/admin/accounts${qs({ ...filters, page })}`);
+  const list = useApi(`${path}${qs({ ...filters, page })}`);
   useEffect(() => setPage(1), [fy, kind, month, head, mode, from, to, dq]);
 
   const months = summary.data?.months.map((m) => m.month) ?? [];
@@ -213,19 +271,22 @@ export default function Accounts() {
     <>
       <AppHead
         title="Income & Expenses"
-        sub={`Income and expenditure for FY ${fyLabel}. ${canManage ? 'Upload monthly sheets from Excel.' : 'View only — the Treasurer uploads the sheets.'}`}
+        sub={member ? `The Association’s income and expenditure for FY ${fyLabel}. View only.` : `Income and expenditure for FY ${fyLabel}. ${canManage ? 'Upload monthly sheets from Excel.' : 'View only — the Treasurer uploads the sheets.'}`}
         actions={<>
           {canManage && <button className="btn" onClick={() => setUpload('income')}><Upload /> Income sheet</button>}
           {canManage && <button className="btn" onClick={() => setUpload('expense')}><Upload /> Expenditure sheet</button>}
           {canManage && <button className="btn" onClick={() => setEditing({})}><Plus /> Add entry</button>}
-          <button className="btn btn--dark" onClick={exportXlsx} disabled={exporting}><Download /> Export</button>
+          {!member && <button className="btn btn--dark" onClick={exportXlsx} disabled={exporting}><Download /> Export</button>}
         </>}
       />
 
       <div className="totals">
         <div><span><i style={{ background: 'var(--glass)' }} />Income</span><b className="amount-in">{t ? inr(t.income) : '…'}</b></div>
         <div><span><i style={{ background: 'var(--sandstone)' }} />Expenditure</span><b className="amount-out">{t ? inr(t.expense) : '…'}</b></div>
-        <div><span>Balance (filtered)</span><b>{t ? inr(t.balance) : '…'}</b></div>
+        <div>
+          <span>Balance (filtered)</span><b>{t ? inr(t.balance) : '…'}</b>
+          {t && <BalanceSplit t={t} />}
+        </div>
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>
@@ -273,7 +334,10 @@ export default function Accounts() {
                         <td data-label="Voucher" className="mono">{r.voucher}</td>
                         <td data-label="Head" className="strong">{r.head}</td>
                         <td data-label="Particulars">{r.particulars}</td>
-                        <td data-label="Mode">{r.mode}</td>
+                        <td data-label="Mode">{r.mode}
+                          {r.paidBothWays && r.cashAmount !== null && <span className="sub">Cash {inr(r.cashAmount)} · Bank {inr(r.amount - r.cashAmount)}</span>}
+                          {canManage && (r.paidBothWays ? r.cashAmount === null : !r.mode) && <span className="sub" style={{ color: 'var(--bad)' }}>{r.mode ? 'Cash part missing' : 'Mode missing'}</span>}
+                        </td>
                         <td data-label="Income" className="right mono amount-in">{r.kind === 'income' ? inr(r.amount) : ''}</td>
                         <td data-label="Expenditure" className="right mono amount-out">{r.kind === 'expense' ? inr(r.amount) : ''}</td>
                         {canManage && (
@@ -303,7 +367,7 @@ export default function Accounts() {
         </Async>
       </div>
 
-      <Uploads key={ver} canManage={canManage} onChange={refresh} />
+      {!member && <Uploads key={ver} canManage={canManage} onChange={refresh} />}
 
       {upload && <UploadDialog kind={upload} onClose={() => setUpload(null)} onDone={() => { setUpload(null); refresh(); }} />}
       {editing && <EntryDrawer entry={editing.id ? editing : null} heads={heads.data} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}

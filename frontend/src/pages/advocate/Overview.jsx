@@ -5,6 +5,7 @@ import { qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { addDays, daysFrom, fmtDate, fmtLong, iso, parse, relative, today } from '../../lib/dates';
 import { plainName } from '../../lib/format';
+import FollowChannel from '../../components/FollowChannel';
 import { AppHead, Async, ErrorState, Loading, Stat, StatusBadge, useToast } from '../../components/ui';
 import CaseForm from './CaseForm';
 
@@ -25,6 +26,7 @@ export default function Overview() {
   const officeOnly = Boolean(user?.isAdmin && !user?.enrolment);
   const payQ = useApi(officeOnly ? null : '/payments/mine');
   const noticesQ = useApi('/notices?pageSize=3');
+  const siteQ = useApi('/settings/public'); // the WhatsApp Channel's link
   const holidaysQ = useApi('/holidays?upcoming=10');
   const refresh = () => { overviewQ.reload(); weekQ.reload(); };
 
@@ -152,6 +154,7 @@ export default function Overview() {
               </div>
             )}</Async>
           </div>
+          <FollowChannel url={siteQ.data?.channelUrl} />
           <div className="card">
             <div className="card__head"><h3>Next court holiday</h3><CalendarDays size={18} className="muted" /></div>
             <Async state={holidaysQ}>{() => (

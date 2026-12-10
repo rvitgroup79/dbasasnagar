@@ -9,10 +9,11 @@ import { ErrorState, Loading, PageHero } from '../../components/ui';
 import { useOffice } from '../../lib/office';
 import { site } from '../../config/site';
 import NotFound from './NotFound';
+import FollowChannel from '../../components/FollowChannel';
 import NewsTabs from '../../components/NewsTabs';
 
 export default function Notices() {
-  const { whatsapp } = useOffice();
+  const { whatsapp, channelUrl } = useOffice();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [dq, setDq] = useState('');
@@ -49,8 +50,8 @@ export default function Notices() {
         crumbs={[{ label: 'Notices & News' }]}
         eyebrow="DBA notifications"
         title="Notices & Circulars"
-        lede="Numbered notifications issued by the Bar office. Registered members also receive these on WhatsApp."
-        aside={whatsapp ? <span className="badge badge--plain" style={{ background: 'rgba(255,255,255,0.08)', color: '#C9CED4', padding: '8px 14px' }}><MessageCircle size={14} /> WhatsApp updates from {whatsapp}</span> : undefined}
+        lede="Numbered notifications issued by the Bar office."
+        aside={whatsapp ? <span className="badge badge--plain" style={{ background: 'rgba(255,255,255,0.08)', color: '#C9CED4', padding: '8px 14px' }}><MessageCircle size={14} /> Bar office on WhatsApp: {whatsapp}</span> : undefined}
       />
       <NewsTabs />
       <section className="section--tight">
@@ -92,6 +93,7 @@ export default function Notices() {
               <button className="btn btn--sm" disabled={page >= pages} onClick={() => go(page + 1)}>Next »</button>
             </nav>
           )}
+          {data && <FollowChannel url={channelUrl} className="follow-channel--page" />}
         </div>
       </section>
     </>
@@ -101,6 +103,7 @@ export default function Notices() {
 export function NoticeDetail() {
   const { id } = useParams();
   const res = useApi(`/notices/${encodeURIComponent(id)}`, { keepPrevious: false });
+  const { channelUrl } = useOffice();
   const n = res.data;
   const shown = !!n;
   // While a notice is shown, printing (the button or Ctrl+P) prints only the notice letter.
@@ -130,6 +133,7 @@ export function NoticeDetail() {
             {n.attachment && <a className="btn btn--primary" href={n.attachment} download={`${fileName}.pdf`}><FileText /> Download PDF</a>}
             <button className="btn" onClick={print}><Printer /> Print</button>
           </div>
+          <FollowChannel url={channelUrl} className="follow-channel--page" />
         </div>
       </section>
       {createPortal(<div className="notice-sheet" aria-hidden="true"><NoticeLetter n={n} /></div>, document.body)}

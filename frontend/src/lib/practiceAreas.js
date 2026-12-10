@@ -1,6 +1,5 @@
-// Practice areas for the forms (sign-up, profile, admin member forms, directory),
-// from the database: GET /api/practice-areas (PracticeArea table). Loaded once per
-// visit and shared by every form that asks for it.
+// Practice areas for the e-Directory's filter, from the database:
+// GET /api/practice-areas (PracticeArea table). Loaded once per visit.
 import { useEffect, useState } from 'react';
 import { api } from './api';
 

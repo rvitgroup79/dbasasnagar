@@ -24,8 +24,13 @@ const JOURNEYS = [
   },
   {
     title: 'An advocate joins and starts a diary',
-    text: 'Registration is verified by the Bar office before the diary is switched on.',
-    steps: [['/register', 'Register + reCAPTCHA'], ['/admin/members', 'Admin approves'], ['/login', 'Sign in'], ['/diary/payments', 'Pay subscription'], ['/diary/cases', 'Add first case']],
+    text: 'The Secretary, the Treasurer (membership fee) and the President approve every registration before the diary is switched on.',
+    steps: [['/register', 'Register + reCAPTCHA'], ['/admin/members', 'Secretary approves'], ['/membership-fees', 'Pay by QR code'], ['/admin/members', 'Treasurer and President approve'], ['/login', 'Sign in'], ['/diary/cases', 'Add first case']],
+  },
+  {
+    title: 'A member renews an expired membership',
+    text: 'No sign-in needed. The Treasurer confirms the payment before the membership is renewed.',
+    steps: [['/online-payment', 'Search, choose a plan and pay'], ['/admin/subscriptions', 'Treasurer verifies'], ['/diary/payments', 'Receipt in the e-Diary']],
   },
   {
     title: 'A morning in court',
@@ -34,7 +39,7 @@ const JOURNEYS = [
   },
   {
     title: 'The Bar office issues a notice',
-    text: 'One message reaches the numbered notice board and every registered WhatsApp number.',
+    text: 'One message goes on the numbered notice board, to members by email and on the WhatsApp Channel.',
     steps: [['/admin/announcements', 'Compose'], ['/admin/announcements', 'Preview on WhatsApp'], ['/admin/announcements', 'Send to members'], ['/notices', 'Notice board'], ['/notices/n1', 'Printable notice']],
   },
   {
@@ -124,6 +129,7 @@ export default function Sitemap() {
                     <li><Node to="/diary/calendar" icon={CalendarRange} label="My Calendar" desc="Month view of hearings" /></li>
                     <li><Node to="/diary/payments" icon={CreditCard} label="Pay Subscription" desc="Monthly / yearly, receipts" /></li>
                     <li><Node to="/diary/profile" icon={User} label="My Profile" /></li>
+                    <li><Node to="/diary/accounts" icon={Wallet} label="Income & Expenses" desc="The Association’s accounts, view only" /></li>
                   </ul>
                 </li>
               </ul>

@@ -106,13 +106,17 @@ export async function openFile(path) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+const REFRESH_MS = 2000;
+
 /**
  * Load data for a screen.
  *   const { data, loading, error, reload, setData } = useApi('/notices?tag=Courts');
  * Pass null as the path to skip loading (e.g. until an id is known).
  * Re-fetches whenever the path changes.
+ * refreshWhile(data): as long as it returns true, quietly asks again every 2 seconds (no loading
+ * state), e.g. until a notice has finished sending.
  */
-export function useApi(path, { keepPrevious = true } = {}) {
+export function useApi(path, { keepPrevious = true, refreshWhile } = {}) {
   const [state, setState] = useState({ data: undefined, loading: Boolean(path), error: null });
   const [tick, setTick] = useState(0);
 
@@ -131,6 +135,19 @@ export function useApi(path, { keepPrevious = true } = {}) {
       .catch((error) => { if (current) setState((s) => ({ ...s, loading: false, error })); });
     return () => { current = false; };
   }, [path, tick, keepPrevious]);
+
+  const unfinished = Boolean(path && !state.loading && state.data !== undefined && refreshWhile?.(state.data));
+  useEffect(() => {
+    if (!unfinished) return undefined;
+    let current = true;
+    // Each answer is a new state, which starts the next wait. A failed try keeps the data and tries again.
+    const timer = setTimeout(() => {
+      api.get(path)
+        .then((data) => { if (current) setState({ data, loading: false, error: null }); })
+        .catch(() => { if (current) setState((s) => ({ ...s })); });
+    }, REFRESH_MS);
+    return () => { current = false; clearTimeout(timer); };
+  }, [unfinished, path, state]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const setData = useCallback((fn) => setState((s) => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })), []);

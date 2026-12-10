@@ -130,7 +130,7 @@ export default function Reports() {
     <>
       <AppHead title="Reports" sub="Download registers and statements as Excel, or as PDF (opens the print window — choose “Save as PDF”)." />
       <div className="report-grid">
-        {REPORTS.filter((r) => !r.perm || can(r.perm)).map((r) => (
+        {REPORTS.filter((r) => (!r.perm || can(r.perm)) && (r.id !== 'whatsapp' || q.data?.whatsappLive)).map((r) => (
           <div key={r.id} className="card report">
             <span className="task__icon"><r.icon /></span>
             <div><strong>{r.title}</strong><p>{r.text}</p></div>

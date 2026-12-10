@@ -5,6 +5,7 @@ import { fmtDate, inr } from '../../lib/dates';
 import { useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
+import { REGISTRATION_STEPS } from '../../lib/registration';
 import { AppHead, Async, Stat } from '../../components/ui';
 
 const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleString('en-IN', { month: 'short' });
@@ -51,9 +52,11 @@ export default function Dashboard() {
         const s = d.subscriptions;
         const a = d.accounts;
         const t = d.etickets;
-        const waiting = m ? m.pendingSecretary + m.pendingPresident : 0;
+        const waiting = m ? m.pendingSecretary + m.awaitingPayment + m.pendingTreasurer + m.pendingPresident : 0; // every registration in progress
+        const mine = m ? (can('members.recommend') ? m.pendingSecretary : 0) + (can('members.verifyPayment') ? m.pendingTreasurer : 0) + (can('members.approve') ? m.pendingPresident : 0) : 0; // at this role's step
+        const approves = ['members.recommend', 'members.verifyPayment', 'members.approve'].some(can);
         const stats = [
-          m && <Stat key="m" icon={Users} label="Registered members" value={m.total.toLocaleString('en-IN')} foot={<><UserPlus /> {waiting} awaiting approval</>} />,
+          m && <Stat key="m" icon={Users} label="Registered members" value={m.total.toLocaleString('en-IN')} foot={<><UserPlus /> {waiting} new registrations</>} />,
           m && <Stat key="s" icon={CreditCard} label="Subscriptions — paid up" value={pct(m.paidUp, m.total)} foot={<>{m.paidUp} of {m.total} paid · {m.duesPending} pending</>} />,
           a && <Stat key="i" icon={TrendingUp} label="Income (FY)" value={inr(a.income)} foot={<>Financial year {a.fy}</>} />,
           a && <Stat key="e" icon={TrendingDown} label="Expenditure (FY)" value={inr(a.expense)} foot={<>Balance {inr(a.balance)}</>} />,
@@ -62,10 +65,10 @@ export default function Dashboard() {
         ].filter(Boolean).slice(0, 4);
 
         const actions = [
-          can('members.view') && ['/admin/members', UserPlus, can('members.approve') || can('members.recommend') ? 'Approve new members' : 'Members', m ? `${waiting} waiting` : 'Directory and dues'],
-          s && s.awaitingVerification > 0 && ['/admin/subscriptions', CreditCard, 'Verify UPI payments', `${s.awaitingVerification} waiting`],
+          can('members.view') && ['/admin/members', UserPlus, approves ? 'Approve new members' : 'Members', m ? (approves ? `${mine} waiting for you` : `${waiting} in progress`) : 'Directory and dues'],
+          s && s.awaitingVerification > 0 && ['/admin/subscriptions', CreditCard, 'Verify payments', `${s.awaitingVerification} waiting`],
           d.unreadMessages !== undefined && ['/admin/messages', Inbox, 'Contact messages', d.unreadMessages ? `${d.unreadMessages} new` : 'No new messages'],
-          can('notices.post') && ['/admin/announcements', Megaphone, 'Send WhatsApp notice', m ? `To all ${m.total} members` : 'Notice board and WhatsApp'],
+          can('notices.post') && ['/admin/announcements', Megaphone, 'Send a notice', 'Website, email, WhatsApp Channel'],
           can('calendar.edit') && ['/admin/events', Newspaper, 'Post news / event', 'Shows on homepage'],
           can('calendar.edit') && ['/admin/gallery', ImagePlus, 'Upload photos', 'Add to an album'],
           can('accounts.view') && ['/admin/accounts', Wallet, can('accounts.manage') ? 'Upload accounts' : 'Income & expenses', 'Income / expenditure sheet'],
@@ -121,12 +124,12 @@ export default function Dashboard() {
               <div className="grid">
                 {can('members.view') && (
                   <div className="card">
-                    <div className="card__head"><h3>Awaiting approval</h3><Link to="/admin/members" className="link-arrow">Review <ArrowRight /></Link></div>
+                    <div className="card__head"><h3>New registrations</h3><Link to="/admin/members" className="link-arrow">Review <ArrowRight /></Link></div>
                     <div className="card__pad" style={{ display: 'grid', gap: 12 }}>
                       <Async state={queue}>
                         {(q) => (q.items.length ? q.items.map((x) => (
                           <div key={x.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 'var(--fs-sm)' }}>
-                            <span>{adv(x.name)} · {x.enrolment}</span>{x.stage === 'secretary' ? <span className="badge badge--warn">Secretary</span> : <span className="badge badge--info">President</span>}
+                            <span>{adv(x.name)} · {x.enrolment}</span><span className={`badge badge--${x.stage === 'president' ? 'info' : x.stage === 'payment' ? 'ink' : 'warn'}`}>{REGISTRATION_STEPS.find((s) => s.id === x.stage)?.short}</span>
                           </div>
                         )) : <p className="muted" style={{ margin: 0, fontSize: 'var(--fs-sm)' }}>No registrations waiting.</p>)}
                       </Async>

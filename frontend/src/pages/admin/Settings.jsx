@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Building2, CheckCircle2, Clock, CreditCard, IndianRupee, Mail, MapPin, MessageCircle, Phone, Plug, RotateCcw, Save } from 'lucide-react';
+import { Link } from 'react-router';
+import { Building2, CheckCircle2, Clock, CreditCard, IndianRupee, Mail, MapPin, Megaphone, MessageCircle, Phone, Plug, RotateCcw, Save } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
+import { channelLink } from '../../lib/channel';
 import { mergeOffice, officeView } from '../../lib/office';
+import QrCode from '../../components/QrCode';
 import { AppHead, Async, useToast } from '../../components/ui';
 
-// Admin → Site Settings (President): the Bar office's contact details shown on the
-// website, the UPI details members pay to, and which server integrations are set up.
+// Admin → Site Settings (President): the Bar office's contact details and WhatsApp Channel shown on
+// the website, the UPI details members pay to, and which server integrations are set up.
 
 const OFFICE_KEYS = ['address', 'phone', 'whatsapp', 'email', 'hours'];
-const PAYMENT_KEYS = ['upiId', 'payeeName'];
-const FIELDS = [...OFFICE_KEYS, ...PAYMENT_KEYS]; // page order: the first field with a problem gets the cursor
-const MAX = { address: 300, phone: 40, whatsapp: 40, email: 120, hours: 300, upiId: 80, payeeName: 80 };
+const BANK_KEYS = ['accountNo', 'ifsc', 'bankName', 'accountName'];
+const PAYMENT_KEYS = ['upiId', 'payeeName', ...BANK_KEYS];
+const CHANNEL_KEYS = ['channelUrl'];
+const FIELDS = [...OFFICE_KEYS, ...CHANNEL_KEYS, ...PAYMENT_KEYS]; // page order: the first field with a problem gets the cursor
+const MAX = { address: 300, phone: 40, whatsapp: 40, email: 120, hours: 300, channelUrl: 500, upiId: 80, payeeName: 80, accountNo: 30, ifsc: 20, bankName: 120, accountName: 80 };
 const UPI_RE = /^[\w.-]+@[\w.-]+$/;
+const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const hasWords = (s) => /[\p{L}\p{N}]/u.test(s);
 const digitCount = (s) => s.replace(/\D/g, '').length;
@@ -30,13 +36,21 @@ function checkSettings(v) {
   if (v.whatsapp && !tooLong('whatsapp') && !phoneOk(v.whatsapp, 10)) errs.whatsapp = 'Enter a mobile number with the country code, e.g. +91 98765 43210.';
   if (v.email && !tooLong('email') && !EMAIL_RE.test(v.email)) errs.email = 'Enter a valid email address, e.g. office@example.com.';
   tooLong('hours');
+  if (v.channelUrl && !tooLong('channelUrl') && !channelLink(v.channelUrl)) errs.channelUrl = 'Enter the channel’s link, e.g. https://whatsapp.com/channel/…';
   if (v.upiId && !tooLong('upiId') && !UPI_RE.test(v.upiId)) errs.upiId = 'Enter a UPI ID like name@bank, e.g. dbasasnagar@okaxis.';
   if (!v.payeeName || !hasWords(v.payeeName)) errs.payeeName = 'Enter the payee name.'; else tooLong('payeeName');
+  if (BANK_KEYS.some((k) => v[k])) { // bank transfer: all of it, or nothing
+    if (!v.accountNo) errs.accountNo = 'Enter the account number.';
+    else if (!/^\d{9,18}$/.test(v.accountNo.replace(/\s+/g, ''))) errs.accountNo = 'Enter the account number: 9 to 18 digits.';
+    if (!v.ifsc) errs.ifsc = 'Enter the IFSC.';
+    else if (!IFSC_RE.test(v.ifsc)) errs.ifsc = 'Enter the 11-character IFSC, e.g. SBIN0001234.';
+    if (!v.bankName) errs.bankName = 'Enter the bank and branch.';
+  }
   return errs;
 }
 
 const INTEGRATIONS = [
-  { key: 'whatsapp', icon: MessageCircle, name: 'WhatsApp', via: 'Meta Cloud API', on: 'Notices can be sent on WhatsApp.', off: 'WhatsApp notices are saved but not sent.' },
+  { key: 'whatsapp', icon: MessageCircle, name: 'WhatsApp', via: 'Meta Cloud API', on: 'Notices can be sent to each member on WhatsApp (paid).', onlyOn: true }, // not used: the free WhatsApp Channel is
   { key: 'razorpay', icon: CreditCard, name: 'Online payments', via: 'Razorpay', on: 'Members can pay by card, UPI or netbanking.', off: 'Members pay by UPI QR and submit the UTR.' },
   { key: 'email', icon: Mail, name: 'Email', via: 'SMTP', on: 'Sign-in details for new members and replies to Contact messages are sent by email.', off: 'No emails are sent: no sign-in emails for new members, no replies by email.' },
 ];
@@ -55,7 +69,7 @@ function SettingsForm({ s }) {
   const toast = useToast();
   // What the website shows now: saved values, plus built-in details for fields never saved.
   // Never-saved payment details: the server's defaults (no UPI ID, the Association's name).
-  const [base, setBase] = useState(() => trimAll({ ...mergeOffice(s.office), upiId: s.payment?.upiId ?? '', payeeName: s.payment?.payeeName ?? 'District Bar Association SAS Nagar' }));
+  const [base, setBase] = useState(() => trimAll({ ...mergeOffice(s.office), ...s.channel, ...s.payment, upiId: s.payment?.upiId ?? '', payeeName: s.payment?.payeeName ?? 'District Bar Association SAS Nagar' }));
   const [v, setV] = useState(base);
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -63,7 +77,8 @@ function SettingsForm({ s }) {
   const now = trimAll(v);
   const officeDirty = changed(now, base, OFFICE_KEYS);
   const paymentDirty = changed(now, base, PAYMENT_KEYS);
-  const dirty = officeDirty || paymentDirty;
+  const channelDirty = changed(now, base, CHANNEL_KEYS);
+  const dirty = officeDirty || channelDirty || paymentDirty;
 
   // Leaving or reloading the page with unsaved changes asks first.
   useEffect(() => {
@@ -94,18 +109,21 @@ function SettingsForm({ s }) {
     e.preventDefault();
     if (!dirty || busy) return;
     // Only the parts being saved are checked (and sent).
-    const sending = [...(officeDirty ? OFFICE_KEYS : []), ...(paymentDirty ? PAYMENT_KEYS : [])];
+    const sending = [...(officeDirty ? OFFICE_KEYS : []), ...(channelDirty ? CHANNEL_KEYS : []), ...(paymentDirty ? PAYMENT_KEYS : [])];
     const errs = Object.fromEntries(Object.entries(checkSettings(now)).filter(([k]) => sending.includes(k)));
     if (Object.keys(errs).length) { showFieldErrors(errs); return; }
     const officePart = Object.fromEntries(OFFICE_KEYS.map((k) => [k, now[k]]));
-    let officeSaved = false;
+    const channelPart = { channelUrl: channelLink(now.channelUrl) ?? '' }; // only the link, also from WhatsApp's share text
+    let saved = {}; // the parts saved so far
     setBusy(true);
     try {
       // Blank office fields are saved as "" so the website hides them.
-      if (officeDirty) { await api.put('/admin/settings/office', officePart); officeSaved = true; }
+      if (officeDirty) { await api.put('/admin/settings/office', officePart); saved = { ...saved, ...officePart }; }
+      if (channelDirty) { await api.put('/admin/settings/channel', channelPart); saved = { ...saved, ...channelPart }; }
       if (paymentDirty) await api.put('/admin/settings/payment', Object.fromEntries(PAYMENT_KEYS.map((k) => [k, now[k]])));
-      setBase(now);
-      setV(now);
+      const after = { ...now, ...saved };
+      setBase(after);
+      setV(after);
       setFieldErrors({});
       toast('Settings saved. The website shows the new details now.');
     } catch (err) {
@@ -117,8 +135,8 @@ function SettingsForm({ s }) {
       } else {
         toast.error(err);
       }
-      // The contact details were saved before the payment part failed: they stay saved.
-      if (officeSaved) setBase((b) => ({ ...b, ...officePart }));
+      // Parts saved before another one failed stay saved.
+      setBase((b) => ({ ...b, ...saved }));
     } finally {
       setBusy(false);
     }
@@ -159,8 +177,31 @@ function SettingsForm({ s }) {
 
       <section className="settings-section">
         <div className="settings-section__intro">
+          <h3><span className="settings-section__icon"><Megaphone /></span> WhatsApp Channel</h3>
+          <p>The Association’s free, public channel. With the link saved, a “Follow our channel” button is shown on the website, in the e-Diary and in emails. Notices are posted by hand from <Link to="/admin/announcements">Send WhatsApp / Notice</Link>.</p>
+        </div>
+        <div className="form-grid">
+          <div className="field span-2"><label htmlFor="st-ch">Channel link</label>
+            <input id="st-ch" className="input" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://whatsapp.com/channel/…" {...input('channelUrl')} />
+            {errorFor('channelUrl') || <span className="field__hint">In WhatsApp, open your channel’s info page and copy its link. Leave empty to hide the button.</span>}
+          </div>
+          {channelLink(now.channelUrl) && (
+            <div className="upi-check span-2">
+              <QrCode text={channelLink(now.channelUrl)} label="Test QR code for the WhatsApp Channel" />
+              <div>
+                <strong>Check the link</strong>
+                <p>Scan this with your phone, or <a href={channelLink(now.channelUrl)} target="_blank" rel="noreferrer">open it here</a>: it should show the Association’s channel.</p>
+                <span className="mono">{channelLink(now.channelUrl)}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <div className="settings-section__intro">
           <h3><span className="settings-section__icon"><IndianRupee /></span> Subscription payments</h3>
-          <p>Members pay to this UPI ID by QR code, then submit the UTR for the office to verify.</p>
+          <p>Members pay to this UPI ID by QR code, then submit the UTR for the office to verify. The bank account is a second way to pay when a member renews an expired membership online.</p>
         </div>
         <div className="form-grid">
           <div className="field"><label htmlFor="st-upi">UPI ID</label>
@@ -172,6 +213,22 @@ function SettingsForm({ s }) {
             {errorFor('payeeName') || <span className="field__hint">The name members see in their UPI app.</span>}
           </div>
           <UpiCheck upiId={now.upiId} payeeName={now.payeeName} />
+          <div className="field"><label htmlFor="st-ba">Bank account number</label>
+            <input id="st-ba" className="input mono" inputMode="numeric" autoComplete="off" {...input('accountNo')} />
+            {errorFor('accountNo') || <span className="field__hint">Leave the bank details empty to turn off bank transfer.</span>}
+          </div>
+          <div className="field"><label htmlFor="st-if">IFSC</label>
+            <input id="st-if" className="input mono" autoComplete="off" spellCheck={false} placeholder="SBIN0001234" {...input('ifsc')} />
+            {errorFor('ifsc')}
+          </div>
+          <div className="field"><label htmlFor="st-bn">Bank and branch</label>
+            <input id="st-bn" className="input" autoComplete="off" placeholder="State Bank of India, Sector 76" {...input('bankName')} />
+            {errorFor('bankName')}
+          </div>
+          <div className="field"><label htmlFor="st-an">Account name</label>
+            <input id="st-an" className="input" autoComplete="off" {...input('accountName')} />
+            {errorFor('accountName') || <span className="field__hint">Leave empty to use the payee name.</span>}
+          </div>
         </div>
       </section>
 
@@ -181,7 +238,7 @@ function SettingsForm({ s }) {
           <p>Keys are stored on the server (environment settings), never in the browser. Ask the website developer to change them.</p>
         </div>
         <ul className="integrations">
-          {INTEGRATIONS.map(({ key, icon: Icon, name, via, on, off }) => {
+          {INTEGRATIONS.filter((x) => !x.onlyOn || s.integrations?.[x.key]).map(({ key, icon: Icon, name, via, on, off }) => {
             const ok = Boolean(s.integrations?.[key]);
             return (
               <li key={key} className={`integration${ok ? ' is-on' : ''}`}>

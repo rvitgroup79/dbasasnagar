@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Building2, CreditCard, Download, Hourglass, Info, Lock, Smartphone } from 'lucide-react';
-import { api, useApi } from '../../lib/api';
+import { api, formData, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { addDays, fmtDate, inr, iso, parse, today } from '../../lib/dates';
 import { plansFor } from '../../lib/fees';
 import { adv } from '../../lib/format';
 import { AppHead, Async, Modal, StatusBadge, useToast } from '../../components/ui';
 import UpiQr from '../../components/UpiQr';
+import SlipField, { slipProblem } from '../../components/SlipField';
 import { ReceiptModal } from '../../components/Receipt';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -51,6 +52,8 @@ export default function Payments() {
   const [order, setOrder] = useState(null); // UPI order waiting for the UTR
   const [receipt, setReceipt] = useState(null); // the payment whose receipt is open
   const [utr, setUtr] = useState('');
+  const [slip, setSlip] = useState(null); // the payment receipt: optional
+  const slipError = slip && slipProblem(slip);
 
   const allPlans = plansQ.data || [];
   const mine = mineQ.data;
@@ -102,6 +105,7 @@ export default function Payments() {
         return; // busy is cleared when the checkout closes
       }
       setUtr('');
+      setSlip(null);
       setOrder(o);
     } catch (err) {
       toast.error(err);
@@ -111,10 +115,11 @@ export default function Payments() {
 
   const submitUtr = async (e) => {
     e.preventDefault();
+    if (slipError) return; // shown under the file
     setBusy(true);
     try {
-      await api.post(`/payments/${order.paymentId}/utr`, { utr: utr.trim() });
-      toast('Thank you. Your payment will be marked paid once the Treasurer verifies the UTR.');
+      await api.post(`/payments/${order.paymentId}/utr`, formData({ utr: utr.trim(), slip }));
+      toast('Thank you. Your payment will be marked paid once the Treasurer verifies it.');
       setOrder(null);
       mineQ.reload();
     } catch (err) {
@@ -217,7 +222,7 @@ export default function Payments() {
                 </button>
                 <p className="muted" style={{ fontSize: 'var(--fs-xs)', textAlign: 'center', marginTop: 12 }}>
                   {payMethod === 'upi'
-                    ? 'Scan the QR code with any UPI app, then enter the UTR / reference number. The Treasurer confirms it and your receipt appears here.'
+                    ? 'Scan the QR code with any UPI app, then enter the UTR / reference number and add your payment receipt. The Treasurer confirms it and your receipt appears here.'
                     : "Secure payment through the association's payment gateway. Your receipt appears here once paid."}
                 </p>
               </>
@@ -228,16 +233,19 @@ export default function Payments() {
 
       {order && (
         <Modal title="Pay by UPI" subtitle={`${inr(order.amount)} · ${order.period?.label || ''}`} onClose={() => !busy && setOrder(null)}
-          footer={<><button className="btn" onClick={() => setOrder(null)} disabled={busy}>Cancel</button><button className="btn btn--primary" form="utr-form" type="submit" disabled={busy || !utr.trim()}>{busy ? 'Submitting…' : 'Submit UTR'}</button></>}>
+          footer={<><button className="btn" onClick={() => setOrder(null)} disabled={busy}>Cancel</button><button className="btn btn--primary" form="utr-form" type="submit" disabled={busy || !utr.trim()}>{busy ? 'Submitting…' : 'Submit payment details'}</button></>}>
           <div style={{ display: 'grid', justifyItems: 'center', gap: 12, marginBottom: 16 }}>
-            <UpiQr link={order.upi.link} upiId={order.upi.upiId} amount={order.amount} />
+            <UpiQr link={order.upi.link} upiId={order.upi.upiId} amount={order.amount} size={150} />
             <a className="btn btn--sm" href={order.upi.link}><Smartphone /> Open UPI app (on this phone)</a>
           </div>
           <dl className="kv"><dt>Member</dt><dd>{adv(user?.name || '')}</dd><dt>Enrolment</dt><dd className="mono">{user?.enrolment || '—'}</dd><dt>Pay to</dt><dd>{order.upi.payeeName}</dd><dt>Amount</dt><dd className="mono">{inr(order.amount)}</dd></dl>
-          <form id="utr-form" onSubmit={submitUtr} className="field" style={{ marginTop: 16 }}>
-            <label htmlFor="utr">UTR / UPI reference no.<span className="req">*</span></label>
-            <input id="utr" className="input mono" value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="12-digit number shown in your UPI app" required autoComplete="off" />
-            <span className="field__hint">After paying, copy the UTR (or UPI Ref. No.) from your UPI app and enter it here.</span>
+          <form id="utr-form" onSubmit={submitUtr} style={{ display: 'grid', gap: 16, marginTop: 16 }}>
+            <div className="field">
+              <label htmlFor="utr">UTR / UPI reference no.<span className="req">*</span></label>
+              <input id="utr" className="input mono" value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="12-digit number shown in your UPI app" required autoComplete="off" />
+              <span className="field__hint">After paying, copy the UTR (or UPI Ref. No.) from your UPI app and enter it here.</span>
+            </div>
+            <SlipField id="utr-slip" file={slip} error={slipError} onChange={setSlip} optional />
           </form>
         </Modal>
       )}
