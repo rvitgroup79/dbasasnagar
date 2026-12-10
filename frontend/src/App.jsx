@@ -41,6 +41,7 @@ const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
 const AdminMembers = lazy(() => import('./pages/admin/Members'));
 const AdminMemberDetail = lazy(() => import('./pages/admin/MemberDetail'));
 const Announcements = lazy(() => import('./pages/admin/Announcements'));
+const SendWhatsApp = lazy(() => import('./pages/admin/SendWhatsApp'));
 const Subscriptions = lazy(() => import('./pages/admin/Subscriptions'));
 const Accounts = lazy(() => import('./pages/admin/Accounts'));
 const AdminHolidays = lazy(() => import('./pages/admin/Holidays'));
@@ -128,6 +129,7 @@ export default function App() {
           <Route path="members/:id" element={<AdminMemberDetail />} />
           <Route path="announcements" element={<Announcements />} />
           <Route path="subscriptions" element={<Subscriptions />} />
+          <Route path="whatsapp" element={<SendWhatsApp />} />
           <Route path="accounts" element={<Accounts />} />
           <Route path="events" element={<AdminEvents />} />
           <Route path="gallery" element={<AdminGallery />} />

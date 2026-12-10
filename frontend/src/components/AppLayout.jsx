@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import {
   History, Ticket, Lock, Inbox,
   Bell, BookOpen, HelpCircle, Image, CalendarDays, ChevronRight, CreditCard, ExternalLink, FileText, Globe, LayoutDashboard,
-  LogOut, Megaphone, Menu, Settings, ShieldCheck, User, Users, Wallet, CalendarRange, BarChart3, PanelsTopLeft, Newspaper, Gavel, KeyRound,
+  LogOut, Megaphone, Menu, MessageCircle, Settings, ShieldCheck, User, Users, Wallet, CalendarRange, BarChart3, PanelsTopLeft, Newspaper, Gavel, KeyRound,
 } from 'lucide-react';
 import Brand from './Brand';
 import { initials, adv } from '../lib/format';
@@ -61,6 +61,7 @@ const NAV = {
           { to: '/admin/members', label: 'Members', icon: Users, pill: 'queue', perm: 'members.view' },
           { to: '/admin/announcements', label: 'Send WhatsApp / Notice', icon: Megaphone, perm: 'notices.post' },
           { to: '/admin/subscriptions', label: 'Subscription Fees', icon: CreditCard, perm: ['subscriptions.view', 'subscriptions.record'] },
+          { to: '/admin/whatsapp', label: 'Send to WhatsApp', icon: MessageCircle, perm: 'whatsapp.send' },
         ],
       },
       {

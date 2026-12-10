@@ -914,6 +914,35 @@
 .channel-post__done { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--fs-sm); }
 .channel-post__done > svg { width: 18px; height: 18px; color: var(--ok); }
 .channel-post__done .btn { margin-left: 16px; }
+/* Admin → Send to WhatsApp (SendWhatsApp.jsx) */
+.wa-link { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.wa-link > svg { width: 26px; height: 26px; color: var(--muted); flex: none; }
+.wa-link--on > svg { color: var(--ok); }
+.wa-link > div { flex: 1 1 220px; }
+.wa-link strong, .wa-link div > span { display: block; }
+.wa-link div > span { color: var(--ink-2); font-size: var(--fs-sm); }
+.wa-scan { display: flex; flex-wrap: wrap; align-items: center; gap: 24px 32px; }
+.wa-scan > div:last-child { flex: 1 1 260px; }
+.wa-scan h4 { margin: 0 0 10px; }
+.wa-scan ol { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; }
+.wa-found { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+.wa-found > li.muted { padding: 8px 10px; font-size: var(--fs-sm); }
+.wa-found button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.wa-found button:hover:not(:disabled), .wa-found button:focus-visible { background: var(--paper-2); }
+.wa-found button:disabled { opacity: 0.55; cursor: not-allowed; }
+.wa-found b, .wa-found .mono { display: block; }
+.wa-found .mono { font-size: var(--fs-xs); color: var(--muted); }
+.wa-groups__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wa-found--list { max-height: 340px; overflow-y: auto; margin-top: 0; }
+.wa-found label { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.wa-found label:hover { background: var(--paper-2); }
+.wa-found label.is-off { opacity: 0.6; cursor: not-allowed; }
+.wa-found label input { width: 17px; height: 17px; flex: none; accent-color: var(--sandstone); }
+.wa-found label b { overflow-wrap: anywhere; }
+.wa-found label span span { display: block; font-size: var(--fs-xs); color: var(--muted); }
+.wa-file { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding: 8px; border-radius: 6px; background: var(--paper-2); overflow-wrap: anywhere; white-space: normal; }
+.table button.wa-clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+
 .follow-channel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 24px; }
 .follow-channel__text { flex: 1 1 200px; }
 .follow-channel__text strong { font-family: var(--serif); font-size: var(--fs-lg); font-weight: 600; }
