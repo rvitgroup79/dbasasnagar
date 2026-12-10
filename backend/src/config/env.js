@@ -57,4 +57,14 @@ export const config = {
     template: env.WHATSAPP_TEMPLATE || 'dba_notice',
     lang: env.WHATSAPP_TEMPLATE_LANG || 'en',
   },
+
+  /** Admin → Send to WhatsApp: the office's own WhatsApp, linked by QR code (services/whatsappWeb.js). */
+  whatsappWeb: {
+    /** Google Chrome or Chromium; empty = look in the usual places. */
+    chromePath: env.WHATSAPP_WEB_CHROME || '',
+    /** Only where Chrome can't use its sandbox (some containers, or running as root). */
+    noSandbox: env.WHATSAPP_WEB_NO_SANDBOX === 'true',
+    /** Pause between two messages. */
+    gapSeconds: Math.max(1, Number(env.WHATSAPP_WEB_GAP_SECONDS) || 6),
+  },
 };

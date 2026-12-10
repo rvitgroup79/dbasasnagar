@@ -20,6 +20,7 @@ import accounts from './accounts.js';
 import etickets from './etickets.js';
 import members from './members.js';
 import subscriptions from './subscriptions.js';
+import whatsapp from './whatsapp.js';
 
 const router = Router();
 router.use(requireAdmin);
@@ -28,6 +29,7 @@ router.use('/members', members);
 router.use('/subscriptions', subscriptions);
 router.use('/accounts', accounts);
 router.use('/etickets', etickets);
+router.use('/whatsapp', whatsapp); // Send to WhatsApp: the office's own number
 
 const activityOut = (a) => ({ id: a.id, at: istDateTime(a.at), userId: a.userId, user: a.userName, role: a.role, type: a.module, action: a.action, detail: a.detail });
 

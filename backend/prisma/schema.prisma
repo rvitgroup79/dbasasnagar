@@ -159,6 +159,8 @@ model User {
   activity        ActivityLog[]
   notices         Notice[]
   channelPosts    Notice[]            @relation("ChannelPosts")
+  whatsappSends   WhatsAppSend[]
+  whatsappReceived WhatsAppSendRecipient[]
   judgeLeaves     JudgeLeave[]
   ledgerImports   LedgerImport[]
   ticketSales     TicketSale[]
@@ -272,6 +274,57 @@ model WhatsAppBroadcast {
   status     BroadcastStatus @default(QUEUED)
   error      String?
   createdAt  DateTime        @default(now())
+}
+
+enum WhatsAppSendStatus {
+  SENDING
+  SENT
+  PARTIAL
+  FAILED
+  STOPPED // by the office, or because the connection or the server stopped: the rest can still be sent
+}
+
+enum WhatsAppRecipientStatus {
+  WAITING
+  SENT
+  NO_WHATSAPP // the mobile number has no WhatsApp account
+  FAILED
+}
+
+/// Admin → Send to WhatsApp: a message sent from the Bar office's own WhatsApp number, linked by QR
+/// code (services/whatsappWeb.js). Separate from notices and WhatsAppBroadcast above.
+model WhatsAppSend {
+  id          String                  @id @default(cuid())
+  text        String
+  fileName    String?                 // the attachment's name as uploaded
+  filePath    String?                 // private upload; deleted once nobody is left to send it to
+  audience    String                  // "all", "regular"… (services/whatsapp.js), "selected", "groups" or "number"
+  status      WhatsAppSendStatus      @default(SENDING)
+  error       String?
+  createdById String?
+  createdBy   User?                   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime                @default(now())
+  finishedAt  DateTime?
+  people      WhatsAppSendRecipient[]
+
+  @@index([createdAt])
+}
+
+model WhatsAppSendRecipient {
+  id       String                  @id @default(cuid())
+  sendId   String
+  send     WhatsAppSend            @relation(fields: [sendId], references: [id], onDelete: Cascade)
+  userId   String?
+  user     User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  position Int                     // sent in this order
+  name     String
+  mobile   String?
+  groupId  String?                 // a WhatsApp group instead of a person: its ID (…@g.us)
+  status   WhatsAppRecipientStatus @default(WAITING)
+  error    String?
+  sentAt   DateTime?
+
+  @@index([sendId, status])
 }
 
 model Event {

@@ -38,7 +38,7 @@ export const PERMISSIONS = {
   'cases.view': [], // President only by default — members' e-Diary cases (never the private notes)
   'notices.post': [S, O],
   'notices.resolution': [S],
-  'whatsapp.send': [S], // the WhatsApp Channel, and by email
+  'whatsapp.send': [S], // the WhatsApp Channel, by email, and Send to WhatsApp
   'content.edit': [S, O],
   'calendar.edit': [S, O], // holidays, forms, events, gallery, Lok Adalat
   'judges.edit': [S], // judicial officers list and judges' leave
@@ -77,7 +77,7 @@ export const PERMISSION_INFO = {
   'cases.view': { group: 'Members', label: 'View members’ e-Diary cases (not their private notes)' },
   'notices.post': { group: 'Notices', label: 'Post notices' },
   'notices.resolution': { group: 'Notices', label: 'Post resolutions' },
-  'whatsapp.send': { group: 'Notices', label: 'Post on the WhatsApp Channel and email notices' },
+  'whatsapp.send': { group: 'Notices', label: 'Send WhatsApp messages, post on the WhatsApp Channel and email notices' },
   'content.edit': { group: 'Website', label: 'Edit website content' },
   'calendar.edit': { group: 'Website', label: 'Holidays, forms, events, gallery, Lok Adalat' },
   'judges.edit': { group: 'Website', label: 'Judicial officers and judges’ leave' },
