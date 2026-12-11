@@ -34,7 +34,7 @@ export function renewalConfirmedEmail(m) {
       ? [`The Treasurer has confirmed your payment for ${m.period}. Thank you.`, 'These months are now over, so please also pay for the months after that to keep your membership active.']
       : ['The Treasurer has confirmed your payment, and your membership is renewed. Thank you.'],
     rows: [...ids(m), ['Membership plan', m.plan], ['Period', m.period], ['Valid until', m.validUntil], ['Amount paid', rupees(m.amount)], ['Receipt no.', m.receiptNo, 'mono']],
-    outro: ['You can download the receipt in your Advocate e-Diary, under Pay Subscription.'],
+    outro: ['You can download the receipt in your Advocate e-Diary, under Subscription.'],
   });
 }
 

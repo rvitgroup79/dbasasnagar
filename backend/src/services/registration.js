@@ -1,27 +1,34 @@
 // The new member workflow, from the registration form to the first sign-in:
 //
-//   PENDING ──Secretary approves──▶ AWAITING_PAYMENT ──member pays, uploads the slip──▶ PAYMENT_SUBMITTED
-//                                        ▲                                                     │
-//                                        └──────────Treasurer rejects the payment──────────────┤
-//                                                                                   Treasurer confirms
-//   APPROVED (can sign in) ◀──President approves── PAYMENT_VERIFIED ◀──────────────────────────┘
+//   PENDING ──Secretary approves──▶ RECOMMENDED ──President approves──▶ AWAITING_PAYMENT
+//                                                                          │        ▲
+//                                             member pays, uploads the slip│        │Treasurer rejects the payment
+//                                                                          ▼        │
+//   APPROVED (Bar member ID, can sign in) ◀──Treasurer confirms────────── PAYMENT_SUBMITTED
 //
-// REJECTED: by the Secretary before the payment, or by the President at the end.
+// A fee paid another way (cash, cheque, bank transfer): the President enters it, in place of the slip and the Treasurer's check.
+// REJECTED: by the Secretary at the first step, or by the President until the payment is sent.
+// Before 11 Dec 2026 the President's approval came last. Registrations asked to pay before then have no
+// approvedAt: a confirmed payment makes them PAYMENT_VERIFIED, and the President's approval APPROVED.
 // Every status change of a new registration is made here; each one only goes through if the
 // registration is still at the step before it, so two clicks (or two people) can't repeat a step.
 // After each step the member is emailed (registrationEmails.js). The change stands even if the
-// email fails: the office sees that, and can send it again.
+// email fails: the office sees that, and can send it again. The office bearers are told by push
+// notification (push.js): a new registration → President, Secretary; the Secretary's approval →
+// President, Treasurer; the President's → Treasurer; a confirmed payment → President, Secretary.
 import crypto from 'node:crypto';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
-import { istDateTime, toDate, ymd } from '../lib/dates.js';
+import { DEPOSIT_HEAD, MEMBERSHIP_HEAD } from '../lib/ledger.js';
+import { dayLabel, istDateTime, toDate, today, ymd } from '../lib/dates.js';
 import { FEE_CATEGORY_LABEL, barMemberId, isRegistering, prettyPhone, referenceNo } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { logActivity } from './activity.js';
 import { giveBarMemberNo } from './barMemberNo.js';
 import { sendMail } from './mail.js';
 import { emailMemberLogged, memberLabel as label, officeDetails } from './memberMail.js';
-import { markPaid, nextPeriod, paymentOut, planOut, upiLink, upiSettings } from './payments.js';
+import { METHOD_LABEL, markPaid, nextPeriod, paymentOut, planOut, upiLink, upiSettings } from './payments.js';
+import { pushLater } from './push.js';
 import * as emails from './registrationEmails.js';
 
 const planName = (p) => `${FEE_CATEGORY_LABEL[p.category]} · ${p.name}`;
@@ -43,8 +50,10 @@ export function readRegistrationToken(token) {
 
 // ── Reading ──────────────────────────────────────────────────
 
-/** The fee categories a new member can choose on the registration form. */
-export const NEW_MEMBER_CATEGORIES = ['PROVISIONAL', 'RETIRED'];
+/** The fees a new member can join with: the fixed new member fee, or After retirement by the year. Never by the month. */
+export const joiningPlans = () => prisma.subscriptionPlan.findMany({
+  where: { active: true, OR: [{ category: 'NEW_MEMBER' }, { category: 'RETIRED', period: 'YEARLY' }] },
+});
 
 /** Prisma include: what registrationOut() and the emails need. */
 export const withRegistration = {
@@ -52,12 +61,46 @@ export const withRegistration = {
   payments: { where: { forRegistration: true }, orderBy: { createdAt: 'desc' }, include: { recordedBy: { select: { name: true } } } },
 };
 
-/** Plan, fee and payments of a registration, for the admin panel. Null for members who never registered online. */
-export function registrationOut(u) {
+/** The action of every email to a new member in the activity log. */
+const EMAILED = 'Emailed new member';
+/** The emails of each step, by how their subject starts (registrationEmails.js: change both together). */
+const STEP_EMAILS = {
+  PENDING: ['Welcome'],
+  RECOMMENDED: ['Registration approved by the Secretary'],
+  AWAITING_PAYMENT: ['Registration approved — please pay', 'Your membership payment could not be verified'],
+  PAYMENT_SUBMITTED: ['Payment submitted'],
+  PAYMENT_VERIFIED: ['Payment verified'],
+};
+
+/**
+ * When each registration was last emailed about the step it is at now, from the activity log:
+ * Map of user id → "YYYY-MM-DD HH:mm". Not in it: that email never went out.
+ */
+export async function lastEmailed(users) {
+  const marks = new Map(users.filter((u) => STEP_EMAILS[u.status] && u.enrolmentNo)
+    .map((u) => [u.id, STEP_EMAILS[u.status].map((subject) => `(${u.enrolmentNo}) — “${subject}`)]));
+  if (!marks.size) return new Map();
+  const sent = await prisma.activityLog.findMany({
+    where: { module: 'Members', action: EMAILED, OR: [...marks.values()].flat().map((mark) => ({ detail: { contains: mark } })) },
+    orderBy: { at: 'desc' },
+    select: { at: true, detail: true },
+  });
+  const last = new Map();
+  for (const [id, texts] of marks) {
+    const email = sent.find((a) => texts.some((mark) => a.detail.includes(mark)));
+    if (email) last.set(id, istDateTime(email.at));
+  }
+  return last;
+}
+
+/** Plan, fee and payments of a registration, for the admin panel. Null for members who never registered online. `emailedAt`: from lastEmailed(). */
+export function registrationOut(u, emailedAt = null) {
   if (!isRegistering(u) && !u.registrationPlan && !u.payments?.length) return null;
   return {
     plan: u.registrationPlan ? planOut(u.registrationPlan) : null,
-    fee: u.registrationFee, // null until the Secretary approves
+    fee: u.registrationFee, // null until the President approves
+    fund: feeOf(u).fund, // the part of the fee that is the security deposit / fund
+    emailedAt, // the last email about the step it is at now
     payments: (u.payments ?? []).map((p) => ({
       ...paymentOut(p),
       submittedAt: istDateTime(p.createdAt),
@@ -69,12 +112,12 @@ export function registrationOut(u) {
 
 const load = (id) => prisma.user.findUnique({ where: { id }, include: withRegistration });
 
-/** The plan chosen when registering; for registrations from before it was saved, the yearly plan of their category. */
+/** The membership fee a registration is asked to pay. Once the fee is fixed, the plan it was fixed with. */
 async function planFor(u) {
-  if (u.registrationPlan) return u.registrationPlan;
-  const plans = await prisma.subscriptionPlan.findMany({ where: { category: u.afterRetirement ? 'RETIRED' : 'PROVISIONAL', active: true } });
-  const plan = plans.find((p) => p.period === 'YEARLY') ?? plans[0];
-  if (!plan) throw new HttpError(400, 'No subscription plan is open for new members. Switch one on in Subscription Fees first.');
+  if (u.registrationPlan && u.registrationFee !== null) return u.registrationPlan;
+  const category = u.afterRetirement ? 'RETIRED' : 'NEW_MEMBER';
+  const plan = (await joiningPlans()).find((p) => p.category === category);
+  if (!plan) throw new HttpError(400, `The “${FEE_CATEGORY_LABEL[category]}” yearly fee is switched off. Switch it on in Subscription Fees first.`);
   return plan;
 }
 
@@ -83,6 +126,9 @@ async function upiForPayment() {
   if (!upi.upiId) throw new HttpError(400, 'The member pays by UPI QR code, but the Association’s UPI ID is not set. Add it in Site Settings first.');
   return upi;
 }
+
+/** What they pay, and the part of it that is the security deposit / fund: as fixed by the President's approval; before that, as it is today. */
+const feeOf = (u) => (u.registrationFee !== null ? { fee: u.registrationFee, fund: u.registrationFund } : { fee: u.registrationPlan?.amount ?? null, fund: u.registrationPlan?.fund ?? 0 });
 
 const paymentLink = (u, upi) => upiLink(upi, u.registrationFee, `DBA ${u.enrolmentNo ?? ''} membership`);
 
@@ -94,20 +140,69 @@ async function move(db, userId, from, data) {
   if (!count) throw new HttpError(409, 'This registration is no longer at this step. Please refresh the page.');
 }
 
-/** Step 1 — the Secretary approves: the fee is fixed and the member is emailed how to pay. */
-export async function approveRegistration(req, user) {
+/** Tell office bearers, by role, that a registration has moved on. Called only once the new status is saved, so each step is told once. */
+const tell = (req, u, roles, title, body) => pushLater(req, { roles, module: 'Members', user: req.user ?? u, title, body: `${label(u)} ${body}`, url: `/admin/members/${u.id}`, tag: `${title} ${u.id}` });
+
+/** Step 1 — the Secretary approves: the registration goes to the President. */
+export async function approveAsSecretary(req, user) {
   if (user.status !== 'PENDING') throw new HttpError(400, 'Only new registrations waiting for the Secretary can be approved here.');
+  await move(prisma, user.id, 'PENDING', { status: 'RECOMMENDED', recommendedById: req.user.id, recommendedAt: new Date() });
+  await logActivity(req, { module: 'Members', action: 'Secretary’s approval', detail: `${label(user)} — sent to the President` });
+  tell(req, user, ['PRESIDENT', 'TREASURER'], 'Registration approved by the Secretary', 'is waiting for the President’s approval.');
+  return emailMember(req, user.id);
+}
+
+/** Step 2 — the President approves: the fee is fixed and the member is emailed how to pay. */
+export async function approveAsPresident(req, user) {
+  if (user.status === 'PAYMENT_VERIFIED') return approvePaidRegistration(req, user);
+  if (user.status !== 'RECOMMENDED') {
+    const why = {
+      PENDING: 'The Secretary must approve this registration first.',
+      AWAITING_PAYMENT: 'The member has not paid the membership fee yet.',
+      PAYMENT_SUBMITTED: 'The Treasurer must verify the payment first.',
+    }[user.status] ?? 'This registration is not waiting for approval.';
+    throw new HttpError(400, why);
+  }
   const u = await load(user.id);
   await upiForPayment(); // no UPI ID: say so now, rather than send an email nobody can pay from
   const plan = await planFor(u);
-  await move(prisma, u.id, 'PENDING', {
-    status: 'AWAITING_PAYMENT', recommendedById: req.user.id, recommendedAt: new Date(), registrationPlanId: plan.id, registrationFee: plan.amount,
+  await move(prisma, u.id, 'RECOMMENDED', {
+    status: 'AWAITING_PAYMENT', approvedById: req.user.id, approvedAt: new Date(), registrationPlanId: plan.id, registrationFee: plan.amount, registrationFund: plan.fund,
   });
-  await logActivity(req, { module: 'Members', action: 'Secretary’s approval', detail: `${label(u)} — asked to pay ${emails.rupees(plan.amount)} (${planName(plan)})` });
+  await logActivity(req, { module: 'Members', action: 'President’s approval', detail: `${label(u)} — asked to pay ${emails.rupees(plan.amount)} (${planName(plan)})` });
+  tell(req, u, ['TREASURER'], 'Registration approved by the President', `has been asked to pay ${emails.rupees(plan.amount)}.`);
   return emailMember(req, u.id);
 }
 
-/** Step 2 — the member paid and uploaded the slip. `slipPath`: the private file; `utr`: optional reference number. */
+/** What changes when a registration becomes a member, besides the status. From the form used before 11 Dec 2026 they may already have a date. */
+async function makeMember(tx, u, from, data = {}) {
+  await move(tx, u.id, from, { ...data, status: 'APPROVED', memberSince: u.memberSince ?? toDate(today()), rejectionReason: null });
+  await giveBarMemberNo(tx, u.id);
+  return barMemberId((await tx.user.findUnique({ where: { id: u.id }, select: { barMemberNo: true } })).barMemberNo);
+}
+
+/**
+ * The confirmed payment in Income & Expenses: the membership fee and the security deposit / fund as separate entries.
+ * Members see the accounts too, so an entry has the BAR ID and the receipt no., not the name.
+ */
+async function recordInAccounts(tx, payment, { receiptNo, who, date }) {
+  const parts = [[MEMBERSHIP_HEAD, payment.amount - payment.fund], [DEPOSIT_HEAD, payment.fund]].filter(([, amount]) => amount > 0);
+  await tx.ledgerEntry.createMany({
+    data: parts.map(([head, amount]) => ({
+      date: toDate(date), kind: 'income', head, amount, particulars: `New member ${who}`, mode: METHOD_LABEL[payment.method], voucher: receiptNo, paymentId: payment.id,
+    })),
+  });
+}
+
+/** Paid before the President's approval (the old order): the approval makes them a member at once. */
+async function approvePaidRegistration(req, u) {
+  const barId = await prisma.$transaction((tx) => makeMember(tx, u, 'PAYMENT_VERIFIED', { approvedById: req.user.id, approvedAt: new Date() }));
+  await logActivity(req, { module: 'Members', action: 'President’s approval', detail: `${label(u)} — now a member, BAR ID ${barId}` });
+  tell(req, u, ['TREASURER'], 'Registration approved by the President', `is now a member, BAR ID ${barId}.`);
+  return emailMember(req, u.id);
+}
+
+/** Step 3 — the member paid and uploaded the slip. `slipPath`: the private file; `utr`: optional reference number. */
 export async function submitPayment(req, userId, { slipPath, utr }) {
   const u = await load(userId);
   if (u.status !== 'AWAITING_PAYMENT') throw new HttpError(409, 'No payment is due for this registration right now. Please refresh the page.');
@@ -115,31 +210,71 @@ export async function submitPayment(req, userId, { slipPath, utr }) {
   if (reference && (await prisma.payment.findFirst({ where: { reference, status: { in: ['SUBMITTED', 'PAID'] } }, select: { id: true } }))) {
     throw new HttpError(409, 'This UTR has already been used for another payment.', [{ field: 'utr', message: 'This UTR has already been used for another payment.' }]);
   }
-  const plan = await planFor(u);
-  const period = await nextPeriod(u.id, plan);
-  const amount = u.registrationFee ?? plan.amount;
-  await prisma.$transaction(async (tx) => {
-    await move(tx, u.id, 'AWAITING_PAYMENT', { status: 'PAYMENT_SUBMITTED', registrationPlanId: plan.id, registrationFee: amount });
-    await tx.payment.create({
-      data: {
-        userId: u.id, planId: plan.id, amount, periodLabel: period.label, periodStart: toDate(period.start), periodEnd: toDate(period.end),
-        method: 'UPI', status: 'SUBMITTED', reference, slipPath, forRegistration: true,
-      },
-    });
-  });
+  const { amount } = await savePayment(u, { method: 'UPI', reference, slipPath });
   await logActivity(req, { user: u, module: 'Members', action: 'Submitted membership payment', detail: `${label(u)} — ${emails.rupees(amount)}${reference ? `, UTR ${reference}` : ''}` });
   emailLater(req, u.id);
 }
 
-/** Step 3 — the Treasurer confirms the payment, or rejects it with a reason (the member can then send it again). */
-export async function decidePayment(req, payment, { approve, reason }) {
+/** The payment of the membership fee, waiting to be confirmed (decidePayment). `data`: how it was paid. */
+async function savePayment(u, data) {
+  const plan = await planFor(u);
+  const period = await nextPeriod(u.id, plan);
+  const amount = u.registrationFee ?? plan.amount;
+  const fund = u.registrationFee === null ? plan.fund : u.registrationFund;
+  return prisma.$transaction(async (tx) => {
+    await move(tx, u.id, 'AWAITING_PAYMENT', { status: 'PAYMENT_SUBMITTED', registrationPlanId: plan.id, registrationFee: amount, registrationFund: fund });
+    return tx.payment.create({
+      data: {
+        ...data, userId: u.id, planId: plan.id, amount, fund, periodLabel: period.label, periodStart: toDate(period.start), periodEnd: toDate(period.end),
+        status: 'SUBMITTED', forRegistration: true,
+      },
+    });
+  });
+}
+
+/**
+ * The fee came another way: cash, cheque or bank transfer, received on `date`. The President enters it, and it is
+ * confirmed at once, like a payment the Treasurer has checked: receipt, accounts, BAR ID.
+ */
+export async function receivePayment(req, user, { method, reference, date }) {
+  const u = await load(user.id);
+  if (u.status !== 'AWAITING_PAYMENT') throw new HttpError(409, 'This registration is not waiting for a payment. Please refresh the page.');
+  if (u.registrationFee === null) throw new HttpError(400, 'The fee is not fixed yet. Send the payment email first.');
+  if (date > today()) throw new HttpError(400, 'The date received can’t be in the future.', [{ field: 'date', message: 'Can’t be in the future.' }]);
+  return decidePayment(req, await savePayment(u, { method, reference }), { approve: true, date });
+}
+
+/**
+ * Step 4 — the Treasurer confirms the payment: they are a member, with a BAR ID (BAM/0001), their year starts today,
+ * and the payment goes into the accounts.
+ * Or rejects it with a reason: the member can then send it again. `date`: when the money came, if not today.
+ */
+export async function decidePayment(req, payment, { approve, reason, date = today() }) {
   if (payment.status !== 'SUBMITTED') throw new HttpError(400, 'This payment is not waiting for verification.');
   if (!approve && !reason) throw new HttpError(400, 'Give the reason: it is emailed to the member.', [{ field: 'note', message: 'Give the reason: it is emailed to the member.' }]);
   const u = await load(payment.userId);
   const amount = emails.rupees(payment.amount);
   if (approve) {
-    const paid = await markPaid(payment.id, { recordedById: req.user.id }, (tx) => move(tx, u.id, 'PAYMENT_SUBMITTED', { status: 'PAYMENT_VERIFIED' }));
-    await logActivity(req, { module: 'Members', action: 'Verified membership payment', detail: `${label(u)} — ${amount}, receipt ${paid.receiptNo}` });
+    const approved = Boolean(u.approvedAt); // false: asked to pay before the President's approval (the old order), which is still to come
+    const period = await nextPeriod(u.id, await planFor(u));
+    let barId = null;
+    const paid = await markPaid(
+      payment.id,
+      {
+        recordedById: req.user.id, periodLabel: period.label, periodStart: toDate(period.start), periodEnd: toDate(period.end),
+        ...(date !== today() && { paidAt: new Date(`${date}T12:00:00+05:30`) }),
+      },
+      async (tx, receiptNo) => {
+        if (approved) barId = await makeMember(tx, u, 'PAYMENT_SUBMITTED');
+        else await move(tx, u.id, 'PAYMENT_SUBMITTED', { status: 'PAYMENT_VERIFIED' });
+        await recordInAccounts(tx, payment, { receiptNo, date, who: barId ?? referenceNo(u.registrationNo) ?? u.enrolmentNo });
+      },
+    );
+    await logActivity(req, {
+      module: 'Members', action: payment.method === 'UPI' ? 'Verified membership payment' : 'Received membership payment',
+      detail: `${label(u)} — ${amount}${payment.method === 'UPI' ? '' : `, ${METHOD_LABEL[payment.method]}`}, receipt ${paid.receiptNo}${barId ? `. Now a member, BAR ID ${barId}` : ''}`,
+    });
+    tell(req, u, ['PRESIDENT', 'SECRETARY'], 'Membership payment confirmed', `paid ${amount}${barId ? ` and is now a member, BAR ID ${barId}.` : ' and is waiting for the President’s approval.'}`);
   } else {
     await prisma.$transaction(async (tx) => {
       await move(tx, u.id, 'PAYMENT_SUBMITTED', { status: 'AWAITING_PAYMENT' });
@@ -150,27 +285,13 @@ export async function decidePayment(req, payment, { approve, reason }) {
   return emailMember(req, u.id);
 }
 
-/** Step 4 — the President's final approval: the account becomes active, and gets its Bar member ID. */
-export async function confirmMembership(req, user) {
-  if (user.status !== 'PAYMENT_VERIFIED') {
-    const why = {
-      PENDING: 'The Secretary must approve this registration first.',
-      AWAITING_PAYMENT: 'The member has not paid the membership fee yet.',
-      PAYMENT_SUBMITTED: 'The Treasurer must verify the payment first.',
-    }[user.status] ?? 'This registration is not waiting for approval.';
-    throw new HttpError(400, why);
-  }
-  const { barMemberNo } = await prisma.$transaction(async (tx) => {
-    await move(tx, user.id, 'PAYMENT_VERIFIED', { status: 'APPROVED', approvedById: req.user.id, approvedAt: new Date(), rejectionReason: null });
-    await giveBarMemberNo(tx, user.id);
-    return tx.user.findUnique({ where: { id: user.id }, select: { barMemberNo: true } });
-  });
-  await logActivity(req, { module: 'Members', action: 'Final approval', detail: `Approved ${label(user)} — Member ID ${barMemberId(barMemberNo)}` });
-  return emailMember(req, user.id);
-}
-
-/** The permission needed to reject a registration at its step; null: it can't be rejected now. */
-export const rejectPermission = (status) => ({ PENDING: 'members.recommend', AWAITING_PAYMENT: 'members.recommend', PAYMENT_VERIFIED: 'members.approve' })[status] ?? null;
+/** The permission needed to reject a registration at its step; null: it can't be rejected now. After the President's approval, only the President can. */
+export const rejectPermission = (u) => ({
+  PENDING: 'members.recommend',
+  RECOMMENDED: 'members.approve',
+  AWAITING_PAYMENT: u.approvedAt ? 'members.approve' : 'members.recommend',
+  PAYMENT_VERIFIED: 'members.approve',
+})[u.status] ?? null;
 
 /** Reject the registration itself (not just a payment). The caller has checked rejectPermission(). */
 export async function rejectRegistration(req, user, reason) {
@@ -188,10 +309,12 @@ async function emailFor(u) {
   const paid = u.payments.find((p) => p.status === 'PAID');
   const m = {
     name: u.name, memberId: barMemberId(u.barMemberNo), referenceNo: referenceNo(u.registrationNo), enrolmentNo: u.enrolmentNo, office, url: registrationUrl(u.id),
-    plan: u.registrationPlan ? planName(u.registrationPlan) : null, fee: u.registrationFee, receiptNo: paid?.receiptNo,
+    plan: u.registrationPlan ? planName(u.registrationPlan) : null, ...feeOf(u), receiptNo: paid?.receiptNo, presidentApproved: Boolean(u.approvedAt),
+    validity: paid ? `${dayLabel(ymd(paid.periodStart))} to ${dayLabel(ymd(paid.periodEnd))}` : null,
   };
   switch (u.status) {
     case 'PENDING': return emails.welcomeEmail(m);
+    case 'RECOMMENDED': return emails.secretaryApprovedEmail(m);
     case 'AWAITING_PAYMENT':
       if (last?.status === 'FAILED') return emails.paymentRejectedEmail({ ...m, reason: last.note });
       return emails.paymentEmail({ ...m, upi: await upiForPayment().then((upi) => ({ ...upi, link: paymentLink(u, upi) })) });
@@ -209,7 +332,7 @@ async function emailFor(u) {
  */
 export async function emailMember(req, userId) {
   const u = await load(userId);
-  return { member: u, email: await emailMemberLogged(req, u, () => emailFor(u), { action: 'Emailed new member' }) };
+  return { member: u, email: await emailMemberLogged(req, u, () => emailFor(u), { action: EMAILED }) };
 }
 
 /** For the member's own actions on the website: they don't wait for the mail server. */
@@ -217,21 +340,34 @@ export function emailLater(req, userId) {
   emailMember(req, userId).catch((err) => console.error('[mail] Registration email not sent:', err));
 }
 
-/** A new registration: tell the Bar office (the address in Site Settings). The person registering doesn't wait for it. */
-export function emailOfficeLater(req, userId) {
-  emailOffice(req, userId).catch((err) => console.error('[mail] New registration email to the Bar office not sent:', err.message));
+/**
+ * A new registration: tell the President and the Secretary, by email and push notification, and the Bar office
+ * (the address in Site Settings) by email. The person registering doesn't wait for it.
+ */
+export function tellOfficeLater(req, user) {
+  tell(req, user, ['PRESIDENT', 'SECRETARY'], 'New member registration', 'is waiting for the Secretary’s approval.');
+  emailOffice(req, user.id).catch((err) => console.error('[mail] New registration email to the Bar office not sent:', err.message));
 }
 async function emailOffice(req, userId) {
-  const [u, saved, office] = await Promise.all([load(userId), prisma.setting.findUnique({ where: { key: 'alerts' } }), officeDetails()]);
-  const to = saved?.value?.registrationEmail || config.mail.fromAddress;
+  const [u, saved, office, officers] = await Promise.all([
+    load(userId), prisma.setting.findUnique({ where: { key: 'alerts' } }), officeDetails(),
+    prisma.user.findMany({ where: { role: { in: ['PRESIDENT', 'SECRETARY'] }, status: 'APPROVED', email: { not: null } }, select: { email: true } }),
+  ]);
+  // Each address once, also when the one in Site Settings is the President's own.
+  const to = [...new Set([...officers.map((o) => o.email), saved?.value?.registrationEmail || config.mail.fromAddress].filter(Boolean).map((s) => s.toLowerCase()))];
   const message = emails.newRegistrationEmail({
-    name: u.name, referenceNo: referenceNo(u.registrationNo), enrolmentNo: u.enrolmentNo, enrolmentYear: u.enrolmentYear, memberSince: ymd(u.memberSince),
-    mobile: prettyPhone(u.mobile), email: u.email, chamber: u.chamber, plan: u.registrationPlan ? planName(u.registrationPlan) : null,
+    name: u.name, referenceNo: referenceNo(u.registrationNo), enrolmentNo: u.enrolmentNo, enrolmentYear: u.enrolmentYear,
+    mobile: prettyPhone(u.mobile), email: u.email, chamber: u.chamber,
+    plan: u.registrationPlan ? planName(u.registrationPlan) : null, ...feeOf(u),
     photo: Boolean(u.photoUrl), office, url: `${config.siteUrl}/admin/members/${u.id}`,
   });
-  let sent = true;
-  try { await sendMail({ to, ...message }); } catch (err) { sent = false; console.error('[mail] New registration email to the Bar office not sent:', err.message); }
-  await logActivity(req, { user: u, module: 'Members', action: sent ? 'Emailed the Bar office' : 'Email not sent', detail: `New registration of ${label(u)}${sent ? ` — to ${to}` : ' — the Bar office could not be emailed'}` });
+  const results = await Promise.allSettled(to.map((address) => sendMail({ to: address, ...message })));
+  const sent = to.filter((_, i) => results[i].status === 'fulfilled');
+  const failed = to.filter((_, i) => results[i].status === 'rejected');
+  if (failed.length) console.error('[mail] New registration email to the Bar office not sent:', results.find((r) => r.status === 'rejected').reason?.message);
+  const log = (action, detail) => logActivity(req, { user: u, module: 'Members', action, detail: `New registration of ${label(u)} — ${detail}` });
+  if (sent.length) await log('Emailed the Bar office', `to ${sent.join(', ')}`);
+  if (failed.length || !to.length) await log('Email not sent', to.length ? `${failed.join(', ')} could not be emailed` : 'the Bar office has no email address');
 }
 
 /** Send the email for the current step again. Registrations from before this workflow get their plan and fee here. */
@@ -239,7 +375,7 @@ export async function resendEmail(req, user) {
   if (!isRegistering(user) && !(user.status === 'APPROVED' && user.registrationFee !== null)) throw new HttpError(400, 'This member has no registration in progress.');
   if (user.status === 'AWAITING_PAYMENT' && user.registrationFee === null) {
     const plan = await planFor(await load(user.id));
-    await move(prisma, user.id, 'AWAITING_PAYMENT', { registrationPlanId: plan.id, registrationFee: plan.amount });
+    await move(prisma, user.id, 'AWAITING_PAYMENT', { registrationPlanId: plan.id, registrationFee: plan.amount, registrationFund: plan.fund });
   }
   return emailMember(req, user.id);
 }
@@ -254,13 +390,15 @@ export async function registrationPage(userId) {
   const upi = due ? await upiSettings() : null;
   return {
     name: u.name,
-    barMemberId: barMemberId(u.barMemberNo), // after the final approval
+    barMemberId: barMemberId(u.barMemberNo), // once the Treasurer has confirmed the payment
     referenceNo: referenceNo(u.registrationNo),
     enrolment: u.enrolmentNo,
     email: u.email,
     status: u.status,
+    presidentApproved: Boolean(u.approvedAt),
     plan: u.registrationPlan ? planOut(u.registrationPlan) : null,
     fee: u.registrationFee,
+    fund: feeOf(u).fund,
     payment: last ? { amount: last.amount, status: last.status, reference: last.reference, receiptNo: last.receiptNo, submittedAt: istDateTime(last.createdAt), reason: last.status === 'FAILED' ? last.note : null } : null,
     upi: upi?.upiId ? { ...upi, link: paymentLink(u, upi) } : null,
     rejectionReason: u.status === 'REJECTED' ? u.rejectionReason : null,

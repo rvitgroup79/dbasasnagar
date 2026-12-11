@@ -1,7 +1,7 @@
 // Role-based access, from the client brief.
-//   President  — super admin: everything, final approval of members
+//   President  — super admin: everything, approval of new members (second step)
 //   Secretary  — new member approval (first step), judges' leave, view accounts, resolutions
-//   Treasurer  — verify new members' payments, view/manage accounts, Excel upload, e-tickets
+//   Treasurer  — verify new members' payments (last step: they become members), view/manage accounts, Excel upload, e-tickets
 //   Office staff — day-to-day data entry
 // The President is allowed everything, so is not listed below.
 //
@@ -31,8 +31,8 @@ export const PERMISSIONS = {
   'members.edit': [S, O],
   // The three steps of a new registration (services/registration.js), in order:
   'members.recommend': [S], // the Secretary's approval
-  'members.verifyPayment': [T], // confirm or reject the membership fee — also of a renewal (services/renewal.js)
-  'members.approve': [], // President only — final approval
+  'members.approve': [], // President only — the President's approval: the member is then asked to pay
+  'members.verifyPayment': [T], // confirm or reject the membership fee (confirmed: they are a member) — also of a renewal (services/renewal.js)
   'members.import': [],
   'members.delete': [], // President only by default — delete (archive) members and restore them
   'cases.view': [], // President only by default — members' e-Diary cases (never the private notes)
@@ -48,7 +48,8 @@ export const PERMISSIONS = {
   'subscriptions.record': [T, O],
   'etickets.view': [S, T, O],
   'etickets.record': [T, O],
-  'etickets.manage': [T], // ticket types and prices
+  'etickets.create': [], // President only — ticket types, prices, new stock, and giving it to the Treasurers (or taking it back)
+  'etickets.manage': [T], // delete a wrong sales entry
   'contact.view': [S, O],
   'activity.view': [S],
   'users.manage': [],
@@ -70,8 +71,8 @@ export const PERMISSION_INFO = {
   'members.view': { group: 'Members', label: 'View members and reports' },
   'members.edit': { group: 'Members', label: 'Edit member details, reset passwords' },
   'members.recommend': { group: 'Members', label: 'Approve new registrations (step 1: Secretary)' },
-  'members.verifyPayment': { group: 'Members', label: 'Verify new members’ payments (step 2: Treasurer) and renewals' },
-  'members.approve': { group: 'Members', label: 'Final approval of new members (step 3: President)' },
+  'members.approve': { group: 'Members', label: 'Approve new members (step 2: President)' },
+  'members.verifyPayment': { group: 'Members', label: 'Verify new members’ payments (step 3: Treasurer) and renewals' },
   'members.import': { group: 'Members', label: 'Import members from Excel' },
   'members.delete': { group: 'Members', label: 'Delete members (archived, can be restored)' },
   'cases.view': { group: 'Members', label: 'View members’ e-Diary cases (not their private notes)' },
@@ -87,7 +88,8 @@ export const PERMISSION_INFO = {
   'subscriptions.record': { group: 'Accounts', label: 'Record subscription payments' },
   'etickets.view': { group: 'E-Tickets', label: 'View e-ticket sales' },
   'etickets.record': { group: 'E-Tickets', label: 'Record e-ticket sales' },
-  'etickets.manage': { group: 'E-Tickets', label: 'Ticket types and prices' },
+  'etickets.create': { group: 'E-Tickets', label: 'Create tickets: types, prices, stock, and give them to the Treasurers' },
+  'etickets.manage': { group: 'E-Tickets', label: 'Delete wrong e-ticket sales entries' },
   'contact.view': { group: 'Office', label: 'Contact-form messages' },
   'activity.view': { group: 'Office', label: 'Activity log' },
   'users.manage': { group: 'Office', label: 'Admin users and roles' },

@@ -2,19 +2,27 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { isAdminRole } from '../config/permissions.js';
-import { HttpError, parse, zBool, zOptText, zText } from '../lib/http.js';
+import { HttpError, notFound, parse, zBool, zOptText, zText } from '../lib/http.js';
 import { adminMember, normaliseMobile, titleAfter } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { fileUrl, removePublicFile, upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import { paidUntil } from '../services/payments.js';
+import { registrationOut, withRegistration } from '../services/registration.js';
 
 const router = Router();
 router.use(requireAuth);
 
 router.get('/', async (req, res) => {
   res.json({ ...adminMember(req.user), paidUntil: await paidUntil(req.user.id) });
+});
+
+/** My BAR membership form (frontend components/MembershipForm.jsx): my record, who approved it, and the membership fee I paid. */
+router.get('/membership-form', async (req, res) => {
+  if (!req.user.enrolmentNo) throw notFound('Membership form'); // a Bar office login, not a member
+  const u = await prisma.user.findUnique({ where: { id: req.user.id }, include: { ...withRegistration, recommendedBy: { select: { name: true } }, approvedBy: { select: { name: true } } } });
+  res.json({ ...adminMember(u), registration: registrationOut(u) });
 });
 
 const profileSchema = z.object({

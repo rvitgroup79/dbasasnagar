@@ -1,4 +1,4 @@
-// Member side of subscription payments (e-Diary → Pay Subscription).
+// Member side of subscription payments (e-Diary → Subscription).
 import fs from 'node:fs/promises';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -10,8 +10,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import {
-  createRazorpayOrder, markPaid, nextPeriod, paidUntil, paymentOut, planOut, razorpayConfigured,
-  upiLink, upiSettings, verifyCheckoutSignature, verifyWebhookSignature,
+  chosenMonths, createRazorpayOrder, markPaid, monthsToPay, nextPeriod, paidUntil, paymentOut, planOut, razorpayConfigured,
+  upiLink, upiSettings, verifyCheckoutSignature, verifyWebhookSignature, zMonth,
 } from '../services/payments.js';
 import { config } from '../config/env.js';
 
@@ -48,7 +48,7 @@ router.use(requireAuth);
 /** My payments, how long I'm paid up to, and which ways to pay are available. */
 router.get('/mine', async (req, res) => {
   const [rows, until, upi] = await Promise.all([
-    prisma.payment.findMany({ where: { userId: req.user.id, status: { in: ['PAID', 'SUBMITTED'] } }, orderBy: { createdAt: 'desc' } }),
+    prisma.payment.findMany({ where: { userId: req.user.id, status: { in: ['PAID', 'SUBMITTED'] } }, orderBy: { createdAt: 'desc' }, include: { plan: true } }),
     paidUntil(req.user.id),
     upiSettings(),
   ]);
@@ -58,6 +58,7 @@ router.get('/mine', async (req, res) => {
     duesPending: !req.user.lifeMember && (!until || until < today()),
     category: feeCategory(req.user), // the plans this member pays
     categoryLabel: FEE_CATEGORY_LABEL[feeCategory(req.user)],
+    months: monthsToPay(req.user, until), // the monthly plan: which months can be paid for
     payments: rows.map(paymentOut),
     methods: { razorpay: razorpayConfigured(), upi: Boolean(upi.upiId) },
     upi,
@@ -65,12 +66,12 @@ router.get('/mine', async (req, res) => {
 });
 
 /**
- * Start a payment for a plan.
+ * Start a payment for a plan. Monthly plan: `from` and `to`, the months to pay for (without them: the next month).
  *  method "razorpay" → returns the order for Razorpay Checkout.
  *  method "upi"      → returns a UPI link to show as a QR code; the member then submits the UTR.
  */
 router.post('/order', async (req, res) => {
-  const b = parse(z.object({ planId: zText(20), method: z.enum(['razorpay', 'upi']).default('upi') }), req.body);
+  const b = parse(z.object({ planId: zText(20), method: z.enum(['razorpay', 'upi']).default('upi'), from: zMonth, to: zMonth }), req.body);
   const plan = await prisma.subscriptionPlan.findFirst({ where: { id: b.planId, active: true } });
   if (!plan) throw notFound('Plan');
   const mine = feeCategory(req.user);
@@ -80,21 +81,24 @@ router.post('/order', async (req, res) => {
   const upi = b.method === 'upi' ? await upiSettings() : null;
   if (upi && !upi.upiId) throw new HttpError(400, 'UPI payment is not set up yet. Please pay at the Bar office.');
 
+  const chosen = plan.period === 'MONTHLY' && (b.from || b.to);
+  const period = chosen ? chosenMonths(req.user, await paidUntil(req.user.id), b) : await nextPeriod(req.user.id, plan);
+  const amount = plan.amount * (period.months ?? 1);
+
   // Re-use an unfinished payment for the same plan instead of piling up new ones.
   await prisma.payment.deleteMany({ where: { userId: req.user.id, status: 'CREATED' } });
-  const period = await nextPeriod(req.user.id, plan);
   // Don't take a second payment for a period whose UPI payment is still being verified.
   const waiting = await prisma.payment.findFirst({ where: { userId: req.user.id, status: 'SUBMITTED', periodStart: { lte: toDate(period.end) }, periodEnd: { gte: toDate(period.start) } } });
   if (waiting) throw new HttpError(409, `Your payment for ${waiting.periodLabel} is waiting for the Treasurer to verify it. Please wait for it to be confirmed before paying again.`);
   const payment = await prisma.payment.create({
     data: {
-      userId: req.user.id, planId: plan.id, amount: plan.amount,
+      userId: req.user.id, planId: plan.id, amount,
       periodLabel: period.label, periodStart: toDate(period.start), periodEnd: toDate(period.end), status: 'CREATED',
     },
   });
 
   if (b.method === 'razorpay') {
-    const order = await createRazorpayOrder({ amount: plan.amount, receipt: payment.id, notes: { member: req.user.enrolmentNo ?? req.user.name, period: period.label } });
+    const order = await createRazorpayOrder({ amount, receipt: payment.id, notes: { member: req.user.enrolmentNo ?? req.user.name, period: period.label } });
     await prisma.payment.update({ where: { id: payment.id }, data: { gatewayOrderId: order.id } });
     return res.status(201).json({
       paymentId: payment.id,
@@ -111,9 +115,9 @@ router.post('/order', async (req, res) => {
   res.status(201).json({
     paymentId: payment.id,
     method: 'upi',
-    amount: plan.amount,
+    amount,
     period,
-    upi: { ...upi, link: upiLink(upi, plan.amount, `DBA ${req.user.enrolmentNo ?? ''} ${period.label}`.trim()) },
+    upi: { ...upi, link: upiLink(upi, amount, `DBA ${req.user.enrolmentNo ?? ''} ${period.label}`.trim()) },
   });
 });
 

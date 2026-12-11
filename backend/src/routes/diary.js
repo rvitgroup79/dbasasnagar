@@ -136,6 +136,21 @@ async function courtProblem(court, current) {
   return (await listCourts()).includes(court) ? null : 'Choose a court from the list.';
 }
 
+/**
+ * No hearing can be listed on a Sunday or a court holiday (Admin → Court Holidays). 'association' entries are
+ * events, not holidays, e.g. "National Lok Adalat (courts working)".
+ */
+async function closedProblem(date) {
+  const day = d(date);
+  const holidays = await prisma.holiday.findMany({
+    where: { type: { not: 'association' }, OR: [{ date: day }, { date: { lte: day }, endDate: { gte: day } }] },
+    orderBy: { date: 'asc' },
+    select: { name: true },
+  });
+  const reason = holidays.map((h) => h.name).join(', ') || (day.getUTCDay() === 0 && 'Sunday');
+  return reason ? `The courts are closed on ${dmy(date)} (${reason}). Choose another date.` : null;
+}
+
 /** The same case number in the same court twice is the same case added again. */
 async function rejectDuplicate(userId, caseNo, court, exceptId) {
   const dup = await prisma.case.findFirst({
@@ -178,6 +193,10 @@ async function checkCase(userId, b, was) {
   if (next && (prChanged || nextChanged)) {
     if (pr && next <= pr) errs.nextDate = `Must be after the Pr. date (${dmy(pr)}).`;
     else if (next > addYears(today(), NEXT_DATE_YEARS)) errs.nextDate = `Enter a date within the next ${NEXT_DATE_YEARS} years.`;
+    else if (nextChanged) {
+      const closed = await closedProblem(next);
+      if (closed) errs.nextDate = closed;
+    }
   }
   const courtErr = await courtProblem(b.court, was?.court);
   if (courtErr) errs.court = courtErr;
@@ -253,6 +272,10 @@ router.post('/cases/:id/next-date', async (req, res) => {
   if (b.nextDate && b.nextDate <= hearingDate) errs.nextDate = 'Must be after the hearing date.';
   else if (b.nextDate && b.nextDate > addYears(t, NEXT_DATE_YEARS)) errs.nextDate = `Enter a date within the next ${NEXT_DATE_YEARS} years.`;
   else if (!b.nextDate && status !== 'DISPOSED' && status !== 'RESERVED') errs.nextDate = 'Enter the next date, or set the status to Reserved or Disposed.';
+  else if (b.nextDate && b.nextDate !== ymd(c.nextDate)) {
+    const closed = await closedProblem(b.nextDate);
+    if (closed) errs.nextDate = closed;
+  }
   const courtErr = await courtProblem(b.court, c.court);
   if (courtErr) errs.court = courtErr;
   fieldErrors(errs);

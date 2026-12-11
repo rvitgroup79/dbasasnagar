@@ -18,6 +18,7 @@ import { razorpayConfigured } from '../../services/payments.js';
 import { channelLink } from '../../services/channel.js';
 import { whatsappConfigured } from '../../services/whatsapp.js';
 import accounts from './accounts.js';
+import courts from './courts.js';
 import etickets from './etickets.js';
 import members from './members.js';
 import subscriptions from './subscriptions.js';
@@ -30,6 +31,7 @@ router.use('/members', members);
 router.use('/subscriptions', subscriptions);
 router.use('/accounts', accounts);
 router.use('/etickets', etickets);
+router.use('/courts', courts); // Website Content → Courts: the list in the e-Diary case form
 router.use('/whatsapp', whatsapp); // Send to WhatsApp: the office's own number
 
 const activityOut = (a) => ({ id: a.id, at: istDateTime(a.at), userId: a.userId, user: a.userName, role: a.role, type: a.module, action: a.action, detail: a.detail });
@@ -53,7 +55,7 @@ router.get('/dashboard', requirePermission('dashboard.view'), async (req, res) =
         prisma.user.count({ where: { role: 'ADVOCATE', status: 'PENDING' } }),
         prisma.user.count({ where: { role: 'ADVOCATE', status: 'AWAITING_PAYMENT' } }),
         prisma.user.count({ where: { role: 'ADVOCATE', status: 'PAYMENT_SUBMITTED' } }),
-        prisma.user.count({ where: { role: 'ADVOCATE', status: 'PAYMENT_VERIFIED' } }),
+        prisma.user.count({ where: { role: 'ADVOCATE', status: { in: ['RECOMMENDED', 'PAYMENT_VERIFIED'] } } }),
         prisma.user.count({ where: { ...adv, ...paidUpFilter() } }),
         prisma.user.count({ where: { ...adv, approvedAt: { gte: toDate(monthStart(t)) } } }),
       ]);
@@ -334,12 +336,13 @@ router.post('/users/:id/reset-password', requirePermission('users.manage'), asyn
  * The activity log keeps the person's name; notices, payments etc. they recorded stay.
  */
 router.delete('/users/:id', requirePermission('users.manage'), async (req, res) => {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id }, include: { _count: { select: { payments: true } } } });
+  const u = await prisma.user.findUnique({ where: { id: req.params.id }, include: { _count: { select: { payments: true, ticketsHeld: true } } } });
   if (!u || !ADMIN_ROLES.includes(u.role)) throw notFound('Admin user');
   if (u.id === req.user.id) throw new HttpError(400, 'You cannot delete your own account.');
   if (u.role === 'PRESIDENT') throw new HttpError(400, 'The President’s account cannot be deleted.');
   if (u.enrolmentNo) throw new HttpError(400, `${u.name} is a member of the Bar. To take away admin access, change their role to Advocate. Their member account stays.`);
   if (u._count.payments) throw new HttpError(409, `${u.name} has subscription payments on record, so the account cannot be deleted. Disable it instead.`);
+  if (u._count.ticketsHeld) throw new HttpError(409, `${u.name} has been given e-tickets, so the account cannot be deleted: their stock and sales are on record. Take back the tickets they have left, then disable the account.`);
   await prisma.user.delete({ where: { id: u.id } });
   await logActivity(req, { module: 'Admin users', action: 'Deleted user', detail: `${u.name} (${u.username ?? u.mobile ?? u.id}) — ${ROLE_LABEL[u.role]}` });
   res.json({ ok: true, name: u.name });

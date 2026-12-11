@@ -53,7 +53,7 @@ async function main() {
   await seedRoles(); // roles & permissions tables first (keeps grants already changed in the database)
   await seedPracticeAreas(); // practice areas for the forms (adds missing ones, keeps the rest)
   await seedPlans(); // subscription plans (adds missing ones, keeps amounts changed in the admin panel)
-  await seedCourts(); // courts for the e-Diary case form (adds missing ones, keeps the rest)
+  await seedCourts(); // courts for the e-Diary case form (only if there are none yet)
   await seedFormCategories(); // categories for Admin → Forms (adds missing ones, keeps the rest)
   await seedCourtStations(); // stations for Admin → Judicial Officers (adds missing ones, keeps the rest)
   await seedCourtGroups(); // officer groups for Admin → Judicial Officers (adds missing ones, keeps the rest)

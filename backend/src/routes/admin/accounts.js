@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zDate, zOptText, zRupees, zText } from '../../lib/http.js';
 import { financialYear, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
-import { cashPart, placeOf } from '../../lib/ledger.js';
+import { DEPOSIT_HEAD, MEMBERSHIP_HEAD, cashPart, placeOf } from '../../lib/ledger.js';
 import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { upload } from '../../middleware/upload.js';
@@ -18,7 +18,7 @@ const manage = requirePermission('accounts.manage');
 const zKind = z.enum(['income', 'expense']);
 
 export const DEFAULT_HEADS = {
-  income: ['Member subscriptions', 'New admission fee', 'Canteen licence fee', 'Photocopy stall licence', 'Welfare fund contribution', 'e-Tickets', 'Donations'],
+  income: ['Member subscriptions', MEMBERSHIP_HEAD, DEPOSIT_HEAD, 'New admission fee', 'Canteen licence fee', 'Photocopy stall licence', 'Welfare fund contribution', 'e-Tickets', 'Donations'],
   expense: ['Staff salaries', 'Electricity & water', 'Library & journals', 'Repairs & maintenance', 'Events & meetings', 'Stationery & printing', 'Website, hosting & WhatsApp API'],
 };
 

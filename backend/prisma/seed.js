@@ -152,37 +152,33 @@ async function main() {
         createdAt: d(m.memberSinceDate),
       },
     });
-    memberIds[m.id] = { id: u.id, duesPending: m.status === 'Dues pending', category: feeCategory(u, SAMPLE_DAY) };
+    memberIds[m.id] = { id: u.id, duesPending: m.status === 'Dues pending', category: feeCategory(u) };
   }
   const demo = await prisma.user.findUnique({ where: { enrolmentNo: 'P/1337/2015' } });
   // The demo payments use each member's own fee category plan, at its default amount.
   const planOf = (category, period) => DEFAULT_PLANS.find((p) => p.category === category && p.period === period);
 
-  // ── Approval queue (Secretary → payment → Treasurer → President) ──
-  const newMemberPlan = planOf('PROVISIONAL', 'YEARLY'); // the plan they all chose when registering
-  const verified = []; // with the President: their membership fee is paid (added to the payments below)
+  // ── Approval queue (Secretary → President → payment → Treasurer) ──
+  const newMemberPlan = planOf('NEW_MEMBER', 'YEARLY'); // the fee fixed for new members
   for (const [i, p] of adminData.pendingMembers.entries()) {
     const atPresident = p.stage === 'president';
-    const u = await prisma.user.create({
+    await prisma.user.create({
       data: {
         name: p.name,
         enrolmentNo: p.enrolment,
-        registrationNo: i + 1, // the Bar member ID comes with the final approval
+        registrationNo: i + 1, // the Bar member ID and "member since" come when the Treasurer confirms the payment
         enrolmentYear: Number(p.enrolment.split('/').pop()),
-        memberSince: d(p.since),
         mobile: `+9190000${String(90000 + i).slice(-5)}`,
         email: `${p.name.toLowerCase().replace(/\s+/g, '.')}@example.in`,
         passwordHash: hash,
-        status: atPresident ? 'PAYMENT_VERIFIED' : 'PENDING',
+        status: atPresident ? 'RECOMMENDED' : 'PENDING',
         registrationPlanId: newMemberPlan.id,
-        registrationFee: atPresident ? newMemberPlan.amount : null,
         recommendedById: atPresident ? admins.SECRETARY.id : null,
         recommendedAt: atPresident ? ist(p.recommended) : null,
         practiceArea: 'Civil',
         createdAt: ist(p.submitted),
       },
     });
-    if (atPresident) verified.push({ id: u.id, at: ist(p.recommended) });
   }
 
   // ── Subscriptions: most members paid for the year; some have dues ──
@@ -199,15 +195,8 @@ async function main() {
       recordedById: receipt % 3 ? null : admins.TREASURER.id,
     });
   }
-  for (const v of verified) {
-    paymentRows.push({
-      receiptNo: rcpt(), userId: v.id, planId: newMemberPlan.id, amount: newMemberPlan.amount, periodLabel: `Year ${fy.label}`,
-      periodStart: d(fy.start), periodEnd: d(fy.end), method: 'UPI', status: 'PAID', paidAt: v.at, createdAt: v.at,
-      forRegistration: true, recordedById: admins.TREASURER.id,
-    });
-  }
   const METHOD = { UPI: 'UPI', Card: 'CARD', 'Cash (office)': 'CASH' };
-  const demoMonthly = planOf(feeCategory(demo, SAMPLE_DAY), 'MONTHLY');
+  const demoMonthly = planOf(feeCategory(demo), 'MONTHLY');
   for (const p of myPayments) {
     const [mon, yr] = p.period.split(' ');
     const mm = String(new Date(`${mon} 1, ${yr}`).getMonth() + 1).padStart(2, '0');
@@ -320,10 +309,15 @@ async function main() {
   for (const day of adminData.ticketSales) {
     const recorded = ist(`${day.date} ${day.date === SAMPLE_DAY ? '11:05' : '17:30'}`); // the sample day's sale: as in the activity log
     for (const t of adminData.ticketTypes) {
-      if (day[t.id] > 0) sales.push({ date: d(day.date), typeId: t.id, quantity: day[t.id], amount: day[t.id] * t.price, recordedById: admins.OFFICE_STAFF.id, createdAt: recorded });
+      if (day[t.id] > 0) sales.push({ date: d(day.date), typeId: t.id, quantity: day[t.id], amount: day[t.id] * t.price, treasurerId: admins.TREASURER.id, recordedById: admins.OFFICE_STAFF.id, createdAt: recorded });
     }
   }
   await prisma.ticketSale.createMany({ data: sales });
+  const opened = adminData.ticketSales.at(-1).date; // the first day of sales
+  await prisma.ticketStock.createMany({
+    data: Object.entries(adminData.ticketStock).flatMap(([typeId, s]) => [['ADDED', s.added, '09:00'], ['GIVEN', s.given, '09:15']]
+      .map(([kind, quantity, time]) => ({ date: d(opened), typeId, kind, quantity, treasurerId: kind === 'GIVEN' ? admins.TREASURER.id : null, recordedById: admins.PRESIDENT.id, createdAt: ist(`${opened} ${time}`) }))),
+  });
 
   // ── Activity log ──
   const byRole = { President: admins.PRESIDENT, Secretary: admins.SECRETARY, Treasurer: admins.TREASURER, 'Office staff': admins.OFFICE_STAFF };

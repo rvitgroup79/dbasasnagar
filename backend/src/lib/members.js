@@ -42,14 +42,11 @@ export function enrolmentProblem(no) {
   return null;
 }
 
-/** The subscription fees a member pays (SubscriptionPlan.category). */
-export const FEE_CATEGORY_LABEL = { REGULAR: 'Existing members', PROVISIONAL: 'Provisional period', RETIRED: 'After retirement' };
+/** The subscription fees a member pays (SubscriptionPlan.category). PROVISIONAL is no longer offered: older payments still have it. */
+export const FEE_CATEGORY_LABEL = { NEW_MEMBER: 'New member', REGULAR: 'Existing members', PROVISIONAL: 'Provisional period', RETIRED: 'After retirement' };
 
-/** Joined after retirement → RETIRED; otherwise PROVISIONAL for the first two years, then REGULAR. */
-export function feeCategory(u, on = today()) {
-  if (u.afterRetirement) return 'RETIRED';
-  return membershipType(u.memberSince, on).type === 'Provisional' ? 'PROVISIONAL' : 'REGULAR';
-}
+/** Joined after retirement → RETIRED; everyone else → REGULAR, Provisional members too. (NEW_MEMBER is only paid when joining.) */
+export const feeCategory = (u) => (u.afterRetirement ? 'RETIRED' : 'REGULAR');
 
 /** Prisma filter for Regular / Provisional members. */
 export function membershipFilter(type) {
@@ -115,18 +112,20 @@ const chamberLabel = (c) => (!c ? null : /^\d+[A-Z-]*$/i.test(c) ? `Chamber ${c}
 /** A new registration in progress: where it is → who acts next. In order (services/registration.js). */
 export const REGISTRATION_STAGE = {
   PENDING: 'secretary',
+  RECOMMENDED: 'president',
   AWAITING_PAYMENT: 'payment', // the member
   PAYMENT_SUBMITTED: 'treasurer',
-  PAYMENT_VERIFIED: 'president',
+  PAYMENT_VERIFIED: 'president', // only those who paid before the President's approval (the old order)
 };
 export const REGISTRATION_STATUSES = Object.keys(REGISTRATION_STAGE);
 export const isRegistering = (u) => Boolean(REGISTRATION_STAGE[u.status]);
 
 const STATUS_LABEL = {
-  PENDING: 'Waiting for Secretary',
-  AWAITING_PAYMENT: 'Waiting for payment',
-  PAYMENT_SUBMITTED: 'Payment submitted — pending verification',
-  PAYMENT_VERIFIED: 'Payment verified — waiting for President',
+  PENDING: 'Secretary Approval Pending',
+  RECOMMENDED: 'President Approval Pending',
+  AWAITING_PAYMENT: 'Payment Pending',
+  PAYMENT_SUBMITTED: 'Treasurer Approval Pending',
+  PAYMENT_VERIFIED: 'President Approval Pending',
   APPROVED: 'Active',
   REJECTED: 'Rejected',
   SUSPENDED: 'Suspended',
@@ -171,7 +170,7 @@ export function directoryMember(u, { signedIn = false } = {}) {
 export function adminMember(u) {
   return {
     ...directoryMember(u, { signedIn: true }),
-    barMemberId: barMemberId(u.barMemberNo), // null until the President's final approval
+    barMemberId: barMemberId(u.barMemberNo), // null until the Treasurer confirms the membership fee
     referenceNo: referenceNo(u.registrationNo), // null for members the office added
     username: u.username,
     mobile: u.mobile,

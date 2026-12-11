@@ -37,6 +37,7 @@ export function monthEnd(s) {
   return ymd(d);
 }
 export const monthLabel = (s) => monthFmt.format(toDate(s)); // "December 2026"
+export const dayLabel = (s) => toDate(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); // "11 Dec 2026"
 /** The first day of the month n months after (or before, n < 0) the month of s. */
 export function addMonths(s, n) {
   const d = toDate(monthStart(s));

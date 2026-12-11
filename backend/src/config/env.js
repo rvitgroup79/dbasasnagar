@@ -42,6 +42,11 @@ export const config = {
     webhookSecret: env.RAZORPAY_WEBHOOK_SECRET || '',
   },
 
+  /** Push notifications (services/firebase.js): the service account file from the Firebase console. Off while empty. */
+  firebase: {
+    serviceAccount: env.FIREBASE_SERVICE_ACCOUNT || '',
+  },
+
   /** Outgoing email (SMTP), e.g. a Gmail account with an app password. Off while MAIL_HOST is empty. */
   mail: {
     host: env.MAIL_HOST || '',

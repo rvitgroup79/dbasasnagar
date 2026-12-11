@@ -1,4 +1,4 @@
-// Admin → Members: approval of new registrations (Secretary → payment → Treasurer → President, services/registration.js),
+// Admin → Members: approval of new registrations (Secretary → President → payment → Treasurer, services/registration.js),
 // member records, password reset and bulk import of the existing register.
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -18,14 +18,14 @@ import { memberSignInEmail } from '../../services/emailTemplates.js';
 import { officeDetails } from '../../services/memberMail.js';
 import { readSheet, parseMemberRows } from '../../services/excel.js';
 import { paidUntil, paymentOut } from '../../services/payments.js';
-import { approveRegistration, confirmMembership, rejectPermission, rejectRegistration, registrationOut, resendEmail, withRegistration } from '../../services/registration.js';
+import { approveAsPresident, approveAsSecretary, lastEmailed, receivePayment, rejectPermission, rejectRegistration, registrationOut, resendEmail, withRegistration } from '../../services/registration.js';
 
 const router = Router();
 const withPeople = { recommendedBy: { select: { name: true } }, approvedBy: { select: { name: true } }, archivedBy: { select: { name: true } } };
 const label = (u) => `${advName(u.name)}${u.enrolmentNo ? ` (${u.enrolmentNo})` : ''}`;
 
 /** Who acts on a registration at each step (AWAITING_PAYMENT waits for the member). */
-const STEP_PERMISSION = { PENDING: 'members.recommend', PAYMENT_SUBMITTED: 'members.verifyPayment', PAYMENT_VERIFIED: 'members.approve' };
+const STEP_PERMISSION = { PENDING: 'members.recommend', RECOMMENDED: 'members.approve', PAYMENT_SUBMITTED: 'members.verifyPayment', PAYMENT_VERIFIED: 'members.approve' };
 
 /** Filters shared by the list and the Excel export.
  * ?status=one MemberStatus, or queue (every registration in progress) | todo (those waiting for the
@@ -81,9 +81,9 @@ router.get('/', requirePermission('members.view'), async (req, res) => {
     prisma.user.count({ where: { role: 'ADVOCATE', status: 'APPROVED', NOT: paidUpFilter() } }),
     prisma.user.count({ where: { ...current, ...membershipFilter('Provisional') } }),
   ]);
-  const until = await paidUntilMap(rows.map((r) => r.id));
+  const [until, emailed] = await Promise.all([paidUntilMap(rows.map((r) => r.id)), inQueue ? lastEmailed(rows) : null]);
   res.json({
-    ...wrap(rows.map((u) => ({ ...withDues(adminMember(u), until.get(u.id)), ...(inQueue && { registration: registrationOut(u) }) })), total),
+    ...wrap(rows.map((u) => ({ ...withDues(adminMember(u), until.get(u.id)), ...(inQueue && { registration: registrationOut(u, emailed.get(u.id)) }) })), total),
     counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
     tabs: { all, duesPending, provisional },
   });
@@ -91,7 +91,7 @@ router.get('/', requirePermission('members.view'), async (req, res) => {
 
 // Columns of the members register: [header, key, Excel width, type for the PDF].
 const REGISTER_COLUMNS = [
-  ['Bar Member ID', 'barId', 13], ['Name', 'name', 30], ['Enrolment No', 'enrolment', 16], ['Enrolment Year', 'year', 10], ['Member Since', 'since', 13, 'date'], ['Membership', 'type', 13],
+  ['BAR ID', 'barId', 13], ['Name', 'name', 30], ['Enrolment No', 'enrolment', 16], ['Enrolment Year', 'year', 10], ['Member Since', 'since', 13, 'date'], ['Membership', 'type', 13],
   ['Mobile', 'mobile', 15], ['Email', 'email', 30], ['Chamber', 'chamber', 10], ['Practice Area', 'area', 16], ['Blood Group', 'blood', 8],
   ['Status', 'status', 22], ['Paid Until', 'paidUntil', 13, 'date'], ['Dues', 'dues', 10],
 ];
@@ -159,10 +159,11 @@ async function findMember(req, query = {}, { archived = false } = {}) {
 
 router.get('/:id', requirePermission('members.view'), async (req, res) => {
   const u = await findMember(req, { include: { ...withPeople, ...withRegistration } }, { archived: true });
-  const [payments, until, cases] = await Promise.all([
+  const [payments, until, cases, emailed] = await Promise.all([
     prisma.payment.findMany({ where: { userId: u.id, status: { in: ['PAID', 'SUBMITTED'] } }, orderBy: { createdAt: 'desc' }, take: 24, include: { recordedBy: { select: { name: true } } } }),
     paidUntil(u.id),
     prisma.case.count({ where: { userId: u.id } }),
+    lastEmailed([u]),
   ]);
   const activity = await prisma.activityLog.findMany({ where: { OR: [{ userId: u.id }, { detail: { contains: u.enrolmentNo ?? u.id } }] }, orderBy: { at: 'desc' }, take: 20 });
   res.json({
@@ -170,7 +171,7 @@ router.get('/:id', requirePermission('members.view'), async (req, res) => {
     paidUntil: until,
     duesPending: !u.lifeMember && (!until || until < today()),
     payments: payments.map(paymentOut),
-    registration: registrationOut(u), // plan, fee and payments of their online registration
+    registration: registrationOut(u, emailed.get(u.id)), // plan, fee and payments of their online registration
     caseCount: cases,
     activity: activity.map((a) => ({ at: istDateTime(a.at), type: a.module, user: a.userName, action: a.action, detail: a.detail })),
   });
@@ -248,28 +249,39 @@ router.get('/:id/document', requirePermission('members.view'), async (req, res) 
 });
 
 // ── New registrations (services/registration.js). Each answers with the member and whether the email went out. ──
-// The Treasurer's step, confirming or rejecting the payment, is POST /admin/subscriptions/payments/:id/verify.
+// The last step, the Treasurer confirming or rejecting the payment, is POST /admin/subscriptions/payments/:id/verify.
 const stepOut = async (id, email) => ({ ...adminMember(await prisma.user.findUnique({ where: { id }, include: withPeople })), email });
 
-/** Step 1 — the Secretary approves: the member is emailed how to pay the membership fee. */
+/** Step 1 — the Secretary approves: the registration goes to the President. */
 router.post('/:id/recommend', requirePermission('members.recommend'), async (req, res) => {
   const u = await findMember(req);
-  const { email } = await approveRegistration(req, u);
+  const { email } = await approveAsSecretary(req, u);
   res.json(await stepOut(u.id, email));
 });
 
-/** Last step — the President gives final approval, once the Treasurer has verified the payment. */
+/** Step 2 — the President approves: the member is emailed how to pay the membership fee. */
 router.post('/:id/approve', requirePermission('members.approve'), async (req, res) => {
   const u = await findMember(req);
-  const { email } = await confirmMembership(req, u);
+  const { email } = await approveAsPresident(req, u);
   res.json(await stepOut(u.id, email));
 });
 
-/** Reject the registration: the Secretary until the payment, the President at the end. */
+/**
+ * The membership fee came by cash, cheque or bank transfer: the President enters it in place of the member's slip and the
+ * Treasurer's check, so it needs both permissions. The answer also has the receipt no.
+ */
+router.post('/:id/payment-received', requirePermission('members.approve'), requirePermission('members.verifyPayment'), async (req, res) => {
+  const b = parse(z.object({ method: z.enum(['CASH', 'CHEQUE', 'BANK_TRANSFER']), reference: zOptText(60), date: zOptDate }), req.body);
+  const u = await findMember(req);
+  const { member, email } = await receivePayment(req, u, { method: b.method, reference: b.reference, date: b.date ?? today() });
+  res.json({ ...(await stepOut(u.id, email)), receiptNo: member.payments.find((p) => p.status === 'PAID')?.receiptNo ?? null });
+});
+
+/** Reject the registration, until the payment is sent: the Secretary at the first step, then the President. */
 router.post('/:id/reject', async (req, res) => {
   const { reason } = parse(z.object({ reason: zText(300) }), req.body);
   const u = await findMember(req);
-  const needed = rejectPermission(u.status);
+  const needed = rejectPermission(u);
   if (u.status === 'PAYMENT_SUBMITTED') throw new HttpError(400, 'The Treasurer must check the payment first.');
   if (!needed) throw new HttpError(400, 'Only registrations in the approval queue can be rejected.');
   if (!can(req.user.role, needed)) throw new HttpError(403, 'Your role does not allow this action.');

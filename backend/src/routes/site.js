@@ -19,6 +19,7 @@ import { officeDetails } from '../services/memberMail.js';
 import { DEFAULT_POLICIES } from '../config/policies.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
 import { planOut, upiSettings } from '../services/payments.js';
+import { pushEvent } from '../services/push.js';
 import { listPracticeAreas } from '../services/practiceAreas.js';
 import { listCourts } from '../services/courts.js';
 import { holidayTemplate, parseHolidayRows, readSheet } from '../services/excel.js';
@@ -105,6 +106,7 @@ router.post('/events', editCalendar, coverUpload, async (req, res) => {
     });
   });
   await logActivity(req, { module: 'Events', action: 'Added event', detail: `${e.title} (${ymd(e.date)})` });
+  pushEvent(req, e);
   res.status(201).json(eventOut(e));
 });
 
@@ -122,6 +124,7 @@ router.patch('/events/:id', editCalendar, coverUpload, async (req, res) => {
   });
   if (req.file) removePublicFile(old.cover); // the old cover goes only once the new one is saved
   await logActivity(req, { module: 'Events', action: 'Edited event', detail: e.title });
+  pushEvent(req, e); // only if this put it on the website for the first time
   res.json(eventOut(e));
 });
 

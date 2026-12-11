@@ -83,10 +83,11 @@ model Court {
 /// Secretary approves → member pays and uploads the slip → Treasurer confirms → President approves.
 enum MemberStatus {
   PENDING // registered, waiting for the Secretary
-  AWAITING_PAYMENT // Secretary approved; the member has been emailed how to pay (also after a rejected payment)
+  RECOMMENDED // Secretary approved, waiting for the President
+  AWAITING_PAYMENT // President approved; the member has been emailed how to pay (also after a rejected payment)
   PAYMENT_SUBMITTED // member uploaded the payment slip, waiting for the Treasurer
-  PAYMENT_VERIFIED // Treasurer confirmed the payment, waiting for the President
-  APPROVED // President gave final approval: active member — can sign in
+  PAYMENT_VERIFIED // only registrations that paid before the President's approval (the old order): waiting for the President
+  APPROVED // Treasurer confirmed the payment: active member — can sign in
   REJECTED
   SUSPENDED
   ARCHIVED     // "deleted" by the President: hidden everywhere and can't sign in; kept for the records, can be restored
@@ -100,7 +101,7 @@ model User {
   username        String?      @unique // admin logins: "president", "secretary"…
   enrolmentNo     String?      @unique // P/1337/2015 (enrolled before 2021) or PH/7890/2022 (from 2021)
   /// Bar member ID, shown as BAM/0001 (lib/members.js barMemberId). Every member (has an enrolment no.) gets the
-  /// next number at the President's final approval, or when the office adds them; numbers are never reused.
+  /// next number when the Treasurer confirms their membership fee, or when the office adds them; numbers are never reused.
   barMemberNo     Int?         @unique
   /// Reference no. of an online registration, shown as REF/0001: what the applicant has until then, and kept after.
   registrationNo  Int?         @unique
@@ -110,8 +111,8 @@ model User {
   passwordHash    String
   role            Role         @default(ADVOCATE)
   status          MemberStatus @default(PENDING)
-  /// Date of joining the DBA. Drives Provisional (first 2 years) / Regular.
-  /// Never returned by public endpoints.
+  /// Date of joining the DBA. Drives Provisional (first 2 years) / Regular. A new registration gets it
+  /// when the Treasurer confirms the membership fee. Never returned by public endpoints.
   memberSince     DateTime?    @db.Date
   lifeMember      Boolean      @default(false)
   /// Joined the Bar after retiring from service: pays the "After retirement" subscription fees.
@@ -127,11 +128,13 @@ model User {
   showInDirectory Boolean      @default(true)
   /// Private upload (enrolment certificate / Bar Council ID). Path on disk.
   enrolmentDoc    String?
-  /// The plan chosen on the registration form, and its fee in rupees: fixed when the Secretary
+  /// The membership fee of a new registration (its plan), and the amount in rupees: fixed when the President
   /// approves, so a later change of plan amounts doesn't change what the member was asked to pay.
   registrationPlanId String?
   registrationPlan   SubscriptionPlan? @relation(fields: [registrationPlanId], references: [id])
   registrationFee    Int?
+  /// The part of registrationFee that is the security deposit / fund (SubscriptionPlan.fund); the rest is the membership fee.
+  registrationFund   Int               @default(0)
 
   /// The Secretary's approval (first step of the registration workflow).
   recommendedById String?
@@ -165,7 +168,11 @@ model User {
   whatsappReceived WhatsAppSendRecipient[]
   judgeLeaves     JudgeLeave[]
   ledgerImports   LedgerImport[]
-  ticketSales     TicketSale[]
+  ticketSales     TicketSale[]  @relation("TicketSaleRecorder")
+  ticketStock     TicketStock[] @relation("TicketStockRecorder")
+  ticketsSold     TicketSale[]  @relation("TicketSaleTreasurer") // a Treasurer: the sales taken from their tickets
+  ticketsHeld     TicketStock[] @relation("TicketStockTreasurer") // a Treasurer: the tickets given to them, and taken back
+  pushDevices     PushDevice[]
 
   @@index([status])
   @@index([role])
@@ -240,6 +247,8 @@ model Notice {
   reach         Int      @default(0)
   createdById   String?
   createdBy     User?    @relation(fields: [createdById], references: [id])
+  /// When members were told about it by push notification: once, when it is first on the website (services/push.js).
+  pushedAt      DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   broadcasts    WhatsAppBroadcast[]
@@ -339,6 +348,8 @@ model Event {
   summary   String?
   body      String[] @default([]) // paragraphs
   published Boolean  @default(true)
+  /// When members were told about it by push notification: once, when it is first on the website (services/push.js).
+  pushedAt  DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -524,22 +535,24 @@ enum PlanPeriod {
 
 /// Which subscription fees a member pays (lib/members.js feeCategory).
 enum FeeCategory {
-  REGULAR     // existing members, after the provisional period
-  PROVISIONAL // the first two years from "member since"
+  REGULAR     // existing members: everyone after their first year
+  PROVISIONAL // no longer offered (its plans are switched off); older payments still have it
   RETIRED     // joined the Bar after retiring from service (User.afterRetirement)
+  NEW_MEMBER  // the fixed fee a new member pays once, when joining: covers their first year
 }
 
 model SubscriptionPlan {
-  id       String      @id // monthly / yearly (existing members), provisional-monthly, retired-yearly…
+  id       String      @id // monthly / yearly (existing members), new-member, retired-yearly…
   name     String
   category FeeCategory @default(REGULAR)
   period   PlanPeriod
   amount   Int         // rupees
+  fund     Int         @default(0) // the part of the amount that is the security deposit / fund (NEW_MEMBER); the rest is the membership fee
   note     String?
   featured Boolean     @default(false)
   active   Boolean     @default(true)
   payments Payment[]
-  registrations User[] // members who chose this plan when they registered
+  registrations User[] // members who registered with this plan
 }
 
 enum PaymentStatus {
@@ -567,6 +580,7 @@ model Payment {
   planId           String?
   plan             SubscriptionPlan? @relation(fields: [planId], references: [id])
   amount           Int            // rupees
+  fund             Int            @default(0) // the part of the amount that is the security deposit / fund
   periodLabel      String         // "November 2026" / "2026–27"
   periodStart      DateTime       @db.Date
   periodEnd        DateTime       @db.Date
@@ -587,6 +601,7 @@ model Payment {
   recordedBy       User?          @relation("PaymentRecorder", fields: [recordedById], references: [id])
   paidAt           DateTime?
   createdAt        DateTime       @default(now())
+  ledgerEntries    LedgerEntry[]
 
   @@index([userId, status])
   @@index([paidAt])
@@ -612,8 +627,12 @@ model LedgerEntry {
   voucher     String?
   importId    String?
   import      LedgerImport? @relation(fields: [importId], references: [id], onDelete: Cascade)
+  /// Made by the system for a new member's payment: the membership fee and the security deposit / fund are separate entries.
+  paymentId   String?
+  payment     Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   createdAt   DateTime      @default(now())
 
+  @@unique([paymentId, head])
   @@index([date])
   @@index([kind, head])
 }
@@ -639,6 +658,32 @@ model TicketType {
   price  Int          // rupees
   active Boolean      @default(true)
   sales  TicketSale[]
+  stock  TicketStock[]
+}
+
+enum TicketStockKind {
+  ADDED // new tickets, added to the stock by the President
+  GIVEN // handed by the President to a Treasurer: their sales are taken from these
+  RETURNED // taken back by the President from a Treasurer
+}
+
+/// The ticket stock (routes/admin/etickets.js). Total = ADDED; given = GIVEN − RETURNED; left with the President =
+/// total − given; left with a Treasurer = given to them − the sales from their tickets (TicketSale.treasurerId).
+model TicketStock {
+  id           String          @id @default(cuid())
+  date         DateTime        @db.Date
+  typeId       String
+  type         TicketType      @relation(fields: [typeId], references: [id])
+  kind         TicketStockKind
+  quantity     Int
+  treasurerId  String?         // GIVEN, RETURNED: which Treasurer
+  treasurer    User?           @relation("TicketStockTreasurer", fields: [treasurerId], references: [id], onDelete: Restrict)
+  note         String?         // e.g. the serial numbers
+  recordedById String?
+  recordedBy   User?           @relation("TicketStockRecorder", fields: [recordedById], references: [id])
+  createdAt    DateTime        @default(now())
+
+  @@index([typeId, kind])
 }
 
 model TicketSale {
@@ -648,8 +693,10 @@ model TicketSale {
   type         TicketType @relation(fields: [typeId], references: [id])
   quantity     Int
   amount       Int        // rupees = quantity × price at the time of sale
+  treasurerId  String?    // whose tickets were sold; null: sold before the stock was kept (11 Dec 2026), not taken from it
+  treasurer    User?      @relation("TicketSaleTreasurer", fields: [treasurerId], references: [id], onDelete: Restrict)
   recordedById String?
-  recordedBy   User?      @relation(fields: [recordedById], references: [id])
+  recordedBy   User?      @relation("TicketSaleRecorder", fields: [recordedById], references: [id])
   createdAt    DateTime   @default(now())
 
   @@index([date])
@@ -673,6 +720,18 @@ model ActivityLog {
 
   @@index([at])
   @@index([module])
+  @@index([userId])
+}
+
+/// A browser on which someone turned on push notifications (services/push.js).
+model PushDevice {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique // the device token Firebase gave it
+  createdAt DateTime @default(now())
+  seenAt    DateTime @default(now()) // the last time the person opened the site there
+
   @@index([userId])
 }
 

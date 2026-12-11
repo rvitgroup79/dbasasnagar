@@ -1,10 +1,10 @@
 // The two numbers a member can have, each given out one at a time and never used twice:
 //   Reference no.  REF/0001  when they register on the website
-//   Bar member ID  BAM/0001  when they become a member: the President's final approval, or added by the office
+//   Bar member ID  BAM/0001  when they become a member: the Treasurer confirms their membership fee, or added by the office
 //
 //   createRegistration(args)     — prisma.user.create(args) with the next reference no.
 //   createMember(args)           — prisma.user.create(args) with the next Bar member ID (Add member, Excel import)
-//   giveBarMemberNo(tx, userId)  — the next Bar member ID, for a registration that has just been approved
+//   giveBarMemberNo(tx, userId)  — the next Bar member ID, for a registration that has just become a member
 import { prisma } from '../lib/prisma.js';
 
 const highest = async (db, field) => (await db.user.aggregate({ _max: { [field]: true } }))._max[field] ?? 0;
@@ -25,5 +25,5 @@ export async function giveBarMemberNo(tx, userId) {
   await tx.user.updateMany({ where: { id: userId, barMemberNo: null }, data: { barMemberNo } });
 }
 
-/** The Bar member ID the next approved member gets. */
+/** The Bar member ID the next new member gets. */
 export const nextBarMemberNo = async () => (await highest(prisma, 'barMemberNo')) + 1;

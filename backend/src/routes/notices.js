@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { config } from '../config/env.js';
-import { can } from '../config/permissions.js';
+import { ROLE_LABEL, can } from '../config/permissions.js';
 import { HttpError, ilike, notFound, paging, parse, zBool, zOptDate, zText } from '../lib/http.js';
 import { istDateTime, toDate, today, ymd } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
@@ -15,6 +15,7 @@ import { logActivity } from '../services/activity.js';
 import { channelUrl } from '../services/channel.js';
 import { mailEnabled } from '../services/mail.js';
 import { startEmailBroadcast } from '../services/noticeEmail.js';
+import { pushNotice } from '../services/push.js';
 import { AUDIENCES, countAudience, startBroadcast, whatsappConfigured } from '../services/whatsapp.js';
 
 const router = Router();
@@ -37,6 +38,7 @@ export const noticeOut = (n) => ({
   viaEmail: n.viaEmail,
   reach: n.reach,
   postedBy: n.createdBy?.name,
+  postedByRole: ROLE_LABEL[n.createdBy?.role], // "President": the notice is signed with both
   broadcasts: n.broadcasts?.map(broadcastOut),
 });
 
@@ -63,7 +65,7 @@ router.get('/', async (req, res) => {
     prisma.notice.findMany({
       where, orderBy: [{ date: 'desc' }, { number: 'desc' }], skip, take,
       // Admin list (?all=1) also carries the latest broadcast of each channel for the status column.
-      include: { createdBy: { select: { name: true } }, ...(admin && { ...withPoster, broadcasts: { orderBy: [{ channel: 'asc' }, { createdAt: 'desc' }], distinct: ['channel'] } }) },
+      include: { createdBy: { select: { name: true, role: true } }, ...(admin && { ...withPoster, broadcasts: { orderBy: [{ channel: 'asc' }, { createdAt: 'desc' }], distinct: ['channel'] } }) },
     }),
     prisma.notice.count({ where }),
   ]);
@@ -119,7 +121,7 @@ router.get('/whatsapp-report', requirePermission('notices.post'), async (req, re
 router.get('/:id', async (req, res) => {
   const n = await prisma.notice.findFirst({
     where: { OR: [{ id: req.params.id }, { number: req.params.id }] },
-    include: { createdBy: { select: { name: true } }, ...withPoster, broadcasts: { orderBy: { createdAt: 'desc' } } },
+    include: { createdBy: { select: { name: true, role: true } }, ...withPoster, broadcasts: { orderBy: { createdAt: 'desc' } } },
   });
   const admin = req.user && can(req.user.role, 'notices.post');
   if (!n || (!n.onWebsite && !admin)) throw notFound('Notice');
@@ -199,6 +201,7 @@ router.post('/', requirePermission('notices.post'), pdfUpload, async (req, res) 
     action: b.tag === 'Resolution' ? 'Posted resolution' : broadcast ? 'Sent WhatsApp' : emailBroadcast ? 'Sent email' : 'Posted notice',
     detail: `${notice.number} — ${notice.title}${sentTo ? ` (${sentTo})` : ''}`,
   });
+  pushNotice(req, notice);
   res.status(201).json({ ...noticeOut(notice), ...channelOut(notice), broadcast, emailBroadcast });
 });
 
@@ -217,6 +220,7 @@ router.patch('/:id', requirePermission('notices.post'), pdfUpload, async (req, r
     },
   });
   await logActivity(req, { module: 'Notices', action: 'Edited notice', detail: `${n.number} — ${n.title}` });
+  pushNotice(req, n); // only if this put it on the website for the first time
   res.json(noticeOut(n));
 });
 

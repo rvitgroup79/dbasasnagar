@@ -25,9 +25,9 @@ export function membershipType(since) {
 
 // ── Admin roles (client brief) ────────────────────────────────
 export const ADMIN_ROLES = {
-  President: 'Super admin — everything, and the final approval of new members',
+  President: 'Super admin — everything, and approves new members (step 2)',
   Secretary: 'Approves new registrations (step 1), posts judges’ leave and resolutions, views accounts',
-  Treasurer: 'Verifies new members’ payments (step 2), manages accounts, uploads income & expenditure Excel sheets, e-tickets',
+  Treasurer: 'Verifies new members’ payments (step 3), manages accounts, uploads income & expenditure Excel sheets, e-tickets',
   'Office staff': 'Day-to-day data entry: notices, holidays, forms',
 };
 
@@ -38,13 +38,13 @@ export const adminUsers = [
   { name: 'Bar office clerk', role: 'Office staff', login: 'office', last: 'Today, 11:02 am' },
 ];
 
-// ── Registrations: Secretary → payment → Treasurer → President ─
-// stage: who they are waiting for. 'president': approved by the Secretary and the payment verified.
+// ── Registrations: Secretary → President → payment → Treasurer ─
+// stage: who they are waiting for. 'president': approved by the Secretary.
 // `submitted` and `recommended`: date and time (IST).
 export const pendingMembers = [
-  { id: 'p1', name: 'Gaurav Bhatia', enrolment: 'PH/2291/2026', since: '2026-12-01', mobile: '+91 98••• ••310', submitted: '2026-12-03 10:42', doc: 'enrolment-certificate.pdf', stage: 'secretary' },
-  { id: 'p2', name: 'Prabhjot Kaur', enrolment: 'PH/2307/2026', since: '2026-11-28', mobile: '+91 97••• ••118', submitted: '2026-12-02 16:48', doc: 'bci-id-card.jpg', stage: 'secretary' },
-  { id: 'p3', name: 'Nitin Saini', enrolment: 'PH/1980/2024', since: '2025-06-01', mobile: '+91 99••• ••642', submitted: '2026-12-01 12:30', doc: 'enrolment.pdf', stage: 'president', recommendedBy: officeBearers[2].name, recommended: '2026-12-03 10:15' },
+  { id: 'p1', name: 'Gaurav Bhatia', enrolment: 'PH/2291/2026', mobile: '+91 98••• ••310', submitted: '2026-12-03 10:42', doc: 'enrolment-certificate.pdf', stage: 'secretary' },
+  { id: 'p2', name: 'Prabhjot Kaur', enrolment: 'PH/2307/2026', mobile: '+91 97••• ••118', submitted: '2026-12-02 16:48', doc: 'bci-id-card.jpg', stage: 'secretary' },
+  { id: 'p3', name: 'Nitin Saini', enrolment: 'PH/1980/2024', mobile: '+91 99••• ••642', submitted: '2026-12-01 12:30', doc: 'enrolment.pdf', stage: 'president', recommendedBy: officeBearers[2].name, recommended: '2026-12-03 10:15' },
 ];
 
 // ── Judges' leave (posted by the Secretary) ───────────────────
@@ -71,13 +71,16 @@ export const ticketSales = Array.from({ length: 30 }, (_, i) => {
   return { date: day, vak: 120 + k * 6 - (dow === 6 ? 60 : 0), wel: 40 + (k % 9) * 3 - (dow === 6 ? 20 : 0), aff: 60 + (k % 7) * 5 };
 }).filter(Boolean);
 
+// The stock those sales were taken from: the tickets added by the President, and how many of them the Treasurer was given.
+export const ticketStock = { vak: { added: 8000, given: 6000 }, wel: { added: 3000, given: 2000 }, aff: { added: 3000, given: 2500 } };
+
 // ── Activity log ─────────────────────────────────────────────
 // Date and time (IST), 30 November to 3 December 2026.
 export const activityLog = [
-  { at: '2026-12-03 11:42', user: officeBearers[0].name, role: 'President', type: 'Members', action: 'Final approval', detail: 'Approved Harsimran Kaur Adv (PH/2212/2026) — membership Provisional' },
+  { at: '2026-12-03 11:42', user: officeBearers[0].name, role: 'President', type: 'Members', action: 'President’s approval', detail: 'Harsimran Kaur Adv (PH/2212/2026) — asked to pay ₹4,200 (New member · 1 year)' },
   { at: '2026-12-03 11:05', user: 'Bar office clerk', role: 'Office staff', type: 'e-Tickets', action: 'Recorded sale', detail: '146 vakalatnama tickets, 52 welfare stamps' },
   { at: '2026-12-03 10:31', user: officeBearers[2].name, role: 'Secretary', type: 'Courts', action: 'Posted judge’s leave', detail: 'Sh. Tejpartap Singh Randhawa, ASJ, Court Room 13 — today' },
-  { at: '2026-12-03 10:15', user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Recommended', detail: 'Nitin Saini Adv (PH/1980/2024) sent for President’s approval' },
+  { at: '2026-12-03 10:15', user: officeBearers[2].name, role: 'Secretary', type: 'Members', action: 'Secretary’s approval', detail: 'Nitin Saini Adv (PH/1980/2024) — sent to the President' },
   { at: '2026-12-03 09:58', user: officeBearers[2].name, role: 'Secretary', type: 'Notices', action: 'Posted resolution', detail: 'Resolution DBA/RES/2026/014 — abstain from work on 4 December' },
   { at: '2026-12-03 09:42', user: officeBearers[0].name, role: 'President', type: 'Sign-in', action: 'Signed in', detail: 'OTP verified · Chrome on Android' },
   { at: '2026-12-02 17:20', user: officeBearers[4].name, role: 'Treasurer', type: 'Accounts', action: 'Uploaded Excel', detail: 'expenditure-nov-2026.xlsx — 38 entries imported' },

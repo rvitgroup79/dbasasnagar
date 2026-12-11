@@ -3,12 +3,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zOptDate, zOptText, zRupees, zText } from '../../lib/http.js';
 import { monthStart, toDate, today, ymd } from '../../lib/dates.js';
-import { FEE_CATEGORY_LABEL, advName, isRegistering, paidUpFilter } from '../../lib/members.js';
+import { FEE_CATEGORY_LABEL, advName, barMemberId, isRegistering, paidUpFilter } from '../../lib/members.js';
 import { can } from '../../config/permissions.js';
 import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { logActivity } from '../../services/activity.js';
-import { markPaid, nextPeriod, paymentOut, planOut } from '../../services/payments.js';
+import { chosenMonths, markPaid, monthsToPay, nextPeriod, paidUntil, paymentOut, planOut, zMonth } from '../../services/payments.js';
 import { decidePayment } from '../../services/registration.js';
 import { decideRenewal } from '../../services/renewal.js';
 
@@ -64,19 +64,20 @@ router.get('/payments', viewOrRecord, async (req, res) => {
 // Columns of the collections register: [header, key, Excel width, type for the PDF].
 const COLLECTION_COLUMNS = [
   ['Date', 'date', 12, 'date'], ['Receipt No', 'receiptNo', 15], ['Member', 'member', 30], ['Enrolment No', 'enrolment', 15], ['Period', 'period', 18],
-  ['Method', 'method', 14], ['Reference / UTR', 'reference', 20], ['Amount', 'amount', 12, 'money'], ['Status', 'status', 20], ['Recorded by', 'recordedBy', 22],
+  ['Method', 'method', 14], ['Reference / UTR', 'reference', 20], ['Fee', 'fee', 12, 'money'], ['Security deposit / Fund', 'fund', 16, 'money'], ['Total', 'amount', 12, 'money'], ['Status', 'status', 20], ['Recorded by', 'recordedBy', 22],
 ];
 
 /** Collections register as Excel — same filters as the list. ?format=json: the same rows, for the printable PDF on the Reports page. */
 router.get('/payments/export', view, async (req, res) => {
   const rows = await prisma.payment.findMany({ where: paymentWhere(req.query), include, orderBy: { createdAt: 'asc' } });
-  let sum = 0;
+  const sum = { fee: 0, fund: 0, amount: 0 };
   const lines = rows.map(paymentOut).map((p) => {
-    if (p.statusCode === 'PAID') sum += p.amount;
-    const line = { ...p, member: p.member ? advName(p.member.name) : '', enrolment: p.member?.enrolment };
+    const fee = p.amount - p.fund; // the membership fee or subscription, without the deposit
+    if (p.statusCode === 'PAID') { sum.fee += fee; sum.fund += p.fund; sum.amount += p.amount; }
+    const line = { ...p, fee, member: p.member ? advName(p.member.name) : '', enrolment: p.member?.enrolment };
     return Object.fromEntries(COLLECTION_COLUMNS.map(([, key]) => [key, line[key] ?? null]));
   });
-  const totals = [{ member: 'Total paid', amount: sum }];
+  const totals = [{ member: 'Total paid', ...sum }];
   if (req.query.format === 'json') {
     await logActivity(req, { module: 'Subscriptions', action: 'Exported PDF', detail: `${rows.length} payments` });
     return res.json({ columns: COLLECTION_COLUMNS.map(([header, key, , type]) => ({ header, key, type })), rows: lines, totals });
@@ -86,7 +87,7 @@ router.get('/payments/export', view, async (req, res) => {
   const ws = wb.addWorksheet('Collections');
   ws.columns = COLLECTION_COLUMNS.map(([header, key, width]) => ({ header, key, width }));
   ws.getRow(1).font = { bold: true };
-  ws.getColumn('amount').numFmt = '#,##0';
+  ['fee', 'fund', 'amount'].forEach((key) => { ws.getColumn(key).numFmt = '#,##0'; });
   lines.forEach((l) => ws.addRow(l));
   totals.forEach((t) => { ws.addRow(t).font = { bold: true }; });
   await logActivity(req, { module: 'Subscriptions', action: 'Exported Excel', detail: `${rows.length} payments` });
@@ -110,12 +111,20 @@ router.get('/dues', view, async (req, res) => {
   res.json(wrap(rows.map((u) => ({ id: u.id, name: u.name, enrolment: u.enrolmentNo, mobile: u.mobile, chamber: u.chamber, paidUntil: ymd(u.payments[0]?.periodEnd) })), total));
 });
 
-/** Record a payment taken at the Bar office (cash / cheque / bank transfer). */
+/** Before recording a payment: how long the member is paid up to, and the months the monthly plan can be paid for. */
+router.get('/record/:userId', record, async (req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: req.params.userId }, select: { id: true, memberSince: true } });
+  if (!user) throw notFound('Member');
+  const until = await paidUntil(user.id);
+  res.json({ paidUntil: until, months: monthsToPay(user, until) });
+});
+
+/** Record a payment taken at the Bar office (cash / cheque / bank transfer). Monthly plan: `from` and `to`, the months it is for (without them: the next month). */
 router.post('/record', record, async (req, res) => {
   const b = parse(z.object({
     userId: zText(40), planId: zText(20),
     method: z.enum(['CASH', 'CHEQUE', 'BANK_TRANSFER', 'UPI']).default('CASH'),
-    reference: zOptText(60), note: zOptText(300), date: zOptDate,
+    reference: zOptText(60), note: zOptText(300), date: zOptDate, from: zMonth, to: zMonth,
   }), req.body);
   const [user, plan] = await Promise.all([
     prisma.user.findUnique({ where: { id: b.userId } }),
@@ -124,16 +133,18 @@ router.post('/record', record, async (req, res) => {
   if (!user) throw notFound('Member');
   if (!plan) throw notFound('Plan');
   if (isRegistering(user)) throw new HttpError(400, 'This is a new registration, not an active member yet. Their membership fee is verified in the approval queue on Members.');
-  const period = await nextPeriod(user.id, plan);
+  const chosen = plan.period === 'MONTHLY' && (b.from || b.to);
+  const period = chosen ? chosenMonths(user, await paidUntil(user.id), b) : await nextPeriod(user.id, plan);
+  const amount = plan.amount * (period.months ?? 1);
   const p = await prisma.payment.create({
     data: {
-      userId: user.id, planId: plan.id, amount: plan.amount, periodLabel: period.label,
+      userId: user.id, planId: plan.id, amount, periodLabel: period.label,
       periodStart: toDate(period.start), periodEnd: toDate(period.end),
       method: b.method, reference: b.reference, note: b.note, recordedById: req.user.id,
     },
   });
   const paid = await markPaid(p.id, { paidAt: b.date ? new Date(`${b.date}T12:00:00+05:30`) : new Date() });
-  await logActivity(req, { module: 'Subscriptions', action: `Marked paid (${b.method.toLowerCase().replace('_', ' ')})`, detail: `${advName(user.name)} — ₹${plan.amount} ${period.label}, receipt ${paid.receiptNo}` });
+  await logActivity(req, { module: 'Subscriptions', action: `Marked paid (${b.method.toLowerCase().replace('_', ' ')})`, detail: `${advName(user.name)} — ₹${amount} ${period.label}, receipt ${paid.receiptNo}` });
   res.status(201).json(paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })));
 });
 
@@ -155,8 +166,8 @@ router.post('/payments/:id/verify', anyOf('subscriptions.record', 'members.verif
   if (!p) throw notFound('Payment');
   if (!can(req.user.role, p.forRegistration || p.forRenewal ? 'members.verifyPayment' : 'subscriptions.record')) throw new HttpError(403, 'Your role does not allow this action.');
   if (p.forRegistration) {
-    const { email } = await decidePayment(req, p, { approve, reason: note });
-    return res.json({ ...paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })), email });
+    const { member, email } = await decidePayment(req, p, { approve, reason: note });
+    return res.json({ ...paymentOut(await prisma.payment.findUnique({ where: { id: p.id }, include })), barMemberId: barMemberId(member.barMemberNo), email }); // barMemberId: they are a member now
   }
   if (p.forRenewal) {
     const email = await decideRenewal(req, p, { approve, reason: note });
@@ -175,10 +186,15 @@ router.post('/payments/:id/verify', anyOf('subscriptions.record', 'members.verif
 
 /** Change plan amounts (President / Treasurer). */
 router.patch('/plans/:id', requirePermission('accounts.manage'), async (req, res) => {
-  const b = parse(z.object({ amount: zRupees.optional(), note: zOptText(200), active: z.boolean().optional(), featured: z.boolean().optional() }), req.body);
+  const b = parse(z.object({ amount: zRupees.optional(), fund: zRupees.optional(), note: zOptText(200), active: z.boolean().optional(), featured: z.boolean().optional() }), req.body);
   if (!('note' in (req.body ?? {}))) delete b.note; // leave the note alone unless it was sent
+  const before = await prisma.subscriptionPlan.findUnique({ where: { id: req.params.id } });
+  if (!before) throw notFound('Plan');
+  if ((b.fund ?? before.fund) > (b.amount ?? before.amount)) {
+    throw new HttpError(400, 'The security deposit / fund is part of the fee: it can’t be more than the total.', [{ field: 'fund', message: 'Can’t be more than the total.' }]);
+  }
   const p = await prisma.subscriptionPlan.update({ where: { id: req.params.id }, data: b });
-  await logActivity(req, { module: 'Subscriptions', action: 'Changed plan', detail: `${FEE_CATEGORY_LABEL[p.category]} — ${p.name}: ₹${p.amount}${p.active ? '' : ' (inactive)'}` });
+  await logActivity(req, { module: 'Subscriptions', action: 'Changed plan', detail: `${FEE_CATEGORY_LABEL[p.category]} — ${p.name}: ₹${p.amount}${p.fund ? ` (fund ₹${p.fund})` : ''}${p.active ? '' : ' (inactive)'}` });
   res.json(planOut(p));
 });
 

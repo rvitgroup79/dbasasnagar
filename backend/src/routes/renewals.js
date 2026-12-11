@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { HttpError, parse } from '../lib/http.js';
 import { upload } from '../middleware/upload.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
+import { zMonth } from '../services/payments.js';
 import { findMemberToRenew, readRenewalToken, renewalPage, submitRenewal } from '../services/renewal.js';
 
 const router = Router();
@@ -25,7 +26,7 @@ router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); 
 /** { q: enrolment no., Bar member ID or mobile } → the member and the plans they can renew with. */
 router.post('/search', limiter(40), async (req, res) => {
   const b = parse(z.object({
-    q: z.string().trim().min(3, 'Enter your enrolment number, Bar member ID or mobile number.').max(40),
+    q: z.string().trim().min(3, 'Enter your BAR ID, enrolment number or mobile number.').max(40),
     recaptchaToken: z.string().optional(),
   }), req.body);
   await verifyRecaptcha(b.recaptchaToken, req.ip, 'renewal');
@@ -35,13 +36,15 @@ router.post('/search', limiter(40), async (req, res) => {
 
 const paymentSchema = z.object({
   planId: z.string().trim().min(1, 'Choose a plan.').max(40),
-  months: z.coerce.number().int().min(1).max(1200).default(1), // more than 1: the months that are due, paid together
+  // Monthly plan: the months to pay for, "2026-10" to "2027-02".
+  from: zMonth,
+  to: zMonth,
   method: z.enum(['UPI', 'BANK_TRANSFER'], 'Choose how you paid.'),
   reference: z.string().trim().transform((s) => s.replace(/\s+/g, '').toUpperCase())
     .refine((s) => /^[A-Z0-9]{8,30}$/.test(s), 'Enter the UTR / reference number shown for your payment.'),
 });
 
-/** Multipart: planId, months, method, reference, "slip" (the payment receipt: PDF, JPG or PNG). */
+/** Multipart: planId, from and to (monthly plan), method, reference, "slip" (the payment receipt: PDF, JPG or PNG). */
 router.post('/:token/payment', limiter(30), async (req, _res, next) => {
   req.renewUserId = readRenewalToken(req.params.token); // before the upload, so nothing is stored for a bad link
   next();

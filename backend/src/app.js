@@ -17,6 +17,7 @@ import legalLinks from './routes/legalLinks.js';
 import me from './routes/me.js';
 import notices from './routes/notices.js';
 import payments, { razorpayWebhook } from './routes/payments.js';
+import push from './routes/push.js';
 import registration from './routes/registration.js';
 import renewals from './routes/renewals.js';
 import site from './routes/site.js';
@@ -55,6 +56,7 @@ export function createApp() {
   app.use('/api/legal-links', legalLinks); // the Legal Resources page links (Admin → Legal Links)
   app.use('/api/payments', payments);
   app.use('/api/accounts', accounts); // e-Diary: the Association's income and expenses, view only
+  app.use('/api/push', push); // push notifications: turning them on and off
   app.use('/api/registration', registration); // a new member's own page: status, payment, slip upload
   app.use('/api/renewals', renewals); // Online Payment page: renew an expired membership without signing in
   app.use('/api/admin', admin);

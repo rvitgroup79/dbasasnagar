@@ -4,7 +4,8 @@
 //   → send the reference no. and the receipt → SUBMITTED ──Treasurer confirms──▶ PAID: membership renewed
 //                                                  └─────Treasurer rejects────▶ FAILED: can be sent again
 //
-// A member who missed some months can also pay for those, up to the current month, at the monthly fee (duesPlans).
+// With the monthly plan the member chooses the months, from … to: the ones that are due and up to 12 months ahead,
+// at the monthly fee for each (monthsToPay in payments.js). After retirement: the yearly plan, for the financial year.
 //
 // Only for existing members whose paid period is over: new members register, and a membership that is
 // still valid is paid ahead from the member's own e-Diary.
@@ -13,12 +14,12 @@
 import crypto from 'node:crypto';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
-import { addDays, addMonths, istDateTime, monthsFromTo, toDate, today, ymd } from '../lib/dates.js';
+import { addDays, istDateTime, monthsFromTo, toDate, today, ymd } from '../lib/dates.js';
 import { FEE_CATEGORY_LABEL, barMemberId, feeCategory, isRegistering, maskEmail, maskPhone, normaliseEnrolment, normaliseMobile, parseBarMemberId } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { logActivity } from './activity.js';
 import { emailMemberLogged, memberLabel, officeDetails } from './memberMail.js';
-import { METHOD_LABEL, bankDetails, markPaid, monthsPeriod, nextPeriod, paidUntil, planOut, upiLink, upiSettings } from './payments.js';
+import { METHOD_LABEL, bankDetails, chosenMonths, markPaid, monthsPeriod, monthsToPay, nextPeriod, paidUntil, planOut, upiLink, upiSettings } from './payments.js';
 import * as emails from './renewalEmails.js';
 import { rupees } from './registrationEmails.js';
 
@@ -71,33 +72,6 @@ function checkMember(u, notFoundMessage) {
 
 // ── What the page shows ──────────────────────────────────────
 
-const DUES_MONTHS = 3; // "Last 3 months due"
-
-/**
- * Months the member has not paid for, the current one included: after their last paid period. A member with no
- * payment on record may have paid at the Bar office before this website, so for them only the last 3 are counted.
- */
-function monthsDue(u, validUntil) {
-  if (validUntil) return monthsFromTo(addDays(validUntil, 1), today());
-  return u.memberSince ? Math.max(1, Math.min(DUES_MONTHS, monthsFromTo(ymd(u.memberSince), today()))) : 1;
-}
-
-/** `months` months at the monthly plan's fee, ending with the current month. */
-const duesPeriod = (months) => monthsPeriod(addMonths(today(), 1 - months), months);
-
-/** The monthly plan (as planOut gives it) for the months that are due: the last 3, and all of them when there are more. */
-function duesPlans(plan, due) {
-  const counts = [...new Set([Math.min(DUES_MONTHS, due), due])].filter((n) => n > 1);
-  return counts.map((months) => {
-    const period = duesPeriod(months);
-    return {
-      ...plan, months, amount: plan.amount * months, each: plan.amount, featured: false,
-      name: months < due ? `Last ${months} months due` : due > DUES_MONTHS ? `All ${months} months due` : `${months} months due`,
-      renews: period.label, renewsUntil: period.end,
-    };
-  });
-}
-
 /** The member, their last subscription, and the plans they can renew with. */
 export async function renewalPage(userId) {
   const u = checkMember(await prisma.user.findUnique({ where: { id: userId } }), 'Please search for the member again.');
@@ -132,14 +106,12 @@ export async function renewalPage(userId) {
       upiSettings(),
       bankDetails(),
     ]);
-    const due = monthsDue(u, validUntil);
-    const choices = await Promise.all(plans.map(async (p) => {
+    // For the monthly plan: the link and the period of one month. The page makes them for the months chosen.
+    out.plans = await Promise.all(plans.map(async (p) => {
       const period = await nextPeriod(u.id, p);
-      const one = { ...planOut(p), months: 1, renews: period.label, renewsUntil: period.end };
-      return p.period === 'MONTHLY' ? [one, ...duesPlans(planOut(p), due)] : [one];
+      return { ...planOut(p), renews: period.label, renewsUntil: period.end, upiLink: upi.upiId ? upiLink(upi, p.amount, `DBA ${u.enrolmentNo} renewal`) : null };
     }));
-    out.monthsDue = due;
-    out.plans = choices.flat().map((p) => ({ ...p, upiLink: upi.upiId ? upiLink(upi, p.amount, `DBA ${u.enrolmentNo} renewal`) : null }));
+    out.months = monthsToPay(u, validUntil);
     out.methods = { upi: upi.upiId ? upi : null, bank };
   }
   return out;
@@ -151,22 +123,21 @@ const fieldError = (status, field, message) => new HttpError(status, message, [{
 
 /**
  * The member paid: their payment details and receipt go to the Treasurer. `slipPath`: the private file.
- * months: more than 1 for the months that are due, paid together (duesPlans).
+ * from, to: the months chosen with the monthly plan ("2026-10", "2027-02").
  */
-export async function submitRenewal(req, userId, { planId, months, method, reference, slipPath }) {
+export async function submitRenewal(req, userId, { planId, from, to, method, reference, slipPath }) {
   const page = await renewalPage(userId);
   if (page.waiting) throw new HttpError(409, 'A payment for this member is already waiting for the Treasurer to verify it.');
   if (!page.canRenew) throw new HttpError(409, 'This membership has not expired, so there is nothing to renew.');
-  const plan = page.plans.find((p) => p.id === planId && p.months === 1);
-  // Any number of months up to what is due, not only the ones offered now: a page opened on the last day of a
-  // month and sent after midnight still goes through.
-  if (!plan || (months > 1 && (plan.period !== 'month' || months > page.monthsDue))) throw fieldError(400, 'planId', 'Choose one of the plans shown.');
-  const amount = plan.amount * months;
+  const plan = page.plans.find((p) => p.id === planId);
+  if (!plan) throw fieldError(400, 'planId', 'Choose one of the plans shown.');
+  const u = await prisma.user.findUnique({ where: { id: userId } });
+  const period = plan.period === 'month' ? chosenMonths(u, page.validUntil, { from, to }) : await nextPeriod(userId, { period: 'YEARLY' });
+  const amount = plan.amount * (period.months ?? 1);
   if (!(method === 'UPI' ? page.methods.upi : page.methods.bank)) throw fieldError(400, 'method', 'This way to pay is not available. Please choose another one.');
   if (await prisma.payment.findFirst({ where: { reference, status: { in: ['SUBMITTED', 'PAID'] } }, select: { id: true } })) {
     throw fieldError(409, 'reference', 'This reference number has already been used for another payment.');
   }
-  const period = months > 1 ? duesPeriod(months) : await nextPeriod(userId, { period: plan.period === 'month' ? 'MONTHLY' : 'YEARLY' });
 
   const payment = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`; // one at a time: a double click sends one payment
@@ -178,13 +149,12 @@ export async function submitRenewal(req, userId, { planId, months, method, refer
       },
     });
   });
-  const u = await prisma.user.findUnique({ where: { id: userId } });
   // Sent from a public page, so not logged as the member's own action.
   await logActivity(req, { user: null, module: 'Subscriptions', action: 'Submitted renewal payment', detail: `${memberLabel(u)} — ${rupees(amount)} ${period.label}, ${METHOD_LABEL[method]}, ref. ${reference}` });
   emailRenewal(req, payment.id).catch((err) => console.error('[mail] Renewal email not sent:', err)); // the visitor doesn't wait for the mail server
 }
 
-/** Months in a payment on the monthly plan: more than 1 when the months that were due were paid together. */
+/** Months in a payment on the monthly plan: more than 1 when several were paid together. */
 const monthsOf = (p) => (p.plan?.period === 'MONTHLY' ? monthsFromTo(ymd(p.periodStart), ymd(p.periodEnd)) : 1);
 
 /** The period a confirmed payment renews. */
@@ -193,7 +163,7 @@ async function periodToRenew(payment) {
   const months = monthsOf({ ...payment, plan });
   // One month or year runs from the day of the confirmation: confirmed only in the next month, it still renews a full period.
   if (months === 1) return nextPeriod(payment.userId, plan);
-  // Months that were due are the ones the member chose, unless some were paid at the Bar office meanwhile: then the months after those.
+  // Several months are the ones the member chose, unless some were paid at the Bar office meanwhile: then the months after those.
   const start = ymd(payment.periodStart);
   const until = await paidUntil(payment.userId);
   return monthsPeriod(until && until >= start ? addDays(until, 1) : start, months);

@@ -5,15 +5,15 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
 import { HttpError, parse, zOptText, zText } from '../lib/http.js';
-import { adminMember, barMemberId, enrolmentProblem, isRegistering, normaliseEnrolment, normaliseMobile, plainName, referenceNo } from '../lib/members.js';
-import { isDateString, toDate, today } from '../lib/dates.js';
+import { adminMember, barMemberId, enrolmentProblem, isRegistering, normaliseEnrolment, normaliseMobile, parseBarMemberId, parseReferenceNo, plainName, referenceNo } from '../lib/members.js';
+import { today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
 import { discardUploads, fileUrl, uploadFields } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import { createRegistration, nextBarMemberNo } from '../services/barMemberNo.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
-import { NEW_MEMBER_CATEGORIES, emailLater, emailOfficeLater, registrationPath } from '../services/registration.js';
+import { emailLater, joiningPlans, registrationPath, tellOfficeLater } from '../services/registration.js';
 
 const router = Router();
 
@@ -31,10 +31,14 @@ export const sessionUser = (u) => ({
   permissions: permissionsFor(u.role),
 });
 
-/** Find a user by enrolment no., mobile, email or admin username. */
+/** Find a user by BAR ID (BAM/0001), enrolment no., reference no. (REF/0001), mobile, email or admin username. */
 function findByIdentifier(identifier) {
   const id = identifier.trim();
-  const or = [{ username: id.toLowerCase() }, { enrolmentNo: id.toUpperCase() }, { email: id.toLowerCase() }];
+  const or = [{ username: id.toLowerCase() }, { enrolmentNo: normaliseEnrolment(id) }, { email: id.toLowerCase() }];
+  const barMemberNo = parseBarMemberId(id);
+  if (barMemberNo) or.push({ barMemberNo });
+  const registrationNo = parseReferenceNo(id);
+  if (registrationNo) or.push({ registrationNo });
   const mobile = normaliseMobile(id);
   if (mobile && /^[+\d\s-]+$/.test(id)) or.push({ mobile });
   return prisma.user.findFirst({ where: { OR: or } });
@@ -55,7 +59,7 @@ router.post('/login', limiter, async (req, res) => {
 
   const user = await findByIdentifier(body.identifier);
   const ok = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !ok) throw new HttpError(401, 'Wrong enrolment number / mobile or password.');
+  if (!user || !ok) throw new HttpError(401, 'Wrong BAR ID, enrolment number, mobile number or password.');
 
   // Each tab is for its own kind of account (checked only after the password, so it
   // reveals nothing to someone who doesn't have it). Office-bearers who are also
@@ -68,11 +72,12 @@ router.post('/login', limiter, async (req, res) => {
     throw new HttpError(403, 'This is a Bar office account. Please sign in on the Bar office (admin) tab.');
   }
 
-  // Only approved members get in: a new one after the President's final approval (services/registration.js).
+  // Only members get in: a new one once the Treasurer has confirmed the membership fee (services/registration.js).
   const blocked = {
-    PENDING: 'Your registration is waiting for the Secretary’s approval. You can sign in after the President’s final approval.',
-    AWAITING_PAYMENT: 'Your membership fee is due. You can sign in after the payment is verified and the President gives the final approval.',
-    PAYMENT_SUBMITTED: 'Your payment is waiting for the Treasurer to verify it. You can sign in after the President’s final approval.',
+    PENDING: 'Your registration is waiting for the Secretary’s approval. You can sign in once you are a member: we email you at every step.',
+    RECOMMENDED: 'Your registration is waiting for the President’s approval. You can sign in once you are a member: we email you at every step.',
+    AWAITING_PAYMENT: 'Your membership fee is due. You can sign in once it is paid and your membership is confirmed.',
+    PAYMENT_SUBMITTED: 'Your payment is waiting for the Treasurer to verify it. You can sign in once your membership is confirmed.',
     PAYMENT_VERIFIED: 'Your payment is verified. Your registration is waiting for the President’s final approval.',
     REJECTED: `Your registration was not approved${user.rejectionReason ? `: ${user.rejectionReason}` : '.'} Please contact the Bar office.`,
     SUSPENDED: 'Your account is suspended. Please contact the Bar office.',
@@ -108,12 +113,11 @@ const registerSchema = z.object({
   name: required(z.string()).max(120).transform(plainName).refine(Boolean, 'Enter your name without “Adv” — the site adds it after your name.'),
   enrolmentNo: required(z.string()).max(40).transform(normaliseEnrolment),
   enrolmentYear: required(z.string()).regex(YEAR_RE, 'Enter the year as 4 digits, e.g. 2015.').transform(Number),
-  memberSince: required(z.string()).refine(isDateString, 'Enter a valid date.'),
   mobile: required(z.string()).max(20).transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
   email: required(z.string()).max(120).pipe(z.email()).transform((s) => s.toLowerCase()),
   password: z.string().min(1, { error: 'This field is required.', abort: true }).min(8, 'Use at least 8 characters.').max(200),
   chamber: zOptText(20),
-  planId: zOptText(40), // the subscription plan chosen: the membership fee to pay
+  planId: zOptText(40), // the membership fee: the new member fee (also when not sent), or After retirement
   recaptchaToken: z.string().optional(),
 }).superRefine((b, ctx) => {
   // Checks across fields — each only when the fields it uses are valid on their own.
@@ -126,13 +130,9 @@ const registerSchema = z.object({
   if (badNumber) issue('enrolmentNo', badNumber);
   const inNumber = typeof b.enrolmentNo === 'string' ? yearInNumber(b.enrolmentNo) : undefined;
   if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn't match the year in your enrolment number (${inNumber}).`);
-  if (typeof b.memberSince === 'string' && isDateString(b.memberSince)) {
-    if (b.memberSince > today()) issue('memberSince', 'Can’t be in the future.');
-    else if (yearOk && b.memberSince < `${year}-01-01`) issue('memberSince', `Can’t be before your year of enrolment (${year}).`);
-  }
 });
 
-/** The Bar member ID the next approved member gets. The website no longer uses this. */
+/** The Bar member ID the next new member gets. The website no longer uses this. */
 router.get('/next-member-id', async (_req, res) => {
   res.json({ barMemberId: barMemberId(await nextBarMemberNo()) });
 });
@@ -147,11 +147,11 @@ async function register(req) {
     throw new HttpError(400, 'Please upload your enrolment certificate or Bar Council ID.', [{ field: 'document', message: 'Upload your enrolment certificate or Bar Council ID.' }]);
   }
 
-  // The plans a new member can choose (none, if all are switched off: the form then shows no plans).
-  const plans = await prisma.subscriptionPlan.findMany({ where: { active: true, category: { in: NEW_MEMBER_CATEGORIES } } });
-  const plan = plans.find((p) => p.id === body.planId) ?? null;
-  if (plans.length && !plan) {
-    throw new HttpError(400, 'Please choose a subscription plan.', [{ field: 'planId', message: body.planId ? 'This plan is no longer available. Please choose another.' : 'Choose a subscription plan.' }]);
+  // The fee they will be asked to pay. A fee that is not offered (an old page still open) is not changed for another one without saying so.
+  const plans = await joiningPlans();
+  const plan = plans.find((p) => (body.planId ? p.id === body.planId : p.category === 'NEW_MEMBER')) ?? null; // none: the fee is switched off
+  if (body.planId && !plan) {
+    throw new HttpError(400, 'The membership fee has changed. Please refresh the page to see it.', [{ field: 'planId', message: 'The membership fee has changed. Please refresh the page to see it.' }]);
   }
 
   // Already registered? Say which field(s), so the form can mark them.
@@ -177,7 +177,6 @@ async function register(req) {
       name: body.name,
       enrolmentNo: body.enrolmentNo,
       enrolmentYear: body.enrolmentYear,
-      memberSince: toDate(body.memberSince),
       mobile: body.mobile,
       email: body.email,
       passwordHash: await bcrypt.hash(body.password, 10),
@@ -210,7 +209,7 @@ router.post('/register', limiter, registrationFiles, async (req, res) => {
     detail: `${user.name} (${user.enrolmentNo}, ${ref}) — waiting for Secretary`,
   });
   emailLater(req, user.id); // the welcome email
-  emailOfficeLater(req, user.id); // tells the Bar office
+  tellOfficeLater(req, user); // the President, the Secretary and the Bar office
   res.status(201).json({
     ok: true,
     referenceNo: ref,

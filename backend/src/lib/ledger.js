@@ -1,6 +1,10 @@
 // Accounts: which part of an entry is cash in hand and which is in the bank.
 import { HttpError } from './http.js';
 
+/** Heads of the two entries made when the Treasurer confirms a new member's payment (services/registration.js). */
+export const MEMBERSHIP_HEAD = 'Membership fee';
+export const DEPOSIT_HEAD = 'Security deposit / Fund';
+
 /**
  * From the entry's mode (free text): 'cash' | 'bank' (UPI, cheque, transfer, online…) | 'both' ("UPI/Cash") |
  * null (no mode). The entry form has the same rule for 'both' (frontend pages/admin/Accounts.jsx).
