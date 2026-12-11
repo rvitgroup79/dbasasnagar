@@ -147,14 +147,25 @@
 @media (max-width: 1000px) { .footer-main { grid-template-columns: repeat(2, minmax(0, 1fr)); } .footer-about { grid-column: 1 / -1; } }
 @media (max-width: 560px) { .footer-main { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 48px 32px; } }
 
-/* ── Inner page hero ────────────────────────────────────── */
-.page-hero { background: var(--night); color: #fff; overflow: hidden; }
-.page-hero.jaali-bg::before { color: #fff; opacity: 0.05; }
-.page-hero .wrap { position: relative; padding-block: 56px 60px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 48px; align-items: end; }
+/* ── Inner page hero (PageHero in components/ui.jsx) ───────
+   Every public page except Home: navy, a gold line and the end of the title in gold, a faded photo on the right.
+   The About page adds its own photo layout (.page-hero--people in pages2.css). */
+.page-hero { --hero-gold: #E8BE6A; background: linear-gradient(100deg, #0B1D36 0%, #132A4D 60%, #0F2342 100%); color: #fff; overflow: hidden; }
+.page-hero.jaali-bg::before { display: none; } /* no pattern */
+.page-hero .wrap {
+  position: relative; min-height: 350px; padding-block: 40px 44px;
+  display: grid; grid-template-columns: 1.3fr 1fr; gap: 48px; align-content: center; align-items: end;
+}
 .page-hero h1 { color: #fff; margin-bottom: 14px; }
-.page-hero .lede { color: #C4CBD2; margin: 0; }
+.page-hero__accent { color: var(--hero-gold); }
+.page-hero .lede { color: #E6EAF0; max-width: 56ch; margin: 0; }
+.page-hero .eyebrow { color: #fff; letter-spacing: 0.2em; }
+.page-hero .eyebrow::before { width: 40px; height: 2px; background: var(--hero-gold); }
 .page-hero__aside { justify-self: end; display: flex; gap: 10px; flex-wrap: wrap; }
-.page-hero--photo .wrap { padding-block: 72px 76px; }
+/* dark behind the button or badge, so it stays readable on top of the photo */
+.page-hero__aside .btn--light { --bg: rgba(11, 29, 54, 0.86); }
+.page-hero__aside .btn--light:hover { --bg: #1D3A66; }
+.page-hero__aside .badge { padding: 8px 14px; background: rgba(11, 29, 54, 0.86); color: #fff; }
 .page-hero__photo {
   position: absolute; inset: 0 0 0 auto; width: 46%; z-index: -1;
   background-size: cover; background-position: center;
@@ -166,8 +177,12 @@
 .crumbs a { color: #9DA6B0; text-decoration: none; }
 .crumbs a:hover { color: #fff; }
 .crumbs svg { width: 12px; height: 12px; }
+.page-hero .crumbs > span:last-child > span { color: #7FB8E0; }
+@media (min-width: 1360px) { /* as tall as the About page's hero, which is set by its photo */
+  .page-hero .wrap { min-height: max(400px, 53vw / 2.4); padding-block: 28px 24px; }
+}
 @media (max-width: 860px) {
-  .page-hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 40px 44px; }
+  .page-hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; min-height: 280px; }
   .page-hero__aside { justify-self: start; }
   .page-hero__photo { width: 100%; opacity: 0.18; -webkit-mask-image: none; mask-image: none; }
 }

@@ -1443,17 +1443,7 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   .hslider__dot::before { width: 8px; height: 8px; }
 }
 
-/* ── Hero colours of the About and Executive Committee pages (About.jsx, PageHero className="page-hero--navy"):
-   plain navy, gold line and last word of the title, light blue page name ── */
-.page-hero--navy { --hero-gold: #E8BE6A; background: linear-gradient(100deg, #0B1D36 0%, #132A4D 60%, #0F2342 100%); }
-.page-hero--navy.jaali-bg::before { display: none; } /* no pattern */
-.page-hero--navy .crumbs > span:last-child > span { color: #7FB8E0; }
-.page-hero--navy .eyebrow { color: #fff; letter-spacing: 0.2em; }
-.page-hero--navy .eyebrow::before { width: 40px; height: 2px; background: var(--hero-gold); }
-.page-hero__accent { color: var(--hero-gold, #E8BE6A); }
-.page-hero--navy .lede { color: #E6EAF0; max-width: 56ch; }
-
-/* ── About page hero (About.jsx ABOUT_HERO, PageHero className="page-hero--navy page-hero--people") ──
+/* ── About page hero (About.jsx ABOUT_HERO, PageHero className="page-hero--people"; colours: .page-hero in layout.css) ──
    Navy on the left with the text; the photo of advocates on the right, with a curved gold edge.
    Under the text: three values in a row.
    The photo is wide (2.4 : 1) and every advocate must show, so it is never cropped at the sides: it sits
@@ -1507,7 +1497,7 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
   }
 }
 @media (max-width: 1359px) { /* smaller screens: the whole photo as a banner, the text under it */
-  .page-hero--people .wrap { grid-template-columns: minmax(0, 1fr); padding-block: 40px 44px; }
+  .page-hero--people .wrap { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .page-hero--people .page-hero__photo { position: relative; inset: auto; z-index: auto; width: 100%; aspect-ratio: 1600 / 667; background-position: center; }
 }
 @media (max-width: 560px) {

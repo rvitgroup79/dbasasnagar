@@ -68,7 +68,7 @@ export function GalleryAlbum() {
 
   return (
     <>
-      <PageHero crumbs={[{ label: 'Gallery', to: '/gallery' }, { label: a.title }]} eyebrow="Photo Gallery" title={a.title}
+      <PageHero crumbs={[{ label: 'Gallery', to: '/gallery' }, { label: a.title }]} eyebrow="Photo Gallery" title={a.title} plainTitle
         lede={`${a.photos.length} ${a.photos.length === 1 ? 'photo' : 'photos'}. Tap a photo to see it larger.`} />
       <section className="section--tight">
         <div className="wrap">

@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router';
 import { ArrowLeft, Briefcase, Droplet, Lock, Mail, MapPin, Phone, Share2 } from 'lucide-react';
 import { qs, useApi } from '../../lib/api';
 import { adv } from '../../lib/format';
-import { ErrorState, Loading, useToast } from '../../components/ui';
+import { ErrorState, HeroPhoto, Loading, useToast } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
 import NotFound from './NotFound';
 
@@ -24,6 +24,7 @@ export default function MemberProfile() {
   return (
     <>
       <section className="page-hero jaali-bg">
+        <HeroPhoto />
         <div className="wrap" style={{ gridTemplateColumns: '1fr' }}>
           <div>
             <nav className="crumbs"><Link to="/directory"><ArrowLeft size={12} style={{ display: 'inline', marginRight: 4 }} />Back to e-Directory</Link></nav>

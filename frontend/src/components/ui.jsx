@@ -170,10 +170,21 @@ export const StatusBadge = ({ status }) => (
   <span className={`badge badge--${STATUS_TONE[status] || 'ink'}`}>{status}</span>
 );
 
-export function PageHero({ title, lede, crumbs = [], aside, photo, eyebrow, className = '', children }) {
+export const HeroPhoto = ({ src = '/images/courts-complex-front.webp' }) => (
+  <div className="page-hero__photo" style={{ backgroundImage: `url(${src})` }} aria-hidden="true" />
+);
+
+/** "Legal resources" → "Legal" in white, "resources" in gold. A one-word title stays white. */
+function GoldEnd({ text }) {
+  const at = text.lastIndexOf(' ') + 1;
+  return at ? <>{text.slice(0, at)}<span className="page-hero__accent">{text.slice(at)}</span></> : text;
+}
+
+/** The banner of every public page except Home. `plainTitle`: no gold word, for titles typed by the office. */
+export function PageHero({ title, plainTitle = false, lede, crumbs = [], aside, photo, eyebrow, className = '', children }) {
   return (
-    <section className={`page-hero jaali-bg${photo ? ' page-hero--photo' : ''}${className ? ` ${className}` : ''}`}>
-      {photo && <div className="page-hero__photo" style={{ backgroundImage: `url(${photo})` }} aria-hidden="true" />}
+    <section className={`page-hero jaali-bg${className ? ` ${className}` : ''}`}>
+      <HeroPhoto src={photo} />
       <div className="wrap">
         <div>
           <nav className="crumbs" aria-label="Breadcrumb">
@@ -186,7 +197,7 @@ export function PageHero({ title, lede, crumbs = [], aside, photo, eyebrow, clas
             ))}
           </nav>
           {eyebrow && <div className="eyebrow eyebrow--light">{eyebrow}</div>}
-          <h1>{title}</h1>
+          <h1>{plainTitle ? title : <GoldEnd text={title} />}</h1>
           {lede && <p className="lede">{lede}</p>}
           {children}
         </div>

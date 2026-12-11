@@ -51,7 +51,7 @@ export default function Notices() {
         eyebrow="DBA notifications"
         title="Notices & Circulars"
         lede="Numbered notifications issued by the Bar office."
-        aside={whatsapp ? <span className="badge badge--plain" style={{ background: 'rgba(255,255,255,0.08)', color: '#C9CED4', padding: '8px 14px' }}><MessageCircle size={14} /> Bar office on WhatsApp: {whatsapp}</span> : undefined}
+        aside={whatsapp ? <span className="badge badge--plain"><MessageCircle size={14} /> Bar office on WhatsApp: {whatsapp}</span> : undefined}
       />
       <NewsTabs />
       <section className="section--tight">
@@ -124,7 +124,7 @@ export function NoticeDetail() {
   };
   return (
     <>
-      <PageHero className="page-hero--notice" crumbs={[{ label: 'Notices', to: '/notices' }, { label: n.no }]} eyebrow={`Notification no. ${n.no}`} title={n.title} />
+      <PageHero className="page-hero--notice" plainTitle crumbs={[{ label: 'Notices', to: '/notices' }, { label: n.no }]} eyebrow={`Notification no. ${n.no}`} title={n.title} />
       <section className="section notice-page">
         <div className="wrap" style={{ maxWidth: 860 }}>
           <Link to="/notices" className="link-arrow" style={{ marginBottom: 20, color: 'var(--muted)' }}><ArrowLeft /> All notices</Link>
