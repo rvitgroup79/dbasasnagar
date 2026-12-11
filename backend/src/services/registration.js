@@ -14,10 +14,12 @@
 import crypto from 'node:crypto';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
-import { istDateTime, toDate } from '../lib/dates.js';
-import { FEE_CATEGORY_LABEL, barMemberId, isRegistering } from '../lib/members.js';
+import { istDateTime, toDate, ymd } from '../lib/dates.js';
+import { FEE_CATEGORY_LABEL, barMemberId, isRegistering, prettyPhone, referenceNo } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { logActivity } from './activity.js';
+import { giveBarMemberNo } from './barMemberNo.js';
+import { sendMail } from './mail.js';
 import { emailMemberLogged, memberLabel as label, officeDetails } from './memberMail.js';
 import { markPaid, nextPeriod, paymentOut, planOut, upiLink, upiSettings } from './payments.js';
 import * as emails from './registrationEmails.js';
@@ -148,7 +150,7 @@ export async function decidePayment(req, payment, { approve, reason }) {
   return emailMember(req, u.id);
 }
 
-/** Step 4 — the President's final approval: the account becomes active. */
+/** Step 4 — the President's final approval: the account becomes active, and gets its Bar member ID. */
 export async function confirmMembership(req, user) {
   if (user.status !== 'PAYMENT_VERIFIED') {
     const why = {
@@ -158,8 +160,12 @@ export async function confirmMembership(req, user) {
     }[user.status] ?? 'This registration is not waiting for approval.';
     throw new HttpError(400, why);
   }
-  await move(prisma, user.id, 'PAYMENT_VERIFIED', { status: 'APPROVED', approvedById: req.user.id, approvedAt: new Date(), rejectionReason: null });
-  await logActivity(req, { module: 'Members', action: 'Final approval', detail: `Approved ${label(user)}` });
+  const { barMemberNo } = await prisma.$transaction(async (tx) => {
+    await move(tx, user.id, 'PAYMENT_VERIFIED', { status: 'APPROVED', approvedById: req.user.id, approvedAt: new Date(), rejectionReason: null });
+    await giveBarMemberNo(tx, user.id);
+    return tx.user.findUnique({ where: { id: user.id }, select: { barMemberNo: true } });
+  });
+  await logActivity(req, { module: 'Members', action: 'Final approval', detail: `Approved ${label(user)} — Member ID ${barMemberId(barMemberNo)}` });
   return emailMember(req, user.id);
 }
 
@@ -181,7 +187,7 @@ async function emailFor(u) {
   const last = u.payments[0]; // newest payment for this registration
   const paid = u.payments.find((p) => p.status === 'PAID');
   const m = {
-    name: u.name, memberId: barMemberId(u.barMemberNo), enrolmentNo: u.enrolmentNo, office, url: registrationUrl(u.id),
+    name: u.name, memberId: barMemberId(u.barMemberNo), referenceNo: referenceNo(u.registrationNo), enrolmentNo: u.enrolmentNo, office, url: registrationUrl(u.id),
     plan: u.registrationPlan ? planName(u.registrationPlan) : null, fee: u.registrationFee, receiptNo: paid?.receiptNo,
   };
   switch (u.status) {
@@ -211,6 +217,23 @@ export function emailLater(req, userId) {
   emailMember(req, userId).catch((err) => console.error('[mail] Registration email not sent:', err));
 }
 
+/** A new registration: tell the Bar office (the address in Site Settings). The person registering doesn't wait for it. */
+export function emailOfficeLater(req, userId) {
+  emailOffice(req, userId).catch((err) => console.error('[mail] New registration email to the Bar office not sent:', err.message));
+}
+async function emailOffice(req, userId) {
+  const [u, saved, office] = await Promise.all([load(userId), prisma.setting.findUnique({ where: { key: 'alerts' } }), officeDetails()]);
+  const to = saved?.value?.registrationEmail || config.mail.fromAddress;
+  const message = emails.newRegistrationEmail({
+    name: u.name, referenceNo: referenceNo(u.registrationNo), enrolmentNo: u.enrolmentNo, enrolmentYear: u.enrolmentYear, memberSince: ymd(u.memberSince),
+    mobile: prettyPhone(u.mobile), email: u.email, chamber: u.chamber, plan: u.registrationPlan ? planName(u.registrationPlan) : null,
+    photo: Boolean(u.photoUrl), office, url: `${config.siteUrl}/admin/members/${u.id}`,
+  });
+  let sent = true;
+  try { await sendMail({ to, ...message }); } catch (err) { sent = false; console.error('[mail] New registration email to the Bar office not sent:', err.message); }
+  await logActivity(req, { user: u, module: 'Members', action: sent ? 'Emailed the Bar office' : 'Email not sent', detail: `New registration of ${label(u)}${sent ? ` — to ${to}` : ' — the Bar office could not be emailed'}` });
+}
+
 /** Send the email for the current step again. Registrations from before this workflow get their plan and fee here. */
 export async function resendEmail(req, user) {
   if (!isRegistering(user) && !(user.status === 'APPROVED' && user.registrationFee !== null)) throw new HttpError(400, 'This member has no registration in progress.');
@@ -231,7 +254,8 @@ export async function registrationPage(userId) {
   const upi = due ? await upiSettings() : null;
   return {
     name: u.name,
-    barMemberId: barMemberId(u.barMemberNo),
+    barMemberId: barMemberId(u.barMemberNo), // after the final approval
+    referenceNo: referenceNo(u.registrationNo),
     enrolment: u.enrolmentNo,
     email: u.email,
     status: u.status,

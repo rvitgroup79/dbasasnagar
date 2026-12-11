@@ -5,15 +5,15 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
 import { HttpError, parse, zOptText, zText } from '../lib/http.js';
-import { adminMember, barMemberId, enrolmentProblem, isRegistering, normaliseEnrolment, normaliseMobile, plainName } from '../lib/members.js';
+import { adminMember, barMemberId, enrolmentProblem, isRegistering, normaliseEnrolment, normaliseMobile, plainName, referenceNo } from '../lib/members.js';
 import { isDateString, toDate, today } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
-import { upload } from '../middleware/upload.js';
+import { discardUploads, fileUrl, uploadFields } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
-import { createMember, nextBarMemberNo } from '../services/barMemberNo.js';
+import { createRegistration, nextBarMemberNo } from '../services/barMemberNo.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
-import { NEW_MEMBER_CATEGORIES, emailLater, registrationPath } from '../services/registration.js';
+import { NEW_MEMBER_CATEGORIES, emailLater, emailOfficeLater, registrationPath } from '../services/registration.js';
 
 const router = Router();
 
@@ -51,7 +51,7 @@ router.post('/login', limiter, async (req, res) => {
     // The sign-in page's tab: "Bar office (admin)" or "Advocate".
     as: z.enum(['admin', 'advocate']).optional(),
   }), req.body);
-  await verifyRecaptcha(body.recaptchaToken, req.ip);
+  await verifyRecaptcha(body.recaptchaToken, req.ip, 'login');
 
   const user = await findByIdentifier(body.identifier);
   const ok = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_HASH);
@@ -132,16 +132,18 @@ const registerSchema = z.object({
   }
 });
 
-/** The Bar member ID the next registration gets. The website no longer uses this. */
+/** The Bar member ID the next approved member gets. The website no longer uses this. */
 router.get('/next-member-id', async (_req, res) => {
   res.json({ barMemberId: barMemberId(await nextBarMemberNo()) });
 });
 
-/** Multipart: fields above + "document" (enrolment certificate / Bar Council ID). */
-router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document', isPrivate: true }).single('document'), async (req, res) => {
+/** Checks a registration and saves it, with its reference no. Throws if anything is wrong. */
+async function register(req) {
+  const document = req.files?.document?.[0];
+  const photo = req.files?.photo?.[0];
   const body = parse(registerSchema, req.body);
-  await verifyRecaptcha(body.recaptchaToken, req.ip);
-  if (!req.file) {
+  await verifyRecaptcha(body.recaptchaToken, req.ip, 'register');
+  if (!document) {
     throw new HttpError(400, 'Please upload your enrolment certificate or Bar Council ID.', [{ field: 'document', message: 'Upload your enrolment certificate or Bar Council ID.' }]);
   }
 
@@ -170,7 +172,7 @@ router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document'
     );
   }
 
-  const user = await createMember({
+  return createRegistration({
     data: {
       name: body.name,
       enrolmentNo: body.enrolmentNo,
@@ -182,24 +184,38 @@ router.post('/register', limiter, upload({ folder: 'enrolment', kind: 'document'
       chamber: body.chamber,
       registrationPlanId: plan?.id ?? null,
       afterRetirement: plan?.category === 'RETIRED', // chose the "After retirement" fees
-      enrolmentDoc: req.file.path,
+      enrolmentDoc: document.path,
+      photoUrl: photo ? fileUrl(photo, 'photos') : null,
       status: 'PENDING',
       role: 'ADVOCATE',
     },
   });
-  const id = barMemberId(user.barMemberNo);
+}
+
+/** Multipart: fields above + "document" (enrolment certificate / Bar Council ID) + "photo" (optional, for the e-Directory and ID card). */
+const registrationFiles = uploadFields({ document: { folder: 'enrolment', kind: 'document', isPrivate: true }, photo: { folder: 'photos', kind: 'image' } });
+router.post('/register', limiter, registrationFiles, async (req, res) => {
+  let user;
+  try {
+    user = await register(req);
+  } catch (err) {
+    await discardUploads(req);
+    throw err;
+  }
+  const ref = referenceNo(user.registrationNo);
   await logActivity(req, {
     user: { id: user.id, name: user.name, role: 'ADVOCATE' },
     module: 'Members',
     action: 'Registered',
-    detail: `${user.name} (${user.enrolmentNo}, ${id}) — waiting for Secretary`,
+    detail: `${user.name} (${user.enrolmentNo}, ${ref}) — waiting for Secretary`,
   });
   emailLater(req, user.id); // the welcome email
+  emailOfficeLater(req, user.id); // tells the Bar office
   res.status(201).json({
     ok: true,
-    barMemberId: id,
+    referenceNo: ref,
     registration: registrationPath(user.id), // the member's own registration page
-    message: `Registration received. Your Member ID is ${id}. It is now waiting for the Secretary’s approval.`,
+    message: `Registration received. Your reference number is ${ref}. It is now waiting for the Secretary’s approval.`,
   });
 });
 

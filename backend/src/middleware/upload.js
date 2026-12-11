@@ -20,14 +20,21 @@ const KINDS = {
   sheet: { exts: ['.xlsx', '.csv'], max: 5 * MB },
 };
 
-function storageFor(folder, isPrivate) {
+function folderFor(folder, isPrivate) {
   const dir = path.join(isPrivate ? PRIVATE_DIR : PUBLIC_DIR, folder);
   fs.mkdirSync(dir, { recursive: true });
-  return multer.diskStorage({
-    destination: dir,
-    filename: (_req, file, cb) =>
-      cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${path.extname(file.originalname).toLowerCase()}`),
-  });
+  return dir;
+}
+const randomName = (_req, file, cb) =>
+  cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${path.extname(file.originalname).toLowerCase()}`);
+const storageFor = (folder, isPrivate) => multer.diskStorage({ destination: folderFor(folder, isPrivate), filename: randomName });
+
+/** Refuse a file whose type is not in the rule's list. */
+function checkType(rule, file, cb) {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (rule.exts.includes(ext)) return cb(null, true);
+  const hint = ext === '.xls' ? ' Old .xls files are not supported — save the sheet as .xlsx.' : '';
+  return cb(new HttpError(400, `Only ${rule.exts.join(', ')} files are allowed.${hint}`));
 }
 
 /**
@@ -39,14 +46,33 @@ export function upload({ folder = 'misc', kind, isPrivate = false, memory = fals
   return multer({
     storage: memory ? multer.memoryStorage() : storageFor(folder, isPrivate),
     limits: { fileSize: rule.max, files: 20 },
-    fileFilter: (_req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase();
-      if (rule.exts.includes(ext)) return cb(null, true);
-      const hint = ext === '.xls' ? ' Old .xls files are not supported — save the sheet as .xlsx.' : '';
-      cb(new HttpError(400, `Only ${rule.exts.join(', ')} files are allowed.${hint}`));
-    },
+    fileFilter: (_req, file, cb) => checkType(rule, file, cb),
   });
 }
+
+/**
+ * Different files in one form, one of each, every one with its own folder and rules:
+ * uploadFields({ document: { folder, kind, isPrivate }, photo: { folder, kind } }) → req.files.document[0] …
+ */
+export function uploadFields(fields) {
+  const rules = Object.fromEntries(Object.entries(fields).map(([name, f]) => [name, { ...KINDS[f.kind], dir: folderFor(f.folder, f.isPrivate) }]));
+  const receive = multer({
+    storage: multer.diskStorage({ destination: (_req, file, cb) => cb(null, rules[file.fieldname].dir), filename: randomName }),
+    limits: { fileSize: Math.max(...Object.values(rules).map((r) => r.max)) },
+    fileFilter: (_req, file, cb) => checkType(rules[file.fieldname], file, cb),
+  }).fields(Object.keys(rules).map((name) => ({ name, maxCount: 1 })));
+  const checkSizes = async (req, _res, next) => {
+    const big = uploaded(req).find((f) => f.size > rules[f.fieldname].max);
+    if (!big) return next();
+    await discardUploads(req);
+    throw new HttpError(400, 'The file is too large.', [{ field: big.fieldname, message: `The file is larger than ${rules[big.fieldname].max / MB} MB.` }]);
+  };
+  return [receive, checkSizes];
+}
+
+const uploaded = (req) => Object.values(req.files ?? {}).flat();
+/** Delete what uploadFields() stored for this request: it was refused, so nothing uses the files. */
+export const discardUploads = (req) => Promise.all(uploaded(req).map((f) => fs.promises.unlink(f.path).catch(() => {})));
 
 /** Public URL for a file saved by upload(). */
 export const fileUrl = (file, folder) => `/uploads/${folder}/${file.filename}`;

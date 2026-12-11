@@ -11,14 +11,18 @@ export function membershipType(memberSince, on = today()) {
   return { type: on >= regularFrom ? 'Regular' : 'Provisional', regularFrom };
 }
 
+const numbered = (prefix) => (n) => (n ? `${prefix}/${String(n).padStart(4, '0')}` : null);
+const readNumber = (re) => (s) => Number(String(s ?? '').trim().match(re)?.[1]) || null;
+
 /** Bar member ID as shown: 1 → BAM/0001 (User.barMemberNo). */
-export const barMemberId = (n) => (n ? `BAM/${String(n).padStart(4, '0')}` : null);
+export const barMemberId = numbered('BAM');
+/** Reference no. of an online registration as shown: 1 → REF/0001 (User.registrationNo). */
+export const referenceNo = numbered('REF');
 
 /** "BAM/0157", "bam/157" or "BAM 0157" → 157; anything else → null. */
-export function parseBarMemberId(s) {
-  const m = String(s ?? '').trim().match(/^BAM\s*\/?\s*0*(\d{1,7})$/i);
-  return m ? Number(m[1]) : null;
-}
+export const parseBarMemberId = readNumber(/^BAM\s*\/?\s*0*(\d{1,7})$/i);
+/** The same for a reference no.: "REF/0012" → 12. */
+export const parseReferenceNo = readNumber(/^REF\s*\/?\s*0*(\d{1,7})$/i);
 
 // Enrolment numbers (Bar Council of Punjab & Haryana): P/7890/2015 for those enrolled before 2021,
 // PH/7890/2022 from 2021. The frontend has the same rule (frontend/src/lib/enrolment.js).
@@ -167,7 +171,8 @@ export function directoryMember(u, { signedIn = false } = {}) {
 export function adminMember(u) {
   return {
     ...directoryMember(u, { signedIn: true }),
-    barMemberId: barMemberId(u.barMemberNo),
+    barMemberId: barMemberId(u.barMemberNo), // null until the President's final approval
+    referenceNo: referenceNo(u.registrationNo), // null for members the office added
     username: u.username,
     mobile: u.mobile,
     chamberNo: u.chamber,

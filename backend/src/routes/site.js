@@ -514,7 +514,7 @@ router.post('/contact', contactLimiter, async (req, res) => {
     name: zText(120), email: z.email().max(120).optional().or(z.literal('')), phone: zOptText(20),
     subject: zOptText(160), message: zText(5000), recaptchaToken: z.string().optional(),
   }), req.body);
-  await verifyRecaptcha(b.recaptchaToken, req.ip);
+  await verifyRecaptcha(b.recaptchaToken, req.ip, 'contact');
   if (!b.email && !b.phone) throw new HttpError(400, 'Please give an email or phone number so the office can reply.');
   await prisma.contactMessage.create({ data: { name: b.name, email: b.email || null, phone: b.phone, subject: b.subject, message: b.message } });
   res.status(201).json({ ok: true, message: 'Thank you. The Bar office will get back to you.' });

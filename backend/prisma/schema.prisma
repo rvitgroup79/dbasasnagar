@@ -99,9 +99,11 @@ model User {
   name            String
   username        String?      @unique // admin logins: "president", "secretary"…
   enrolmentNo     String?      @unique // P/1337/2015 (enrolled before 2021) or PH/7890/2022 (from 2021)
-  /// Bar member ID, shown as BAM/0001 (lib/members.js barMemberId). Every member (has an enrolment no.)
-  /// gets the next number when they register or are added; numbers are never reused.
+  /// Bar member ID, shown as BAM/0001 (lib/members.js barMemberId). Every member (has an enrolment no.) gets the
+  /// next number at the President's final approval, or when the office adds them; numbers are never reused.
   barMemberNo     Int?         @unique
+  /// Reference no. of an online registration, shown as REF/0001: what the applicant has until then, and kept after.
+  registrationNo  Int?         @unique
   enrolmentYear   Int?
   mobile          String?      @unique // also the WhatsApp number
   email           String?      @unique

@@ -6,7 +6,8 @@
 //   paymentVerifiedEmail  Treasurer confirmed, waiting for the President
 //   confirmationEmail     President approved: the account is active
 //   rejectedEmail         the registration was rejected, with the reason
-// Each takes { name, memberId, enrolmentNo, url, office, … } and returns { subject, text, html, attachments? }.
+// and one to the Bar office: newRegistrationEmail, when someone registers.
+// Each takes { name, memberId, referenceNo, enrolmentNo, url, office, … } and returns { subject, text, html, attachments? }.
 // url is the member's own registration page (status, payment, slip upload).
 import QRCode from 'qrcode';
 import { config } from '../config/env.js';
@@ -21,14 +22,15 @@ export const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
  * One description → the HTML and the plain-text email.
  *   intro: paragraphs · done: ticked lines · rows: [label, value, 'mono'?] · steps: numbered lines
  *   why: the footer line saying why they get this email (default: they registered)
+ *   toOffice: to the Bar office itself, so without "Dear …" and "With regards, Bar office"
  *   image: { cid, alt, caption } · cta: { href, label } · callout: { title, text } · outro: paragraphs
  */
-export function build({ subject, preheader, heading, name, office, intro, done = [], rows = [], steps = [], image, cta, callout, outro = [], why = WHY }) {
-  const who = advName(name);
+export function build({ subject, preheader, heading, name, office, intro, done = [], rows = [], steps = [], image, cta, callout, outro = [], why = WHY, toOffice = false }) {
+  const dear = toOffice ? 'Hello,' : `Dear ${advName(name)},`;
   const para = (t) => `<p style="margin:0 0 14px;">${esc(t)}</p>`;
   const body = `
 <h1 style="margin:0 0 18px;font:600 24px/1.3 ${SERIF};color:${C.ink};">${esc(heading)}</h1>
-${para(`Dear ${who},`)}
+${para(dear)}
 ${intro.map(para).join('\n')}
 ${done.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;">${done.map((t) => `<tr><td style="padding:5px 12px 5px 0;font:bold 16px/1.4 ${SANS};color:#2E6B4A;vertical-align:top;">&#10003;</td><td style="padding:5px 0;font:15px/1.5 ${SANS};color:${C.ink};">${esc(t)}</td></tr>`).join('')}</table>` : ''}
 ${rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 22px;background:${C.panel};border:1px solid ${C.line};border-radius:8px;border-collapse:separate;">
@@ -43,11 +45,11 @@ ${cta ? `${button(cta.href, cta.label)}\n<p style="margin:0 0 24px;font-size:13p
 ${callout ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;"><tr>
 <td style="border-left:3px solid ${C.brand};background:#FBF2EE;padding:12px 16px;font:14px/1.6 ${SANS};color:${C.ink2};border-radius:0 6px 6px 0;"><b style="color:${C.brandDark};">${esc(callout.title)}</b> ${esc(callout.text)}</td></tr></table>` : ''}
 ${outro.map(para).join('\n')}
-<p style="margin:26px 0 0;">With regards,<br><b>Bar office</b><br>${ORG}</p>`;
+${toOffice ? '' : `<p style="margin:26px 0 0;">With regards,<br><b>Bar office</b><br>${ORG}</p>`}`;
 
   const gap = (arr) => (arr.length ? [...arr, ''] : []);
   const text = [
-    `Dear ${who},`, '',
+    dear, '',
     ...intro.flatMap((t) => [t, '']),
     ...gap(done.map((t) => `[x] ${t}`)),
     ...gap(rows.map(([label, value]) => `${label}: ${value}`)),
@@ -55,17 +57,20 @@ ${outro.map(para).join('\n')}
     ...(cta ? [`${cta.label}: ${cta.href}`, ''] : []),
     ...(callout ? [`${callout.title} ${callout.text}`, ''] : []),
     ...outro.flatMap((t) => [t, '']),
-    'With regards,', 'Bar office', ORG,
-    ...(lines(office?.address).length ? [lines(office.address).join(', ')] : []),
-    ...[office?.phone?.trim() && `Phone: ${office.phone.trim()}`, office?.email?.trim() && `Email: ${office.email.trim()}`].filter(Boolean),
-    '', why,
+    ...(toOffice ? [] : [
+      'With regards,', 'Bar office', ORG,
+      ...(lines(office?.address).length ? [lines(office.address).join(', ')] : []),
+      ...[office?.phone?.trim() && `Phone: ${office.phone.trim()}`, office?.email?.trim() && `Email: ${office.email.trim()}`].filter(Boolean),
+      '',
+    ]),
+    why,
   ].join('\n');
 
   return { subject, text, html: layout({ title: subject, preheader, body, office, why }) };
 }
 
-/** The member's own numbers, shown in every email. */
-export const ids = ({ memberId, enrolmentNo }) => [['Member ID', memberId, 'mono'], ['Bar ID (enrolment no.)', enrolmentNo, 'mono']];
+/** The member's own numbers, shown in every email: the reference no. until the final approval gives them a Member ID. */
+export const ids = ({ memberId, referenceNo, enrolmentNo }) => [memberId || !referenceNo ? ['Member ID', memberId, 'mono'] : ['Reference no.', referenceNo, 'mono'], ['Bar ID (enrolment no.)', enrolmentNo, 'mono']];
 const feeRows = ({ plan, fee }) => [['Membership plan', plan], ['Membership fee', rupees(fee)]];
 const statusLink = (url) => ({ href: url, label: 'See your registration' });
 
@@ -73,7 +78,7 @@ export function welcomeEmail(m) {
   return build({
     ...m,
     subject: 'Welcome — your registration is waiting for the Secretary’s approval',
-    preheader: `Your Member ID is ${m.memberId}. Your registration is pending the Secretary’s approval.`,
+    preheader: `Your ${m.memberId ? `Member ID is ${m.memberId}` : `reference number is ${m.referenceNo}`}. Your registration is pending the Secretary’s approval.`,
     heading: 'Welcome to the District Bar Association',
     intro: [
       `Thank you for registering with the ${ORG}. We have received your details and your enrolment certificate.`,
@@ -84,9 +89,30 @@ export function welcomeEmail(m) {
       'The Secretary checks and approves your registration.',
       'We email you how to pay the membership fee, and you upload the payment receipt.',
       'The Treasurer verifies the payment.',
-      'The President gives the final approval, and you can sign in.',
+      'The President gives the final approval: you get your Member ID and can sign in.',
     ],
     cta: statusLink(m.url),
+  });
+}
+
+/** To the Bar office: someone has registered on the website. url: their page in the admin panel. */
+export function newRegistrationEmail({ enrolmentYear, memberSince, mobile, email, chamber, photo, ...m }) {
+  const who = advName(m.name);
+  return build({
+    ...m,
+    toOffice: true,
+    subject: `New registration: ${who} (${m.enrolmentNo})`,
+    preheader: `${m.referenceNo} is waiting for the Secretary’s approval.`,
+    heading: 'New member registration',
+    intro: [`${who} has registered as a member on the website. The registration is waiting for the Secretary’s approval.`],
+    rows: [
+      ['Name', who], ...ids(m), ['Year of enrolment', enrolmentYear], ['DBA member since', memberSince.split('-').reverse().join('/')],
+      ['Mobile', mobile], ['Email', email], ...(chamber ? [['Chamber', chamber]] : []), ...(m.plan ? [['Membership plan chosen', m.plan]] : []),
+      ['Uploaded', photo ? 'Enrolment certificate and photo' : 'Enrolment certificate'],
+    ],
+    cta: { href: m.url, label: 'Open the registration' },
+    outro: ['Sign in to the admin panel to see the certificate and approve or reject the registration.'],
+    why: 'You are receiving this email because new registrations on the website are sent to this address (Admin → Site Settings).',
   });
 }
 
@@ -161,7 +187,7 @@ export function confirmationEmail(m) {
     subject: 'Membership confirmed — your account is now active',
     preheader: 'The President has given the final approval. You can sign in to the Advocate e-Diary now.',
     heading: 'Your membership is confirmed',
-    intro: [`Congratulations. You are now a member of the ${ORG}.`],
+    intro: [`Congratulations. You are now a member of the ${ORG}. Your Member ID is ${m.memberId}.`],
     done: [
       'The Secretary has approved your registration.',
       'The Treasurer has verified your membership payment.',

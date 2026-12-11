@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
-import { REGISTRATION_STATUSES, adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, plainName } from '../../lib/members.js';
+import { REGISTRATION_STATUSES, adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, parseReferenceNo, plainName } from '../../lib/members.js';
 import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
@@ -45,7 +45,10 @@ function memberWhere(query, role) {
   if (dues === 'pending') and.push({ status: 'APPROVED', NOT: paidUpFilter() });
   if (q) {
     const barNo = parseBarMemberId(q); // "BAM/0157"
-    and.push({ OR: [{ name: ilike(q) }, { enrolmentNo: ilike(q) }, { mobile: ilike(q.replace(/\D/g, '') || q) }, { email: ilike(q) }, ...(barNo ? [{ barMemberNo: barNo }] : [])] });
+    const refNo = parseReferenceNo(q); // "REF/0012"
+    if (barNo) and.push({ barMemberNo: barNo });
+    else if (refNo) and.push({ registrationNo: refNo });
+    else and.push({ OR: [{ name: ilike(q) }, { enrolmentNo: ilike(q) }, { mobile: ilike(q.replace(/\D/g, '') || q) }, { email: ilike(q) }] });
   }
   return { AND: and };
 }

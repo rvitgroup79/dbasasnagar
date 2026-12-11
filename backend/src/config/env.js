@@ -29,7 +29,12 @@ export const config = {
   trustProxy: env.TRUST_PROXY === 'true',
   uploadDir: env.UPLOAD_DIR || 'uploads',
 
-  recaptchaSecret: env.RECAPTCHA_SECRET || '',
+  /** Google reCAPTCHA v3 (services/recaptcha.js). Off while the secret is empty. */
+  recaptcha: {
+    secret: env.RECAPTCHA_V3_SECRET || '',
+    /** 0 to 1: visits with a lower score are refused. */
+    minScore: Number(env.RECAPTCHA_MIN_SCORE || 0.5),
+  },
 
   razorpay: {
     keyId: env.RAZORPAY_KEY_ID || '',

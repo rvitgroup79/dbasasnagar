@@ -28,7 +28,7 @@ router.post('/search', limiter(40), async (req, res) => {
     q: z.string().trim().min(3, 'Enter your enrolment number, Bar member ID or mobile number.').max(40),
     recaptchaToken: z.string().optional(),
   }), req.body);
-  await verifyRecaptcha(b.recaptchaToken, req.ip);
+  await verifyRecaptcha(b.recaptchaToken, req.ip, 'renewal');
   const u = await findMemberToRenew(b.q);
   res.json(await renewalPage(u.id));
 });

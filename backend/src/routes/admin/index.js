@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from '../../config/env.js';
 import { ADMIN_ROLES, PERMISSIONS, PERMISSION_INFO, ROLE_LABEL, ROLE_NOTE, can, defaultCan, permissionsFor } from '../../config/permissions.js';
 import { HttpError, ilike, notFound, paging, parse, zText } from '../../lib/http.js';
 import { addDays, financialYear, istDateTime, monthEnd, monthStart, toDate, today, ymd } from '../../lib/dates.js';
@@ -359,6 +360,7 @@ router.get('/settings', requirePermission('settings.edit'), async (_req, res) =>
   res.json({
     ...Object.fromEntries(rows.map((r) => [r.key, r.value])),
     integrations: { whatsapp: whatsappConfigured(), razorpay: razorpayConfigured(), email: mailEnabled() },
+    sendsFrom: config.mail.fromAddress, // gets the alerts while no address is saved for them
   });
 });
 
@@ -393,6 +395,10 @@ const SETTINGS = {
     whatsapp: zPhone(10, 'Enter a mobile number with the country code, e.g. +91 98765 43210.'),
     email: z.string().trim().max(120, atMost(120)).refine((s) => s === '' || z.email().safeParse(s).success, { error: 'Enter a valid email address, e.g. office@example.com.' }).optional(),
     hours: z.string().trim().max(300, atMost(300)).optional(),
+  }),
+  // Who is told when someone registers on the website. Not public. Blank = the address the website's emails come from.
+  alerts: z.object({
+    registrationEmail: z.string().trim().toLowerCase().max(120, atMost(120)).refine((s) => s === '' || z.email().safeParse(s).success, { error: 'Enter a valid email address, e.g. office@example.com.' }),
   }),
   // The WhatsApp Channel. Blank = no channel: the Follow buttons are hidden. Only the link itself is
   // kept, also when WhatsApp's whole share text was pasted.

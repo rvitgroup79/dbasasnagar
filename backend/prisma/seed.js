@@ -167,7 +167,7 @@ async function main() {
       data: {
         name: p.name,
         enrolmentNo: p.enrolment,
-        barMemberNo: members.length + i + 1, // the next numbers, given when they registered
+        registrationNo: i + 1, // the Bar member ID comes with the final approval
         enrolmentYear: Number(p.enrolment.split('/').pop()),
         memberSince: d(p.since),
         mobile: `+9190000${String(90000 + i).slice(-5)}`,
