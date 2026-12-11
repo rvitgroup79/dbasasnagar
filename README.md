@@ -2,7 +2,7 @@
 
 Website for **dbasasnagar.com**: the Association's public website, a private **Advocate e-Diary** for every member, and an **admin panel** for the Bar office.
 
-This repository contains both the **frontend** (`frontend/`, React + Vite) and the **backend** (`backend/`, Node.js + PostgreSQL API — see [backend/README.md](backend/README.md)). Every screen loads and saves through the API: real sign-in with roles, member registration and two-step approval, e-Diary, payments (UPI QR + UTR verification; Razorpay when keys are set), notices with WhatsApp broadcasts (recorded as a dry run until WhatsApp API keys are set), accounts with Excel upload, e-tickets and the activity log.
+This repository contains both the **frontend** (`frontend/`, React + Vite) and the **backend** (`backend/`, Node.js + PostgreSQL API — see [backend/README.md](backend/README.md)). Every screen loads and saves through the API: real sign-in with roles, member registration with approval by the Secretary, Treasurer and President, e-Diary, payments (UPI QR + UTR verification; Razorpay when keys are set), notices with WhatsApp broadcasts (recorded as a dry run until WhatsApp API keys are set), accounts with Excel upload, e-tickets and the activity log.
 
 Run both: `cd backend && npm run dev` (API on :8000) and `cd frontend && npm run dev` (site on :5173). Add `-- --host` to the frontend command to open it from other devices on the same network.
 
@@ -19,7 +19,7 @@ npm run preview    # serve the production build on http://localhost:4173
 **Tour for the client demo**
 1. Open `/` — the Association's homepage (President, about, office bearers, notices, links, map).
 2. Open `/sitemap` — every page in three columns (public, e-Diary, admin) plus common user journeys. Every box is a link.
-3. Go to `/login`, tick the captcha and sign in as the advocate **P/1337/2015** → the e-Diary.
+3. Go to `/login` and sign in as the advocate **P/1337/2015** → the e-Diary.
 4. Sign in as **president**, **secretary**, **treasurer** or **office** → the admin panel; each role sees only its own menu.
 
 Demo password for every account: `Demo@1234` (created by `npm run db:seed` in `backend/`).
@@ -34,8 +34,8 @@ Demo password for every account: `Demo@1234` (created by `npm run db:seed` in `b
 | **Notices** | `/notices` (numbered DBA/SAS/2026/0xx, search, PDF), `/notices/:id` (printable letterhead), `/events`, `/events/:id` |
 | **Courts & legal** | `/resources` (Indian Kanoon search, SCI, court fee, grouped quick links), `/judges`, `/lok-adalat` (NALSA 2026 schedule) |
 | **Other** | `/calendar`, `/forms`, `/gallery` (albums), `/gallery/:id` (lightbox), `/contact` (map + form + reCAPTCHA), `/help`, `/policies` (disclaimer, privacy, photo credits), `/sitemap`, `/login`, `/register` |
-| **Advocate e-Diary** | `/diary`, `/diary/cases` (Pr. Date · Court · Case Title · Case Status · Next Date), `/diary/cases/:id`, `/diary/calendar`, `/diary/payments`, `/diary/profile` |
-| **Admin** | `/admin` (dashboard + quick actions), `/admin/reports`, `/admin/members`, `/admin/members/:id`, `/admin/announcements` (WhatsApp composer + phone preview), `/admin/subscriptions`, `/admin/content` (office bearers, President, news strip, about, executive), `/admin/events`, `/admin/gallery`, `/admin/courts` (judges, Lok Adalat), `/admin/holidays`, `/admin/forms`, `/admin/accounts` (filters + Excel upload), `/admin/users` (roles), `/admin/settings` |
+| **Advocate e-Diary** | `/diary`, `/diary/cases` (Pr. Date · Court · Case Title · Case Status · Next Date), `/diary/cases/:id`, `/diary/calendar`, `/diary/payments`, `/diary/profile`, `/diary/accounts` (the Association’s income and expenses, view only) |
+| **Admin** | `/admin` (dashboard + quick actions), `/admin/reports`, `/admin/members`, `/admin/members/:id`, `/admin/announcements` (notices on the website, by email and for the WhatsApp Channel, with a phone preview), `/admin/subscriptions`, `/admin/whatsapp` (Send to WhatsApp: members, WhatsApp groups or mobile numbers, from the office’s own number), `/admin/content` (office bearers, President, news strip, about, executive, and the courts offered in the e-Diary case form), `/admin/events`, `/admin/gallery`, `/admin/courts` (judges, Lok Adalat), `/admin/holidays`, `/admin/forms`, `/admin/accounts` (filters + Excel upload), `/admin/users` (roles), `/admin/settings` |
 
 ## Stack and why
 
@@ -46,7 +46,7 @@ Demo password for every account: `Demo@1234` (created by `npm run db:seed` in `b
 | Styling | Plain CSS with design tokens | No framework lock-in. Colours and fonts live in `src/styles/tokens.css` |
 | Icons | lucide-react | Consistent line icons |
 | Fonts | Source Serif 4, IBM Plex Sans/Mono, Noto Sans Gurmukhi (self-hosted) | No third-party font calls; Punjabi supported |
-| Backend | Node.js 22 + Express 5, PostgreSQL with Prisma (`backend/`) | One language across the stack; Vite proxies `/api` and `/uploads` → `http://localhost:8000` (`vite.config.js`) |
+| Backend | Node.js 22 + Express 5, PostgreSQL with Prisma (`backend/`) | One language across the stack; Vite proxies `/api` and `/uploads` → `VITE_API_URL` in `frontend/.env` (default `http://localhost:8000`) |
 
 ## Folder map
 
@@ -79,20 +79,22 @@ frontend/
 - Homepage right column: Notice board, Latest news & events, Coming court holidays, e-Diary login.
 - **Text size** buttons (A− A A+ A++) on every page; the choice is remembered.
 - On phones: a labelled **Menu** button (grouped by section) and a fixed bottom bar (Home, e-Diary, Directory, Notices, Menu); directory filters fold behind a “Show filters” button.
-- Members' area uses everyday words: Home, My Cases, My Calendar, Update next date, Pay Subscription, My Profile, Help.
+- Members' area uses everyday words: Home, My Cases, My Calendar, Update next date, Subscription, My Profile, Help.
 - Admin sidebar labels match page titles (e.g. “Send WhatsApp / Notice”, “Income & Expenses”).
 - A **Help** page with numbered steps for every common task.
 
 ## Client brief features (meeting notes)
 
 - **Install as an app** — `public/manifest.webmanifest`, `public/sw.js`, icons in `public/icons/`. Chrome/Edge/Android show an “Install app” button in the header and menu; iPhone users use Share → Add to Home Screen (Help page).
+- **Push notifications** (Firebase Cloud Messaging; off until its keys are in `frontend/.env` and `backend/.env`, see both `.env.example` files) — turned on by each person for each phone or computer (Home page, My Profile, My Account). New notices, news and events go to every approved member, once, when they are first on the website; office bearers are also told about the steps of new registrations. Needs HTTPS (or localhost); on an iPhone, the installed app. Server side: `backend/README.md`.
 - **Member since → Provisional / Regular** — registration asks “Member of DBA since”. Members are *Provisional* for 2 years, then *Regular* (`membershipType()` in `src/data/admin.js`). Shown only in the admin panel and the member's own e-Diary profile, never on public pages.
-- **Two-step approval** — Secretary recommends → President (Super admin) gives final approval (`/admin/members`).
-- **Roles** — President (Super admin), Secretary (approvals, judges' leave, resolutions, view accounts), Treasurer (accounts, Excel upload, e-tickets), Office staff (`/admin/users`).
+- **Registration and approval** — the member registers and chooses a plan → the Secretary approves → the member pays by UPI QR code and uploads the receipt → the Treasurer verifies the payment → the President (Super admin) gives final approval. The member has a reference number (`REF/0001`) until then; the Bar member ID (`BAM/0001`) is given with the final approval. The President, the Secretary and the Bar office are emailed about each new registration (office address: Admin → Site Settings → New registrations). The member gets an email at every step, follows it on a private page (`/registration/…`), and can sign in only after the final approval. Officers work from `/admin/members`; the buttons of each step are also on the member’s own page.
+- **Roles** — President (Super admin), Secretary (approvals, judges' leave, resolutions, view accounts), Treasurer (verifies new members’ payments, accounts, Excel upload, e-tickets), Office staff (`/admin/users`).
 - **Judges on leave** — posted by the Secretary in `/admin/courts`, shown on `/judges`.
 - **Resolutions** — a notice type (`/notices?tag=Resolution`) and a type in Send WhatsApp / Notice.
-- **UPI QR code** on Pay Subscription (sample UPI ID `site.upi` in `src/config/site.js`).
-- **E-Tickets** (`/admin/etickets`) — tickets sold per day, month, amount. Ticket types and prices are samples.
+- **Renewing an expired membership** (`/online-payment`, no sign-in) — an existing member searches with their enrolment number, Bar member ID or mobile number, sees their membership and previous subscriptions, selects the months to pay for (the months due and up to 12 months ahead), pays by UPI QR code or bank transfer, and sends the reference number with the receipt → the Treasurer confirms (the membership is renewed) or rejects it with a reason, in `/admin/subscriptions`. The member is emailed each time. The page is public, so the mobile number and email are partly hidden.
+- **UPI QR code** on Subscription, when the membership has expired or dues are pending (sample UPI ID `site.upi` in `src/config/site.js`).
+- **E-Tickets** (`/admin/etickets`) — ticket stock (total, given, sold, left) and tickets sold per day, month, amount. Only the President creates tickets. They choose which Treasurer gets them, and can take unsold ones back. Each Treasurer’s account has its own stock: a Treasurer sees and sells only their own, and office staff choose whose tickets were sold. Ticket types and prices are samples.
 - **Activity log** (`/admin/activity`) — who did what, with date and time.
 
 ## SAMPLE content — replace before go-live
@@ -101,12 +103,13 @@ frontend/
 - **Hon'ble Judges**: court names and rooms are typical for the complex; Presiding Officers show “Name to be updated”.
 - **Rules & bye-laws**, facilities text, events, notices, accounts and payments are sample text.
 - **Event photos** are freely licensed stand-ins from Wikimedia Commons (credits on `/policies#credits`). The courts-complex and High Court photos are real.
-- **Contact details**: the email (dba.sasnagar@gmail.com) is the Association's; phone, WhatsApp, UPI ID and exact office address in `src/config/site.js` are placeholders.
-- **Figures**: “650+ members”, “20+ courts”, subscription amounts (₹200/month, ₹2,000/year) are illustrative.
+- **Contact details**: the email (dba.sasnagar@gmail.com) is the Association's; the phone, WhatsApp, UPI ID and exact office address are placeholders. The President sets the real ones in **Admin → Site Settings** (address, phone, WhatsApp, email and office hours appear across the website; a field left empty is hidden). `src/config/site.js` only holds the built-in defaults for fields never saved there.
+- **Figures**: “650+ members”, “20+ courts”, subscription amounts (new members ₹4,200 once, when joining; existing members ₹100/month, after retirement ₹11,000/year) are to be confirmed by the association.
 - **Holidays** are indicative; National Lok Adalat dates follow NALSA's 2026 schedule (14 Mar, 9 May, 12 Sep, 12 Dec).
-- **reCAPTCHA** uses Google's public *test* key (always passes, shows a test notice). Register `dbasasnagar.com` at google.com/recaptcha (v2 checkbox), put the site key in `frontend/.env` as `VITE_RECAPTCHA_SITE_KEY`, and verify tokens on the server.
+- **reCAPTCHA v3** (no tick box) protects sign-in, registration, the contact form and the renewal search. It is **off until both keys are set**: register the domain at google.com/recaptcha/admin (type “Score based (v3)”; v2 keys don't work), put the site key in `frontend/.env` as `VITE_RECAPTCHA_V3_SITE_KEY` and the secret key in `backend/.env` as `RECAPTCHA_V3_SECRET`, then rebuild the frontend and restart the API.
 - **Forms / notice PDFs** all point to one placeholder PDF.
-- **Payment gateway** and **WhatsApp provider** are not chosen yet; the screens work with any of them.
+- **Payment gateway** is not chosen yet; the screens work with any of them.
+- **WhatsApp Channel**: create the channel in WhatsApp, then save its link in **Admin → Site Settings**. Notices are posted there by hand from Send WhatsApp / Notice (copy, paste, mark as posted); no paid WhatsApp API is used.
 
 ## Photo credits
 

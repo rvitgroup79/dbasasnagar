@@ -6,6 +6,9 @@ dist/
 .env
 .env.local
 .env.*.local
+# The Firebase service account file (push notifications), under its own name or the one it is downloaded with
+dba-mohali-ediary-firebase-adminsdk-fbsvc-c29e040857.json
+*-firebase-adminsdk-*.json
 
 # OS / editor
 .DS_Store
