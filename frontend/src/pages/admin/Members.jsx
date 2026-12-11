@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PersonPhoto } from '../../components/PersonCard';
-import { Camera, Check, Download, FileSpreadsheet, FileText, Info, Mail, MessageCircle, Search, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Camera, Check, Download, FileSpreadsheet, FileText, IndianRupee, Info, Mail, MessageCircle, Search, Upload, UserPlus, Users, X } from 'lucide-react';
 import { api, download, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv, plainName } from '../../lib/format';
@@ -10,7 +10,8 @@ import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '../../lib/photo';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { AppHead, Async, Drawer, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import { fmtDate, inr, iso, today } from '../../lib/dates';
-import { planLabel } from '../../lib/registration';
+import { feeParts } from '../../lib/fees';
+import { STAGE_PERMISSION, canReceivePayment, planLabel } from '../../lib/registration';
 import DateInput from '../../components/DateInput';
 
 /** Provisional / Regular badge. `type` comes from member.membership.type. */
@@ -55,6 +56,9 @@ export function registrationToast(toast, done, email, { canResend = true } = {})
   else toast.error(`${done} But the email to the member was not sent: ${email.error} ${canResend ? 'You can send it again from the member’s page.' : 'Please tell the member.'}`);
 }
 
+/** Under a "Resend email" button: when the email of this step last went out ('2026-12-10 10:41'). Nothing if it never did. */
+export const LastSent = ({ at }) => (at ? <small>Last sent {fmtDate(at.slice(0, 10))}, {at.slice(11)}</small> : null);
+
 /** Reject a registration, or only a payment: the reason is emailed to the member. `kind`: 'registration' | 'payment' (of a new member) | 'renewal'. */
 export function RejectModal({ kind, who, subtitle, busy, onClose, onReject }) {
   const [reason, setReason] = useState('');
@@ -72,15 +76,19 @@ export function RejectModal({ kind, who, subtitle, busy, onClose, onReject }) {
   );
 }
 
+/** A new member's payment was confirmed: they are a member now, with a BAR ID, or (the old order) the President is next. */
+export const confirmedText = (name, r) => `Payment confirmed — receipt ${r.receiptNo}. ${r.barMemberId ? `${adv(name)} is now a member. BAR ID: ${r.barMemberId}.` : 'Sent to the President for approval.'}`;
+
 /** A registration moved on: the counter next to Members in the menu loads again. */
 const queueChanged = () => window.dispatchEvent(new Event('dba:queue-changed'));
 
 /**
  * The Treasurer's buttons for a payment a member sent: Reject payment (with a reason) and Confirm payment.
  * `kind`: 'payment' (a new member's membership fee) | 'renewal'. `onDone(ok)`: load the page again — also when
- * it failed, as someone else may have decided it already.
+ * it failed, as someone else may have decided it already. `presidentApproved`: false for new members who were asked
+ * to pay before the President's approval (the old order): that is then still to come.
  */
-export function PaymentDecision({ name, payment, kind = 'payment', onDone }) {
+export function PaymentDecision({ name, payment, kind = 'payment', presidentApproved = true, onDone }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -94,7 +102,7 @@ export function PaymentDecision({ name, payment, kind = 'payment', onDone }) {
       const r = await api.post(`/admin/subscriptions/payments/${payment.paymentId}/verify`, { approve, note });
       const done = !approve ? 'Payment rejected.'
         : renewal ? `Payment confirmed — receipt ${r.receiptNo}. Membership renewed for ${r.period}.`
-          : 'Payment verified. Sent to the President for final approval.';
+          : confirmedText(name, r);
       registrationToast(toast, done, r.email, { canResend: !renewal });
       setRejecting(false); // after a problem it stays open, with the reason typed
       ok = true;
@@ -106,7 +114,7 @@ export function PaymentDecision({ name, payment, kind = 'payment', onDone }) {
   const approve = async () => {
     if (await confirm({
       title: 'Confirm this payment?',
-      message: `${inr(payment.amount)} from ${adv(name)}${payment.reference ? `, UTR ${payment.reference}` : ''}. Confirm only if the money is in the Association’s account. ${renewal ? 'The membership is then renewed.' : 'The registration then goes to the President.'}`,
+      message: `${inr(payment.amount)} from ${adv(name)}${payment.reference ? `, UTR ${payment.reference}` : ''}. Confirm only if the money is in the Association’s account. ${renewal ? 'The membership is then renewed.' : presidentApproved ? 'They then become a member: they get their BAR ID and can sign in.' : 'The registration then goes to the President.'}`,
       confirmLabel: 'Payment received',
     })) decide(true);
   };
@@ -119,114 +127,170 @@ export function PaymentDecision({ name, payment, kind = 'payment', onDone }) {
   );
 }
 
+/** The President enters a new member's fee that came by cash, cheque or bank transfer. The amount is the fixed fee. */
+function PaymentReceivedModal({ p, busy, onClose, onSave }) {
+  const [method, setMethod] = useState('CASH');
+  const save = (e) => { e.preventDefault(); onSave(Object.fromEntries(new FormData(e.target))); };
+  return (
+    <Modal title="Payment received" subtitle={`${adv(p.name)} · ${inr(p.registration.fee)}`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="received-form" type="submit" disabled={busy}><Check /> Save payment</button></>}>
+      <form id="received-form" className="form-grid" onSubmit={save}>
+        <div className="field"><label htmlFor="pr-m">Paid by</label>
+          <select id="pr-m" name="method" className="select" value={method} onChange={(e) => setMethod(e.target.value)}><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option><option value="BANK_TRANSFER">Bank transfer</option></select>
+        </div>
+        <div className="field"><label htmlFor="pr-d">Date received</label><input id="pr-d" name="date" className="input" type="date" required defaultValue={iso(today())} max={iso(today())} /></div>
+        <div className="field span-2"><label htmlFor="pr-r">{{ CASH: 'Reference no. (optional)', CHEQUE: 'Cheque no.', BANK_TRANSFER: 'Bank reference no.' }[method]}</label><input id="pr-r" name="reference" className="input mono" maxLength={60} required={method !== 'CASH'} /></div>
+        <p className="field__hint span-2" style={{ margin: 0 }}>Save only if the Association has the full {inr(p.registration.fee)}. A receipt is made and the amount goes into Income &amp; Expenses. {p.approvedAt ? 'They then become a member: they get their BAR ID and can sign in.' : 'The registration then waits for the President’s approval.'}</p>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * The Secretary's and the President's buttons for a new registration `p`: Reject (with a reason) and Approve; while the
+ * member has not paid, the President also has Payment received. Only those this role can use at this step. `onDone(ok)`: load the page again — also when it
+ * failed, as someone else may have done it already.
+ */
+export function RegistrationDecision({ p, onDone }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const { can } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [receiving, setReceiving] = useState(false);
+  const canReceive = p.stage === 'payment' && Boolean(p.registration?.fee) && canReceivePayment(can); // no fee yet: the payment email fixes it
+  // The Secretary can close a registration at the first step, then the President until the payment is sent (backend rejectPermission).
+  const canReject = ['secretary', 'president', 'payment'].includes(p.stage) && can(p.stage === 'president' || p.approvedAt ? 'members.approve' : 'members.recommend');
+
+  const run = async (request, done) => {
+    setBusy(true);
+    let ok = false;
+    try {
+      const res = await request();
+      registrationToast(toast, typeof done === 'function' ? done(res) : done, res.email);
+      setRejecting(false); // after a problem it stays open, with the reason typed
+      setReceiving(false);
+      ok = true;
+    } catch (err) { toast.error(err); }
+    setBusy(false);
+    queueChanged();
+    onDone(ok);
+  };
+  const approveAsSecretary = async () => {
+    if (!(await confirm({
+      title: `Approve ${adv(p.name)}?`,
+      message: 'The registration then goes to the President for approval. We email the applicant.',
+      confirmLabel: 'Approve',
+    }))) return;
+    run(() => api.post(`/admin/members/${p.id}/recommend`), `${adv(p.name)} approved. Sent to the President.`);
+  };
+  const approveAsPresident = async () => {
+    const plan = p.registration?.plan;
+    const paid = p.stage === 'president' && p.registration?.payments?.[0]?.statusCode === 'PAID'; // paid before the President's approval (the old order)
+    if (!(await confirm({
+      title: `Approve ${adv(p.name)}?`,
+      message: paid ? 'The membership fee is already paid. They become a member: they get their BAR ID and can sign in to the Advocate e-Diary.'
+        : `They will be emailed how to pay the membership fee${plan ? ` of ${inr(plan.amount)}` : ''}. The fee can’t be changed after this.`,
+      confirmLabel: paid ? 'Approve' : 'Approve and send email',
+    }))) return;
+    run(() => api.post(`/admin/members/${p.id}/approve`), paid ? `${adv(p.name)} is now a member and can sign in.` : `${adv(p.name)} approved.`);
+  };
+  const reject = (reason) => run(() => api.post(`/admin/members/${p.id}/reject`, { reason }), `${adv(p.name)}’s registration rejected.`);
+  const receive = (payment) => run(() => api.post(`/admin/members/${p.id}/payment-received`, payment), (res) => confirmedText(p.name, res));
+  return (
+    <>
+      {canReject && <button type="button" className="btn btn--sm btn--ghost" disabled={busy} onClick={() => setRejecting(true)}><X /> Reject</button>}
+      {p.stage === 'secretary' && can(STAGE_PERMISSION.secretary) && <button type="button" className="btn btn--sm btn--dark" disabled={busy} onClick={approveAsSecretary}><Check /> Approve</button>}
+      {p.stage === 'president' && can(STAGE_PERMISSION.president) && <button type="button" className="btn btn--sm btn--dark" disabled={busy} onClick={approveAsPresident}><Check /> Approve</button>}
+      {canReceive && <button type="button" className="btn btn--sm btn--dark" disabled={busy} onClick={() => setReceiving(true)}><IndianRupee /> Payment received</button>}
+      {receiving && <PaymentReceivedModal p={p} busy={busy} onClose={() => setReceiving(false)} onSave={receive} />}
+      {rejecting && <RejectModal kind="registration" who={adv(p.name)} subtitle={`${adv(p.name)} · ${p.enrolment}`} busy={busy} onClose={() => setRejecting(false)} onReject={reject} />}
+    </>
+  );
+}
+
 /** Open the payment receipt a member uploaded. */
 export const openSlip = (paymentId) => openFile(`/admin/subscriptions/payments/${paymentId}/slip`);
 
 const STAGE_BADGE = {
-  secretary: ['warn', '1 · Awaiting Secretary'],
-  payment: ['ink', '2 · Awaiting payment'],
-  treasurer: ['warn', '3 · Awaiting Treasurer'],
-  president: ['info', '4 · Awaiting President'],
-};
-// Who acts at each stage (backend routes/admin/members.js STEP_PERMISSION). 'payment' waits for the member.
-const STAGE_PERMISSION = { secretary: 'members.recommend', treasurer: 'members.verifyPayment', president: 'members.approve' };
+  secretary: ['warn', 'Secretary Approval Pending', 'Waiting for the Secretary'],
+  president: ['info', 'President Approval Pending', 'Waiting for the President'],
+  payment: ['ink', 'Payment Pending', 'Waiting for the member'],
+  treasurer: ['warn', 'Treasurer Approval Pending', 'Waiting for the Treasurer'],
+}; // [colour, badge, what the others see in place of the buttons]
 
-/** New registrations: Secretary → membership fee → Treasurer → President. Each role gets the buttons of its own step. */
+/** New registrations: Secretary → President → membership fee → Treasurer. Each role gets the buttons of its own step. */
 function ApprovalQueue({ onChange }) {
   const toast = useToast();
-  const confirm = useConfirm();
   const { can } = useAuth();
   const queue = useApi('/admin/members?status=queue&pageSize=100');
   const [busy, setBusy] = useState(null);
-  const [rejecting, setRejecting] = useState(null); // the registration to reject
   const myTurn = (p) => Boolean(STAGE_PERMISSION[p.stage] && can(STAGE_PERMISSION[p.stage]));
   const payment = (p) => p.registration?.payments?.[0] ?? null; // the newest one
   const day = (at) => fmtDate(at.slice(0, 10)); // '2026-12-10 10:41' → 10 Dec 2026
 
-  /** Run one step, then refresh: also when it fails, as someone else may have done it already. */
-  const run = async (p, request, done) => {
+  const decided = (ok) => { if (ok) onChange?.(); queue.reload(); };
+  const resend = async (p) => {
     setBusy(p.id);
     try {
-      const res = await request();
-      registrationToast(toast, done, res.email);
-      setRejecting(null);
-      onChange?.();
-    } catch (err) { toast.error(err); } finally { setBusy(null); queue.reload(); queueChanged(); }
+      const { email } = await api.post(`/admin/members/${p.id}/resend-email`);
+      registrationToast(toast, 'Payment instructions:', email);
+    } catch (err) { toast.error(err); } finally { setBusy(null); queue.reload(); }
   };
-  const approve = async (p) => {
-    const plan = p.registration?.plan;
-    if (!(await confirm({
-      title: `Approve ${adv(p.name)}?`,
-      message: plan
-        ? `They will be emailed how to pay the membership fee: ${planLabel(plan)}, ${inr(plan.amount)}. The fee can’t be changed after this.`
-        : 'They will be emailed how to pay the membership fee. No plan was saved with this registration, so the yearly plan is used.',
-      confirmLabel: 'Approve and send email',
-    }))) return;
-    run(p, () => api.post(`/admin/members/${p.id}/recommend`), `${adv(p.name)} approved.`);
-  };
-  const finalApproval = async (p) => {
-    if (!(await confirm({
-      title: `Give ${adv(p.name)} final approval?`,
-      message: 'They get their Bar member ID (BAM number), their account becomes active, and they can sign in to the Advocate e-Diary.',
-      confirmLabel: 'Final approval',
-    }))) return;
-    run(p, () => api.post(`/admin/members/${p.id}/approve`), `${adv(p.name)} is now a member and can sign in.`);
-  };
-  const resend = (p) => run(p, () => api.post(`/admin/members/${p.id}/resend-email`), p.stage === 'payment' ? 'Payment instructions:' : 'Registration status:');
-  const reject = (p, reason) => run(p, () => api.post(`/admin/members/${p.id}/reject`, { reason }), `${adv(p.name)}’s registration rejected.`);
   const view = async (open) => { try { await open(); } catch (err) { toast.error(err); } };
 
   if (queue.error && !queue.data) return <Async state={queue}>{() => null}</Async>;
-  const items = [...(queue.data?.items ?? [])].sort((a, b) => myTurn(b) - myTurn(a)); // yours first, oldest first within each
+  // Yours first, and the newest registration on top within each ('2026-12-10 10:41' sorts as text).
+  const items = [...(queue.data?.items ?? [])].sort((a, b) => myTurn(b) - myTurn(a) || b.submitted.localeCompare(a.submitted));
   if (!items.length) return null;
   const mine = items.filter(myTurn).length;
   return (
     <div className="card" style={{ marginBottom: 20 }}>
       <div className="card__head">
         <h3>New registrations <span className="badge badge--warn" style={{ marginLeft: 8 }}>{mine ? `${mine} waiting for you` : items.length}</span></h3>
-        <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Secretary approves · Member pays · Treasurer verifies · President gives final approval</span>
+        <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Secretary approves · President approves · Member pays · Treasurer confirms</span>
       </div>
       <div className="table-wrap">
         <table className="table table--stack table--wide">
-          <thead><tr><th>Applicant</th><th>Member since</th><th>Plan and payment</th><th>Stage</th><th className="right">Decision</th></tr></thead>
+          <thead><tr><th>Applicant</th><th>Registered</th><th>Fee and payment</th><th>Stage</th><th className="right">Decision</th></tr></thead>
           <tbody>
             {items.map((p) => {
               const pay = payment(p);
               const plan = p.registration?.plan;
-              const [tone, text] = STAGE_BADGE[p.stage];
+              const [tone, text, waiting] = STAGE_BADGE[p.stage];
               const turn = myTurn(p);
-              // The Secretary can close a registration until the payment, the President at the end.
-              const canReject = p.stage === 'president' ? can('members.approve') : p.stage !== 'treasurer' && can('members.recommend');
-              const off = busy === p.id;
+              const parts = plan ? feeParts(p.registration.fee ?? plan.amount, p.registration.fund) : [];
               return (
                 <tr key={p.id}>
                   <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><Link to={`/admin/members/${p.id}`} className="row-link">{adv(p.name)}</Link><span className="sub mono">{[p.enrolment, p.barMemberId ?? p.referenceNo].filter(Boolean).join(' · ')}</span><span className="sub">{p.phone}</span>{p.email && <span className="sub">{p.email}</span>}</span></div></td>
-                  <td data-label="Member since">
-                    {fmtDate(p.memberSinceDate)}
+                  <td data-label="Registered">
+                    {day(p.submitted)}
                     <span className="sub">{p.hasDocument
                       ? <button type="button" className="row-link file-link" onClick={() => view(() => openFile(`/admin/members/${p.id}/document`))}><FileText size={14} /> Certificate</button>
                       : 'No certificate uploaded'}</span>
-                    <span className="sub">Submitted {day(p.submitted)}</span>
                   </td>
-                  <td data-label="Plan and payment">
-                    {plan ? <>{planLabel(plan)}<span className="sub mono">{inr(p.registration.fee ?? plan.amount)}</span></> : <span className="muted">No plan saved</span>}
+                  <td data-label="Fee and payment">
+                    {plan ? <>{planLabel(plan)}<span className="sub"><span className="mono">{inr(p.registration.fee ?? plan.amount)}</span>{parts.length > 0 && <><br />{inr(parts[0][1])} fee + {inr(parts[1][1])} deposit</>}</span></> : <span className="muted">No fee saved</span>}
                     {pay && <span className="sub">{pay.hasSlip && <><button type="button" className="row-link file-link" onClick={() => view(() => openSlip(pay.paymentId))}><FileText size={14} /> Payment receipt</button><br /></>}{pay.reference ? `UTR ${pay.reference}` : `Sent ${day(pay.submittedAt)}`}</span>}
                     {pay?.statusCode === 'FAILED' && <span className="sub" style={{ color: 'var(--bad)' }}>Rejected: {pay.note}</span>}
                   </td>
                   <td data-label="Stage">
                     <span className={`badge badge--${tone}`}>{text}</span>
                     {p.recommendedAt && <span className="sub">Approved by {p.recommendedBy || 'Secretary'} · {day(p.recommendedAt)}</span>}
+                    {p.approvedAt && <span className="sub">Approved by {p.approvedBy || 'President'} · {day(p.approvedAt)}</span>}
                     {pay?.statusCode === 'PAID' && <span className="sub">Payment verified by {pay.recordedBy || 'Treasurer'} · {pay.receiptNo}</span>}
-                    {p.stage === 'payment' && p.registration?.fee === null && <span className="sub" style={{ color: 'var(--bad)' }}>Payment email not sent yet</span>}
                   </td>
                   <td data-label="" className="right">
                     <div className="queue-actions">
-                      {p.stage === 'payment' && (can('members.edit') || can('members.recommend')) && <button className="btn btn--sm" disabled={off} onClick={() => resend(p)}><Mail /> {p.registration?.fee === null ? 'Send' : 'Resend'} payment email</button>}
-                      {canReject && <button className="btn btn--sm btn--ghost" disabled={off} onClick={() => setRejecting(p)}><X /> Reject</button>}
-                      {turn && p.stage === 'secretary' && <button className="btn btn--sm btn--dark" disabled={off} onClick={() => approve(p)}><Check /> Approve</button>}
-                      {turn && p.stage === 'treasurer' && pay && <PaymentDecision name={p.name} payment={pay} onDone={(ok) => { if (ok) onChange?.(); queue.reload(); }} />}
-                      {turn && p.stage === 'president' && <button className="btn btn--sm btn--dark" disabled={off} onClick={() => finalApproval(p)}><Check /> Final approval</button>}
-                      {!turn && <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{p.stage === 'payment' ? 'Waiting for the member' : `Waiting for the ${STAGE_BADGE[p.stage][1].split(' ').pop()}`}</span>}
+                      {p.stage === 'payment' && (can('members.edit') || can('members.recommend')) && (
+                        <span className="resend">
+                          <button className="btn btn--sm" disabled={busy === p.id} onClick={() => resend(p)}><Mail /> {p.registration?.fee === null ? 'Send' : 'Resend'} payment email</button>
+                          <LastSent at={p.registration?.emailedAt} />
+                        </span>
+                      )}
+                      <RegistrationDecision p={p} onDone={decided} />
+                      {turn && p.stage === 'treasurer' && pay && <PaymentDecision name={p.name} payment={pay} presidentApproved={Boolean(p.approvedAt)} onDone={decided} />}
+                      {!turn && <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{waiting}</span>}
                     </div>
                   </td>
                 </tr>
@@ -235,10 +299,6 @@ function ApprovalQueue({ onChange }) {
           </tbody>
         </table>
       </div>
-      {rejecting && (
-        <RejectModal kind="registration" who={adv(rejecting.name)} subtitle={`${adv(rejecting.name)} · ${rejecting.enrolment}`}
-          busy={busy === rejecting.id} onClose={() => setRejecting(null)} onReject={(reason) => reject(rejecting, reason)} />
-      )}
     </div>
   );
 }
@@ -359,7 +419,7 @@ function AddMember({ onClose, onDone }) {
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="add-member" type="submit" disabled={busy}><UserPlus /> {busy ? (sendEmail ? 'Adding and emailing…' : 'Adding…') : 'Add member'}</button></>}>
       <form id="add-member" ref={formRef} className="form-grid" onSubmit={save} onInput={(e) => e.target.name && clearErrors([e.target.name])} noValidate>
         <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv”){req}</label><input id="am-n" name="name" className="input" required maxLength={120} autoComplete="off" {...invalid('name')} />{errorFor('name')}</div>
-        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/7890/2015" required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/7890/2015. From 2021: PH/7890/2022. The Bar member ID is given automatically.</span>}</div>
+        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/7890/2015" required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/7890/2015. From 2021: PH/7890/2022. The BAR ID is given automatically.</span>}</div>
         <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" inputMode="numeric" maxLength={4} placeholder="e.g. 2015" autoComplete="off" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
         <div className="field"><label htmlFor="am-s">Member since{req}</label><DateInput id="am-s" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}</div>
         <div className="field"><label htmlFor="am-m">Mobile{req}</label><input id="am-m" name="mobile" className="input" type="tel" required placeholder="+91" maxLength={20} autoComplete="off" {...invalid('mobile')} />{errorFor('mobile')}</div>
@@ -468,7 +528,7 @@ export default function Members() {
           ))}
         </div>
         <div className="toolbar" style={{ padding: 16, borderBottom: '1px solid var(--line)' }}>
-          <div className="input-icon grow"><Search /><input className="input input--sm" placeholder="Search name, enrolment no., Bar member ID, mobile or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" /></div>
+          <div className="input-icon grow"><Search /><input className="input input--sm" placeholder="Search name, enrolment no., BAR ID, mobile or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search members" /></div>
           {tab === 'dues' && can('notices.post') && <Link to="/admin/announcements" className="btn btn--sm btn--whatsapp"><MessageCircle /> Send reminder to all</Link>}
         </div>
         <Async state={list}>

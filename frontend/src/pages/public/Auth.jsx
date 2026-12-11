@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ArrowLeft, Camera, Eye, EyeOff, FileText, IndianRupee, Info, Lock, LogIn, Scale, ShieldCheck, Upload, User } from 'lucide-react';
 import Brand from '../../components/Brand';
-import DateInput from '../../components/DateInput';
+import FeeTable from '../../components/FeeTable';
 import FilePicker from '../../components/FilePicker';
 import Recaptcha from '../../components/Recaptcha';
-import { inr, iso, today } from '../../lib/dates';
+import { today } from '../../lib/dates';
 import { FEE_GROUPS, plansFor } from '../../lib/fees';
 import { PH_FROM_YEAR, enrolmentProblem, formatEnrolmentNumber, joinEnrolment } from '../../lib/enrolment';
 import { api, formData, useApi } from '../../lib/api';
@@ -109,7 +109,7 @@ export function Login() {
           <div className="auth__mobile-brand"><Brand large /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Sign in</h1>
-          <p>Use the enrolment number, mobile number or email registered with the Bar office.</p>
+          <p>Use your BAR ID, enrolment number or the mobile number registered with the Bar office.</p>
 
           <div className="segmented auth-seg" role="group" aria-label="Account type" style={{ marginBottom: 24, width: '100%' }}>
             <button type="button" style={{ flex: 1, justifyContent: 'center' }} aria-pressed={role === 'advocate'} onClick={() => switchTo('advocate')}><User /> Advocate</button>
@@ -119,8 +119,8 @@ export function Login() {
 
           <form onSubmit={submit} className="grid" style={{ gap: 18 }}>
             <div className="field">
-              <label htmlFor="l-id">{role === 'admin' ? 'Admin username' : 'Enrolment no. or mobile number'}</label>
-              <input key={role} id="l-id" name="identifier" className="input" required placeholder={role === 'admin' ? 'secretary' : 'P/1337/2015 or 98XXXXXXXX'} autoComplete="username" />
+              <label htmlFor="l-id">{role === 'admin' ? 'Admin username' : 'BAR ID, enrolment no. or mobile number'}</label>
+              <input key={role} id="l-id" name="identifier" className="input" required placeholder={role === 'admin' ? 'secretary' : 'BAM/0157, P/1337/2015 or 98XXXXXXXX'} autoComplete="username" />
             </div>
 
             <div className="field">
@@ -149,7 +149,7 @@ export function Login() {
 
 // Registration fields in form order (names match the API, plus the repeat password).
 // In page order: the first one with a problem gets the cursor.
-const REGISTER_FIELDS = ['name', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'document', 'photo', 'password', 'password2', 'planId', 'confirm'];
+const REGISTER_FIELDS = ['name', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'chamber', 'document', 'photo', 'password', 'password2', 'planId', 'confirm'];
 
 /** One titled group of fields in the registration form. */
 function FormPart({ icon: Icon, title, text, children }) {
@@ -197,12 +197,6 @@ function checkRegistration(f, { file, photo }) {
   else if (+year < 1950 || +year > thisYear) e.enrolmentYear = `Enter a year between 1950 and ${thisYear}.`;
   else if (yearInNumber && yearInNumber !== year) e.enrolmentYear = `Doesn’t match the year in your enrolment number (${yearInNumber}).`;
 
-  const since = v('memberSince');
-  if (!since) e.memberSince = 'Choose the date you joined the DBA.';
-  else if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) e.memberSince = 'Enter a real date as dd/mm/yyyy, e.g. 15/05/2019.';
-  else if (since > iso(today())) e.memberSince = 'Can’t be in the future.';
-  else if (!e.enrolmentYear && since < `${year}-01-01`) e.memberSince = `Can’t be before your year of enrolment (${year}).`;
-
   if (!v('mobile')) e.mobile = 'Enter your mobile number.';
   else if (v('mobile').replace(/\D/g, '').length < 10) e.mobile = 'Enter a 10-digit mobile number.';
   if (!v('email')) e.email = 'Enter your email address.';
@@ -221,36 +215,28 @@ function checkRegistration(f, { file, photo }) {
   return e;
 }
 
-// A new member pays the Provisional period fees, or the After retirement ones (never the Existing members ones).
-const NEW_MEMBER_FEES = ['PROVISIONAL', 'RETIRED'];
+// A new member pays one fixed fee, or the After retirement one. There is no monthly payment when joining.
+const JOINING_FEES = ['NEW_MEMBER', 'RETIRED'];
 
 /**
  * The registration form: on the Register page, and on Services → Online Membership Forms.
- * feeCategories: the fee categories to offer, as tabs (one category: its plans without tabs).
+ * feeCategories: the fees to offer, as tabs (only one: shown without tabs).
  */
-export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
+export function RegisterForm({ feeCategories = JOINING_FEES }) {
   const nav = useNavigate();
   const toast = useToast();
   const settings = useApi('/settings/public');
   const [feeTab, setFeeTab] = useState(feeCategories[0]);
-  const feeGroups = FEE_GROUPS.filter((g) => feeCategories.includes(g.id) && plansFor(settings.data?.plans, g.id).length);
-  const feeGroup = feeGroups.find((g) => g.id === feeTab) ?? feeGroups[0];
-  const plans = feeGroup ? plansFor(settings.data?.plans, feeGroup.id) : [];
+  const fees = FEE_GROUPS.filter((g) => feeCategories.includes(g.id))
+    .map((g) => ({ ...g, plan: plansFor(settings.data?.plans, g.id).find((p) => p.period === 'year') })).filter((g) => g.plan);
+  const fee = fees.find((g) => g.id === feeTab) ?? fees[0];
   const [enrolment, setEnrolment] = useState({ prefix: 'P', number: '' }); // P or PH, and 7890/2015
-  const [plan, setPlan] = useState('yearly');
   const [file, setFile] = useState(null); // the enrolment certificate
   const [photo, setPhoto] = useState(null); // optional
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({}); // { chamber: 'Use at most 20 characters.' }
   const formRef = useRef(null);
-
-  // Another fee tab: keep the chosen period, monthly or yearly.
-  useEffect(() => {
-    if (!plans.length || plans.some((p) => p.id === plan)) return;
-    const period = settings.data?.plans?.find((p) => p.id === plan)?.period ?? 'year';
-    setPlan((plans.find((p) => p.period === period) ?? plans.find((p) => p.featured) ?? plans[0]).id);
-  }, [plans, plan, settings.data]);
 
   // Mark the rejected fields, say so above the button, and put the cursor in the first one.
   const showFieldErrors = (errs) => {
@@ -259,10 +245,9 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
     setError(count === 1 ? 'Please correct the highlighted field.' : 'Please correct the highlighted fields.');
     const first = REGISTER_FIELDS.find((k) => errs[k]);
     requestAnimationFrame(() => {
-      let el = formRef.current?.elements.namedItem(first);
-      if (el?.type === 'hidden') el = el.parentElement.querySelector('input:not([type=hidden])'); // a DateInput: its text box
+      const el = formRef.current?.elements.namedItem(first);
       if (el?.focus) el.focus();
-      else document.getElementById(`r-${first}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // the plans
+      else document.getElementById(`r-${first}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // the membership fee
     });
   };
   const clearErrors = (names) => {
@@ -313,12 +298,11 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
         name: f.get('name'),
         enrolmentNo: joinEnrolment(f.get('enrolmentPrefix'), f.get('enrolmentNo')),
         enrolmentYear: f.get('enrolmentYear'),
-        memberSince: f.get('memberSince'),
         mobile: f.get('mobile'),
         email: f.get('email'),
         password: f.get('password'),
         chamber: f.get('chamber'),
-        planId: plans.some((p) => p.id === plan) ? plan : undefined, // the membership fee they will be asked to pay
+        planId: fee?.plan.id, // the membership fee they will be asked to pay
         recaptchaToken: await captchaToken('register'),
         document: file,
         photo, // optional
@@ -351,7 +335,7 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
           <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
         </div>
       </FormPart>
-      <FormPart icon={Scale} title="Enrolment and membership">
+      <FormPart icon={Scale} title="Enrolment">
         <div className="form-grid">
           <div className="field field--half field--full-phone">
             <label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label>
@@ -363,7 +347,6 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
           </div>
           <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
           <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber')}</div>
-          <div className="field field--half field--full-phone"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
         </div>
       </FormPart>
       <FormPart icon={FileText} title="Documents">
@@ -382,38 +365,26 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
           </div>
         </div>
       </FormPart>
-      <FormPart icon={Lock} title="Password" text="To sign in to your Advocate e-Diary after the final approval.">
+      <FormPart icon={Lock} title="Password" text="To sign in to your Advocate e-Diary once your membership is confirmed.">
         <div className="form-grid">
           <div className="field field--half field--full-phone"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><PasswordInput id="r-pw" name="password" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
           <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
         </div>
       </FormPart>
-      {feeGroup && (
-        <FormPart icon={IndianRupee} title="Membership fee" text="You don’t pay now. After the Secretary approves your registration, we email you how to pay.">
+      {fee && (
+        <FormPart icon={IndianRupee} title="Membership fee" text="You don’t pay now. After the Secretary and the President approve your registration, we email you how to pay.">
           <div className="field" id="r-planId">
-            <span className="field__label" id="r-plan-label">Subscription plan{feeGroups.length === 1 && ` · ${feeGroup.label}`}</span>
-            {/* The fee categories a new member can have (Existing members start two years after "member since"). */}
-            {feeGroups.length > 1 && (
-              <div className="tabs fee-tabs" role="tablist" aria-labelledby="r-plan-label">
-                {feeGroups.map((g) => (
-                  <button key={g.id} type="button" role="tab" id={`r-fee-${g.id}`} aria-controls="r-fee-panel" aria-selected={g.id === feeGroup.id} onClick={() => setFeeTab(g.id)}>{g.label}</button>
+            {fees.length > 1 && (
+              <div className="tabs fee-tabs" role="tablist" aria-label="Membership fee">
+                {fees.map((g) => (
+                  <button key={g.id} type="button" role="tab" id={`r-fee-${g.id}`} aria-controls="r-fee-panel" aria-selected={g.id === fee.id} onClick={() => { setFeeTab(g.id); clearErrors(['planId']); }}>{g.label}</button>
                 ))}
               </div>
             )}
-            <div id="r-fee-panel" {...(feeGroups.length > 1 ? { role: 'tabpanel', 'aria-labelledby': `r-fee-${feeGroup.id}` } : {})}>
-              <p className="field__hint fee-tabs__hint">{feeGroup.hint}</p>
-              <div className="plan-grid" role="group" aria-labelledby="r-plan-label">
-                {plans.map((p) => (
-                  <button type="button" key={p.id} className="plan" aria-pressed={plan === p.id} onClick={() => { setPlan(p.id); clearErrors(['planId']); }}>
-                    {p.featured && <span className="badge badge--sandstone badge--plain">Best value</span>}
-                    <span className="plan__name">{p.name}</span>
-                    <span className="plan__price">{inr(p.amount)}<small> / {p.period}</small></span>
-                    <span className="plan__note">{p.note}</span>
-                  </button>
-                ))}
-              </div>
+            <div id="r-fee-panel" {...(fees.length > 1 ? { role: 'tabpanel', 'aria-labelledby': `r-fee-${fee.id}` } : {})}>
+              <FeeTable amount={fee.plan.amount} />
             </div>
-            {feeGroups.length > 1 && <span className="field__hint">New members pay the Provisional period fees for the first two years from “member since”. Choose After retirement if you joined the Bar after retiring from service.</span>}
+            <span className="field__hint">{fee.plan.note}{fees.length > 1 && `${fee.plan.note ? '. ' : ''}Choose After retirement only if you joined the Bar after retiring from service.`}</span>
             {errorFor('planId')}
           </div>
         </FormPart>
@@ -438,7 +409,7 @@ export function Register() {
           <div className="auth__mobile-brand"><Brand large /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Register as a member</h1>
-          <p>The Secretary checks your registration, then you pay the membership fee and the President gives the final approval. You can sign in after that.</p>
+          <p>The Secretary and the President approve your registration, then you pay the membership fee. You can sign in once the Treasurer has confirmed the payment.</p>
           <RegisterForm />
           <p className="auth__switch">Already registered? <Link to="/login">Sign in</Link></p>
         </div>

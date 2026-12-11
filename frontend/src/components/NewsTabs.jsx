@@ -1,12 +1,10 @@
 import { Link, useLocation } from 'react-router';
 
-/** Tabs that join Notices, Resolutions and News & Events into one menu item. */
+/** Tabs that join Notices (resolutions are one of its categories) and News & Events into one menu item. */
 export default function NewsTabs() {
-  const { pathname, search } = useLocation();
-  const tag = new URLSearchParams(search).get('tag');
+  const { pathname } = useLocation();
   const tabs = [
-    ['/notices', 'Notices & Circulars', pathname === '/notices' && tag !== 'Resolution'],
-    ['/notices?tag=Resolution', 'Resolutions', pathname === '/notices' && tag === 'Resolution'],
+    ['/notices', 'Notices & Circulars', pathname === '/notices'],
     ['/events', 'News & Events', pathname.startsWith('/events')],
   ];
   return (

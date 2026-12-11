@@ -5,6 +5,7 @@ import { Drawer, useToast } from '../../components/ui';
 import { api, useApi } from '../../lib/api';
 import { useCourtList } from '../../lib/courts';
 import { addDays, iso, parse, today } from '../../lib/dates';
+import { closedReason } from '../../lib/holidays';
 
 /** For the My Cases filter: the courts in the database plus any other court this advocate has used. */
 export function useCourts() {
@@ -29,13 +30,19 @@ const REAL_DATE = 'Enter a real date as dd/mm/yyyy, e.g. 15/05/2019.';
 const dmy = (s) => s.split('-').reverse().join('/');
 const plusYears = (s, n) => `${Number(s.slice(0, 4)) + n}${s.slice(4)}`;
 
+/** No hearing can be listed on a Sunday or a court holiday. A date that was already saved with the case is left alone. */
+function closedProblem(date, holidays, saved) {
+  const reason = ISO_RE.test(date) && date !== saved && closedReason(date, holidays);
+  return reason ? `The courts are closed on ${dmy(date)} (${reason}). Choose another date.` : null;
+}
+
 /**
  * The same rules as the API (backend routes/diary.js), checked here first so every problem
  * shows under its own field at once.
  * Add / edit checks dates only when they change, so an old case can always be edited.
  * → { field: message }
  */
-function checkCase(f, mode, initial) {
+function checkCase(f, mode, initial, holidays) {
   const e = {};
   const t = iso(today());
   const latest = plusYears(t, NEXT_DATE_YEARS);
@@ -86,6 +93,8 @@ function checkCase(f, mode, initial) {
       else if (next > latest) e.nextDate = `Enter a date within the next ${NEXT_DATE_YEARS} years.`;
     }
   }
+  const closed = !e.nextDate && next && closedProblem(next, holidays, initial?.nextDate);
+  if (closed) e.nextDate = closed;
   return e;
 }
 
@@ -113,7 +122,11 @@ export default function CaseForm({ initial, mode = 'edit', onSave, onClose }) {
     () => (initial?.court && !listed.includes(initial.court) ? [...listed, initial.court] : listed),
     [listed, initial?.court],
   );
+  const { data: holidays } = useApi('/holidays'); // not loaded: only Sundays are checked here, the API checks the rest
   const [fieldErrors, setFieldErrors] = useState({}); // { caseNo: 'Enter the case number…' }
+  // A holiday is pointed out as soon as it is chosen; the other problems on Save.
+  const closed = f.status !== 'Disposed' && closedProblem(f.nextDate || '', holidays, initial?.nextDate);
+  const shown = closed ? { nextDate: closed, ...fieldErrors } : fieldErrors;
   const formRef = useRef(null);
 
   const setValue = (k, value) => {
@@ -138,12 +151,12 @@ export default function CaseForm({ initial, mode = 'edit', onSave, onClose }) {
       el?.focus?.();
     });
   };
-  const invalid = (name) => (fieldErrors[name] ? { 'aria-invalid': true, 'aria-describedby': `cf-err-${name}` } : {});
-  const errorFor = (name) => fieldErrors[name] && <span id={`cf-err-${name}`} className="field__error">{fieldErrors[name]}</span>;
+  const invalid = (name) => (shown[name] ? { 'aria-invalid': true, 'aria-describedby': `cf-err-${name}` } : {});
+  const errorFor = (name) => shown[name] && <span id={`cf-err-${name}`} className="field__error">{shown[name]}</span>;
 
   const submit = async (e) => {
     e.preventDefault();
-    const errs = checkCase(f, mode, initial);
+    const errs = checkCase(f, mode, initial, holidays);
     if (Object.keys(errs).length) { showFieldErrors(errs); return; }
     setBusy(true);
     try {

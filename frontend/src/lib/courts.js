@@ -1,5 +1,6 @@
 // Courts for the e-Diary case form and the My Cases filter, from the database:
 // GET /api/courts (Court table). Loaded once per visit and shared.
+// The list is edited in Admin → Website Content → Courts.
 import { useEffect, useState } from 'react';
 import { api } from './api';
 
@@ -12,6 +13,9 @@ function load() {
     .finally(() => { request = null; });
   return request;
 }
+
+/** After the list was changed in the admin panel: load it again when it is next needed. */
+export function forgetCourts() { loaded = null; }
 
 /** → { courts: string[] — [] until loaded, ready: true once loaded (or failed), failed: true if it could not load } */
 export function useCourtList() {

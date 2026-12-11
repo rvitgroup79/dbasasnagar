@@ -2,17 +2,19 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Ban, Camera, Check, FileText, IndianRupee, Info, KeyRound, Mail, MessageCircle, Pencil, Printer, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/photo';
-import { PaymentDecision, TempPasswordModal, TypeBadge, openSlip, registrationToast } from './Members';
+import { LastSent, PaymentDecision, RegistrationDecision, TempPasswordModal, TypeBadge, openSlip, registrationToast } from './Members';
 import { daysFrom, fmtDate, inr, iso, relative, today } from '../../lib/dates';
 import { api, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { plansFor } from '../../lib/fees';
-import { REGISTRATION_STEPS, isRegistering, planLabel, stepIndex } from '../../lib/registration';
+import { feeParts, plansFor } from '../../lib/fees';
+import MonthsPicker, { countMonths, monthsDue } from '../../components/MonthsPicker';
+import { STAGE_PERMISSION, canReceivePayment, isRegistering, planLabel, stepIndex, stepsFor } from '../../lib/registration';
 import { adv } from '../../lib/format';
 import { BLOOD_GROUPS } from '../../config/constants';
-import { Drawer, ErrorState, Loading, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
+import { Async, Drawer, ErrorState, Loading, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
 import { IdCardModal } from '../../components/IdCard';
+import { MembershipFormModal } from '../../components/MembershipForm';
 import DateInput from '../../components/DateInput';
 
 const MONTHS = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
@@ -35,7 +37,30 @@ function PaymentToVerify({ m, payment, kind, onDone }) {
         <span>{payment.reference ? `Match UTR ${payment.reference} with the bank statement, then confirm.` : 'No UTR was given: check the receipt and the bank statement, then confirm.'}</span>
         {kind === 'renewal' && payment.hasSlip && <button type="button" className="link-btn" onClick={view}>Open the payment receipt</button>}
       </p>
-      <div className="queue-actions"><PaymentDecision name={m.name} payment={payment} kind={kind} onDone={onDone} /></div>
+      <div className="queue-actions"><PaymentDecision name={m.name} payment={payment} kind={kind} presidentApproved={Boolean(m.approvedAt)} onDone={onDone} /></div>
+    </div>
+  );
+}
+
+/** A new registration waiting for the Secretary's or the President's approval, or (for the President) for the payment: what to check, and the buttons. */
+function RegistrationToApprove({ m, onDone }) {
+  if (m.stage === 'payment') {
+    return (
+      <div className="pay-verify">
+        <p><strong>Waiting for the member to pay online</strong><span>{m.registration.fee ? 'If the fee came by cash, cheque or bank transfer, enter it here.' : 'The fee is fixed when the payment email is sent.'}</span></p>
+        <div className="queue-actions"><RegistrationDecision p={m} onDone={onDone} /></div>
+      </div>
+    );
+  }
+  const paid = m.registration.payments[0]?.statusCode === 'PAID'; // paid before the President's approval (the old order)
+  const check = m.stage === 'president'
+    ? paid ? 'The Treasurer has verified the payment. When you approve, they get their BAR ID and can sign in.'
+      : 'The Secretary has approved it. When you approve, we email them how to pay the membership fee.'
+    : m.hasDocument ? 'Check the details and the enrolment certificate, then approve.' : 'No enrolment certificate was uploaded: check the details, then approve.';
+  return (
+    <div className="pay-verify">
+      <p><strong>This registration is waiting for you</strong><span>{check}</span></p>
+      <div className="queue-actions"><RegistrationDecision p={m} onDone={onDone} /></div>
     </div>
   );
 }
@@ -46,7 +71,7 @@ function SubscriptionCard({ m, plans, onRecord, canRecord, canVerify, onChange }
   const paid = m.payments.filter((p) => p.statusCode === 'PAID');
   const covered = (ym) => paid.some((p) => p.periodStart && p.periodStart.slice(0, 7) <= ym && p.periodEnd.slice(0, 7) >= ym);
   const thisYear = paid.filter((p) => p.date >= fy.start && p.date <= fy.end).reduce((s, p) => s + p.amount, 0);
-  const monthly = plans?.find((p) => p.period === 'month');
+  const [fee] = plansFor(plans, m.feeCategory); // the member's own fee: by the month, or after retirement by the year
   // A month is owed if it is not paid, has started, and the member had joined by then.
   // Life members pay no monthly subscription.
   const joined = m.memberSinceDate?.slice(0, 7) ?? null; // YYYY-MM
@@ -77,7 +102,7 @@ function SubscriptionCard({ m, plans, onRecord, canRecord, canVerify, onChange }
             </div>
             <div className="totals" style={{ marginTop: 18, marginBottom: 0 }}>
               <div><span>Paid this year</span><b>{inr(thisYear)}</b></div>
-              <div><span>Outstanding</span><b className={dueMonths ? 'amount-out' : ''}>{monthly ? inr(dueMonths * monthly.amount) : `${dueMonths} months`}</b></div>
+              <div><span>Outstanding</span><b className={dueMonths ? 'amount-out' : ''}>{!fee ? `${dueMonths} months` : inr(fee.period === 'month' ? dueMonths * fee.amount : dueMonths ? fee.amount : 0)}</b></div>
               <div><span>Paid until</span><b style={{ fontSize: '1.2rem' }}>{m.paidUntil ? fmtDate(m.paidUntil) : 'Never paid'}</b></div>
             </div>
             {joined && joined > fy.months[0] && joined <= now.slice(0, 7) && (
@@ -114,14 +139,16 @@ function SubscriptionCard({ m, plans, onRecord, canRecord, canVerify, onChange }
   );
 }
 
-/** An online registration: the plan chosen, each approval step with who did it and when, and the payments with their receipts. */
-function RegistrationCard({ m, canResend, canVerify, onChange }) {
+/** An online registration: the fee, each approval step with who did it and when, and the payments with their receipts. */
+function RegistrationCard({ m, canResend, myTurn, onChange }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const r = m.registration;
-  const at = stepIndex(m.status);
+  const steps = stepsFor({ status: m.status, presidentApproved: Boolean(m.approvedAt) });
+  const at = stepIndex(m.status, steps);
+  const fee = r.fee ?? r.plan?.amount;
   const paid = r.payments.find((p) => p.statusCode === 'PAID');
-  const toVerify = canVerify && m.status === 'PAYMENT_SUBMITTED' ? r.payments.find((p) => p.statusCode === 'SUBMITTED') : null;
+  const toVerify = myTurn && m.stage === 'treasurer' ? r.payments.find((p) => p.statusCode === 'SUBMITTED') : null;
   const who = (name, when) => (when ? byAt(name, when) : null);
   const done = {
     secretary: who(m.recommendedBy, m.recommendedAt),
@@ -140,14 +167,15 @@ function RegistrationCard({ m, canResend, canVerify, onChange }) {
   const view = async (p) => { try { await openSlip(p.paymentId); } catch (err) { toast.error(err); } };
   return (
     <div className="card">
-      <div className="card__head"><h3>Registration</h3>{canResend && isRegistering(m.status) && <button className="btn btn--sm" disabled={busy} onClick={resend}><Mail /> Resend email</button>}</div>
+      <div className="card__head"><h3>Registration</h3>{canResend && isRegistering(m.status) && <span className="resend"><button className="btn btn--sm" disabled={busy} onClick={resend}><Mail /> Resend email</button><LastSent at={r.emailedAt} /></span>}</div>
       <div className="card__pad">
         <dl className="kv" style={{ gridTemplateColumns: '140px 1fr', marginBottom: 20 }}>
-          <dt>Plan chosen</dt><dd>{r.plan ? planLabel(r.plan) : 'Not saved'}</dd>
-          <dt>Membership fee</dt><dd className="mono">{r.fee !== null ? inr(r.fee) : r.plan ? `${inr(r.plan.amount)} (fixed when the Secretary approves)` : '—'}</dd>
+          <dt>Plan</dt><dd>{r.plan ? planLabel(r.plan) : 'Not saved'}</dd>
+          {feeParts(fee, r.fund).map(([label, rupees]) => <Fragment key={label}><dt>{label}</dt><dd className="mono">{inr(rupees)}</dd></Fragment>)}
+          <dt>Total fee</dt><dd className="mono">{fee ? `${inr(fee)}${r.fee === null ? ' (fixed when the President approves)' : ''}` : '—'}</dd>
         </dl>
         <ol className="timeline">
-          {REGISTRATION_STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li key={s.id} className={i === at ? 'is-next' : i < at ? 'is-latest' : undefined}>
               <strong>{s.title}</strong>
               <p>{(i < at || m.status === 'REJECTED') && done[s.id] ? done[s.id] : i === at ? 'Waiting' : i < at ? 'Done' : 'Not reached'}</p>
@@ -164,8 +192,8 @@ function RegistrationCard({ m, canResend, canVerify, onChange }) {
                 const [tone, text] = PAYMENT_STATE[p.statusCode] ?? ['ink', p.status];
                 return (
                   <tr key={p.paymentId}>
-                    <td data-label="Payment">{p.submittedAt}<span className="sub mono">{p.reference ? `UTR ${p.reference}` : 'No UTR given'}</span></td>
-                    <td data-label="Amount" className="right mono strong">{inr(p.amount)}</td>
+                    <td data-label="Payment">{p.submittedAt}<span className="sub mono">{p.method && p.method !== 'UPI' ? [p.method, p.reference].filter(Boolean).join(' · ') : p.reference ? `UTR ${p.reference}` : 'No UTR given'}</span></td>
+                    <td data-label="Amount" className="right mono strong">{inr(p.amount)}{p.fund > 0 && <span className="sub">{inr(p.amount - p.fund)} + {inr(p.fund)} deposit</span>}</td>
                     <td data-label="Receipt">{p.hasSlip ? <button type="button" className="row-link file-link" onClick={() => view(p)}><FileText size={14} /> Open</button> : '—'}</td>
                     <td data-label="Status"><span className={`badge badge--${tone}`}>{text}</span><span className="sub">{[p.receiptNo, p.recordedBy && `by ${p.recordedBy}`, p.note].filter(Boolean).join(' · ')}</span></td>
                   </tr>
@@ -176,6 +204,7 @@ function RegistrationCard({ m, canResend, canVerify, onChange }) {
         </div>
       )}
       {toVerify && <PaymentToVerify m={m} payment={toVerify} kind="payment" onDone={onChange} />}
+      {myTurn && m.stage !== 'treasurer' && <RegistrationToApprove m={m} onDone={onChange} />}
     </div>
   );
 }
@@ -227,24 +256,35 @@ export function RecordPayment({ m, plans: all, onClose, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const plans = m.feeCategory ? plansFor(all, m.feeCategory) : all; // the member's own fee category
+  const [planId, setPlanId] = useState(null);
+  const plan = plans?.find((p) => p.id === planId) ?? plans?.[0];
+  const toPay = useApi(`/admin/subscriptions/record/${m.id}`); // the months that can be paid for
+  const [chosen, setChosen] = useState(null); // the months chosen; null: all that are due
+  const months = plan?.period === 'month' ? toPay.data?.months : null;
+  const range = months && (chosen ?? monthsDue(months));
+  const ready = plan && (plan.period === 'year' || range);
   const save = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
     setBusy(true);
     try {
-      const p = await api.post('/admin/subscriptions/record', { ...f, userId: m.id });
-      toast(`Payment recorded — receipt ${p.receiptNo}, ${p.period}.`);
+      const p = await api.post('/admin/subscriptions/record', { ...f, ...range, userId: m.id });
+      toast(`Payment of ${inr(p.amount)} recorded — receipt ${p.receiptNo}, ${p.period}.`);
       onSaved();
-    } catch (err) { toast.error(err); } finally { setBusy(false); }
+    } catch (err) {
+      toast.error(err);
+      if (err.status === 409) { setChosen(null); toPay.reload(); } // these months were paid meanwhile
+    } finally { setBusy(false); }
   };
   return (
     <Drawer title="Record cash payment" subtitle="For payments received at the Bar office counter" onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="cash-form" type="submit" disabled={busy || !plans?.length}><Save /> Save payment</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="cash-form" type="submit" disabled={busy || !ready}><Save /> Save payment{range && ` of ${inr(plan.amount * countMonths(range.from, range.to))}`}</button></>}>
       <form id="cash-form" className="form-grid" onSubmit={save}>
         <div className="field span-2"><label htmlFor="cp-p">Plan</label>
-          <select id="cp-p" name="planId" className="select" required>{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name} · {inr(p.amount)} / {p.period}</option>)}</select>
-          <span className="field__hint">{m.feeCategoryLabel && `${m.feeCategoryLabel} fees. `}Covers the next unpaid {m.paidUntil ? `period after ${fmtDate(m.paidUntil)}` : 'period from this month'}.</span>
+          <select id="cp-p" name="planId" className="select" required value={plan?.id ?? ''} onChange={(e) => setPlanId(e.target.value)}>{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name} · {inr(p.amount)} / {p.period}</option>)}</select>
+          <span className="field__hint">{m.feeCategoryLabel && `${m.feeCategoryLabel} fees. `}{plan?.period === 'year' && `Covers the next unpaid ${m.paidUntil ? `year after ${fmtDate(m.paidUntil)}` : 'year from this month'}.`}{plan?.period === 'month' && (m.paidUntil ? `Paid until ${fmtDate(m.paidUntil)}.` : 'Nothing paid yet.')}</span>
         </div>
+        {plan?.period === 'month' && <div className="span-2"><Async state={toPay}>{() => <MonthsPicker id="cp" months={months} fee={plan.amount} {...range} onChange={setChosen} />}</Async></div>}
         <div className="field"><label htmlFor="cp-m">Mode</label><select id="cp-m" name="method" className="select"><option value="CASH">Cash</option><option value="CHEQUE">Cheque</option><option value="BANK_TRANSFER">Bank transfer</option><option value="UPI">UPI (at counter)</option></select></div>
         <div className="field"><label htmlFor="cp-d">Date received</label><input id="cp-d" name="date" className="input" type="date" defaultValue={iso(today())} max={iso(today())} /></div>
         <div className="field span-2"><label htmlFor="cp-r">Cheque / reference no.</label><input id="cp-r" name="reference" className="input mono" /></div>
@@ -483,6 +523,7 @@ export default function MemberDetail() {
   const [cash, setCash] = useState(false);
   const [temp, setTemp] = useState(null);
   const [idCard, setIdCard] = useState(false);
+  const [form, setForm] = useState(false); // the BAR membership form
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const nav = useNavigate();
@@ -533,6 +574,7 @@ export default function MemberDetail() {
   };
   const deleted = m.status === 'ARCHIVED';
   const registering = isRegistering(m.status);
+  const myTurn = m.stage === 'payment' ? canReceivePayment(can) : Boolean(STAGE_PERMISSION[m.stage] && can(STAGE_PERMISSION[m.stage])); // the buttons are on the Registration card
   const canSuspend = can('members.approve') && (m.status === 'APPROVED' || m.status === 'SUSPENDED');
   const canDelete = can('members.delete') && m.role === 'ADVOCATE' && !deleted;
   const viewDoc = async () => { try { await openFile(`/admin/members/${m.id}/document`); } catch (err) { toast.error(err); } };
@@ -556,6 +598,7 @@ export default function MemberDetail() {
         </div>
         <div className="toolbar member-hero__actions">
           {m.status === 'APPROVED' && <button className="btn" onClick={() => setIdCard(true)}><Printer /> ID card</button>}
+          {!registering && !deleted && m.enrolment && <button className="btn" onClick={() => setForm(true)}><FileText /> Membership form</button>}
           {can('members.edit') && !deleted && <button className="btn" onClick={resetPassword} disabled={busy}><KeyRound /> Reset password</button>}
           {waNumber && <a className="btn btn--whatsapp" href={`https://wa.me/${waNumber}`} target="_blank" rel="noreferrer"><MessageCircle /> Message</a>}
           {can('members.edit') && !deleted && <button className="btn btn--primary" onClick={() => setEditing(true)}><Pencil /> Edit</button>}
@@ -571,7 +614,7 @@ export default function MemberDetail() {
 
       <div className="split" style={{ marginTop: 20 }}>
         <div className="grid">
-          {m.registration && <RegistrationCard m={m} onChange={q.reload} canVerify={can('members.verifyPayment')} canResend={['members.edit', 'members.recommend', 'members.verifyPayment', 'members.approve'].some(can)} />}
+          {m.registration && <RegistrationCard m={m} onChange={q.reload} myTurn={myTurn} canResend={['members.edit', 'members.recommend', 'members.verifyPayment', 'members.approve'].some(can)} />}
           {!registering && <SubscriptionCard m={m} plans={plans.data} onChange={q.reload} canVerify={can('members.verifyPayment') && !deleted} canRecord={can('subscriptions.record') && !deleted} onRecord={() => setCash(true)} />}
           {can('cases.view') && <MemberCases m={m} />}
           <div className="card">
@@ -581,7 +624,7 @@ export default function MemberDetail() {
                 {m.activity.map((a, i) => (
                   <li key={`${a.at}${i}`} className={i === 0 ? 'is-latest' : undefined}><time>{fmtDate(a.at.slice(0, 10))} · {a.at.slice(11)}</time><strong>{a.action}</strong><p>{a.detail}{a.user && a.user !== m.name ? ` — by ${a.user}` : ''}</p></li>
                 ))}
-                {m.approvedAt && <li><time>{fmtDate(m.approvedAt.slice(0, 10))}</time><strong>Membership approved</strong><p>{m.recommendedBy ? `Approved by ${m.recommendedBy} (Secretary’s step). ` : ''}{m.approvedBy ? `Final approval by ${m.approvedBy}.` : ''}</p></li>}
+                {m.approvedAt && <li><time>{fmtDate(m.approvedAt.slice(0, 10))}</time><strong>{registering ? 'Registration approved' : 'Membership approved'}</strong><p>{m.recommendedBy ? `Approved by ${m.recommendedBy} (Secretary’s step). ` : ''}{m.approvedBy ? `President’s approval by ${m.approvedBy}.` : ''}</p></li>}
                 {m.memberSinceDate && <li><time>{fmtDate(m.memberSinceDate)}</time><strong>Joined the Association</strong></li>}
                 {!m.activity.length && !m.approvedAt && !m.memberSinceDate && <li><strong>No activity recorded yet.</strong></li>}
               </ol>
@@ -611,15 +654,15 @@ export default function MemberDetail() {
               ['Document', m.hasDocument ? <a href="#doc" className="file-link" onClick={(e) => { e.preventDefault(); viewDoc(); }}><FileText size={14} /> Enrolment certificate</a> : <span className="muted">Not uploaded</span>],
             ]} />
             <DetailGroup title="Membership" rows={[
-              ['Bar member ID', m.barMemberId ? <span className="mono">{m.barMemberId}</span> : registering && <span className="muted">Given at the final approval</span>],
+              ['BAR ID', m.barMemberId ? <span className="mono">{m.barMemberId}</span> : registering && <span className="muted">Given when the payment is confirmed</span>],
               m.referenceNo && ['Reference no.', <span className="mono">{m.referenceNo}</span>],
               ['Status', m.statusLabel],
-              ['Membership', <><TypeBadge type={m.membership?.type} /> <span className="muted">{m.memberSinceDate ? `since ${fmtDate(m.memberSinceDate)}` : 'Member-since date not set'}{m.membership?.type === 'Provisional' && m.membership.regularFrom ? ` · Regular from ${fmtDate(m.membership.regularFrom)}` : ''}</span></>],
+              ['Membership', <><TypeBadge type={m.membership?.type} /> <span className="muted">{m.memberSinceDate ? `since ${fmtDate(m.memberSinceDate)}` : registering ? 'starts when the payment is confirmed' : 'Member-since date not set'}{m.membership?.type === 'Provisional' && m.membership.regularFrom ? ` · Regular from ${fmtDate(m.membership.regularFrom)}` : ''}</span></>],
               ['Fee category', m.lifeMember ? 'None (life member)' : m.feeCategoryLabel],
               ['Life member', m.lifeMember ? 'Yes' : 'No'],
               ['After retirement', m.afterRetirement ? 'Yes' : 'No'],
               ['Secretary approval', byAt(m.recommendedBy, m.recommendedAt)],
-              ['Final approval', byAt(m.approvedBy, m.approvedAt)],
+              ['President approval', byAt(m.approvedBy, m.approvedAt)],
               m.rejectionReason && ['Rejected', m.rejectionReason],
             ]} />
             <DetailGroup title="Account" rows={[
@@ -641,7 +684,7 @@ export default function MemberDetail() {
                 </div>
               </>
             )}
-            {registering && !(m.status === 'PAYMENT_SUBMITTED' && can('members.verifyPayment')) && (
+            {registering && !myTurn && (
               <><hr className="divider" /><p className="muted" style={{ margin: 0 }}>{m.statusLabel}. Approve or reject it from <Link to="/admin/members">New registrations</Link>.</p></>
             )}
           </div>
@@ -651,6 +694,7 @@ export default function MemberDetail() {
       {editing && <EditDrawer m={m} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); q.reload(); }} />}
       {cash && <RecordPayment m={m} plans={plans.data} onClose={() => setCash(false)} onSaved={() => { setCash(false); q.reload(); }} />}
       {idCard && <IdCardModal m={m} onClose={() => setIdCard(false)} />}
+      {form && <MembershipFormModal m={m} onClose={() => setForm(false)} />}
       {deleting && <DeleteMemberModal m={m} onClose={() => setDeleting(false)} onDeleted={() => { toast(`${adv(m.name)} deleted. You can restore them from the Deleted tab on Members.`); nav('/admin/members'); }} />}
       {temp && <TempPasswordModal who={`${adv(m.name)} · signs in with ${m.enrolment || m.phone}`} password={temp} onClose={() => setTemp(null)} />}
     </>

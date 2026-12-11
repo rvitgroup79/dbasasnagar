@@ -2,6 +2,7 @@
 // cookie); this only mirrors /api/auth/me so screens can show the right menu.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import { detachPush } from './push';
 
 const AuthCtx = createContext(null);
 
@@ -34,6 +35,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    await detachPush(); // needs the session
     try { await api.post('/auth/logout'); } finally { setUser(null); }
   }, []);
 

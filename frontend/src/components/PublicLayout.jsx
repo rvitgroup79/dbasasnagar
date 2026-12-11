@@ -226,7 +226,7 @@ function Footer() {
                 <li><Link to="/register">New member registration</Link></li>
               </>}
             <li><Link to="/directory">e-Directory</Link></li>
-            <li><Link to="/diary/payments">Pay Subscription</Link></li>
+            <li><Link to="/diary/payments">Subscription</Link></li>
             <li><Link to="/notices">Notices &amp; Circulars</Link></li>
             <li><Link to="/notices?tag=Resolution">Resolutions</Link></li>
             <li><Link to="/events">News &amp; Events</Link></li>

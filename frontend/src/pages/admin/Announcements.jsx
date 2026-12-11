@@ -182,7 +182,7 @@ export default function Announcements() {
               </div>
               <div className="field span-2">
                 <span className="field__label">Channels</span>
-                <label className="check"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> <Globe size={16} /> Publish on website notice board</label>
+                <label className="check"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> <Globe size={16} /> Publish on website notice board, and notify members who turned notifications on</label>
                 <label className="check" title={canWa ? undefined : 'Only the Secretary or President can post on the WhatsApp Channel.'}>
                   <input type="checkbox" checked={channel} disabled={!canWa} onChange={(e) => setChannelPick(e.target.checked)} /> <Megaphone size={16} /> WhatsApp Channel{!canWa && ' — Secretary / President only'}
                 </label>

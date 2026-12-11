@@ -209,7 +209,7 @@ function EventForm({ event, events, onClose, onSaved }) {
           {cover && <button type="button" className="link-btn" style={{ alignSelf: 'flex-start', padding: 0, fontSize: 'var(--fs-sm)' }} onClick={removeCover}>{event.cover ? 'Keep the current photo' : 'Remove photo'}</button>}
         </div>
         <label className="check span-2"><input type="checkbox" name="published" defaultChecked={event.published ?? true} /> Show on the website</label>
-        <p className="muted span-2" style={{ fontSize: 'var(--fs-sm)', margin: 0 }}>To tell members on WhatsApp, use <Link to="/admin/announcements">Send WhatsApp / Notice</Link> with the type “Events”.</p>
+        <p className="muted span-2" style={{ fontSize: 'var(--fs-sm)', margin: 0 }}>When this is first shown on the website, members who turned notifications on are told, once. To tell members on WhatsApp, use <Link to="/admin/announcements">Send WhatsApp / Notice</Link> with the type “Events”.</p>
       </form>
     </Drawer>
   );

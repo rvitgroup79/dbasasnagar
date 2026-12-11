@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Eye, KeyRound, Save } from 'lucide-react';
+import { Eye, FileText, KeyRound, Save } from 'lucide-react';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { api, formData, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { fmtDate } from '../../lib/dates';
 import { adv, initials } from '../../lib/format';
+import { MembershipFormModal } from '../../components/MembershipForm';
+import { NotificationsCard } from '../../components/Notifications';
 import { AppHead, Async, Modal, useToast } from '../../components/ui';
 
 const toForm = (m) => ({
@@ -32,6 +34,7 @@ function ProfileForm({ m, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [pw, setPw] = useState(null);
+  const [form, setForm] = useState(null); // the BAR membership form: my record, as saved
   const fileRef = useRef(null);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const membership = m.membership || {};
@@ -73,12 +76,15 @@ function ProfileForm({ m, onSaved }) {
     }
   };
 
+  const openForm = async () => { try { setForm(await api.get('/me/membership-form')); } catch (err) { toast.error(err); } };
+
   return (
     <>
       <AppHead
         title="My Profile"
         sub="This is how other members and the public see you in the e-Directory."
         actions={<>
+          {m.enrolment && <button type="button" className="btn" onClick={openForm}><FileText /> Membership form</button>}
           <button type="button" className="btn" onClick={() => setPw({ current: '', next: '', confirm: '' })}><KeyRound /> Change password</button>
           <Link to={`/directory/${m.id}`} className="btn"><Eye /> View public profile</Link>
         </>}
@@ -117,9 +123,11 @@ function ProfileForm({ m, onSaved }) {
             <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={f.showInDirectory} onChange={set('showInDirectory')} /> Show my profile in the e-Directory</label>
             <p className="muted" style={{ fontSize: 'var(--fs-xs)', margin: 0 }}>Visitors see a masked mobile number. Your full mobile and email are shown only to signed-in members.</p>
           </div>
+          <NotificationsCard />
           <button className="btn btn--primary btn--lg" type="submit" disabled={busy}><Save /> {busy ? 'Saving…' : 'Save profile'}</button>
         </div>
       </form>
+      {form && <MembershipFormModal m={form} onClose={() => setForm(null)} />}
       {pw && <ChangePassword value={pw} setValue={setPw} onClose={() => setPw(null)} />}
     </>
   );

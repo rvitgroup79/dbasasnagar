@@ -80,18 +80,26 @@ function ContentState({ q, title, crumbsList, sub = true, hero }) {
 }
 
 const Empty = ({ children }) => <div className="card empty"><p>{children}</p></div>;
-// The About page's hero (styles: .page-hero--people in pages2.css): the advocates' photo on the right,
+// The About page's hero (styles: .page-hero--navy and .page-hero--people in pages2.css): the advocates' photo on the right,
 // the last word of the title in gold, and three values under the text.
 const ABOUT_TITLE = <>About the <span className="page-hero__accent">Association</span></>;
 const ABOUT_VALUES = [[Scale, 'Justice for All'], [Users, 'Legal Excellence'], [Handshake, 'Stronger Legal Community']];
 const ABOUT_HERO = {
   photo: '/images/about-advocates.webp',
-  className: 'page-hero--people',
+  className: 'page-hero--navy page-hero--people',
   children: (
     <ul className="page-hero__values">
       {ABOUT_VALUES.map(([Icon, label]) => <li key={label}><Icon aria-hidden="true" />{label}</li>)}
     </ul>
   ),
+};
+// The Executive Committee page's hero: the About page's text and background colours, with the usual faded photo.
+const COMMITTEE_TITLE = <>Executive <span className="page-hero__accent">Committee</span></>;
+const COMMITTEE_HERO = {
+  photo: '/images/courts-complex-front.webp',
+  className: 'page-hero--navy',
+  eyebrow: 'District Bar Association',
+  lede: 'Office bearers and elected executive members who meet every month to run the Association.',
 };
 const pick = (list, role) => list.find((b) => b.role?.toLowerCase() === role.toLowerCase());
 
@@ -214,14 +222,13 @@ export function OfficeBearers() {
 
 export function ExecutiveCommittee() {
   const { q, blocks } = useContent();
-  if (!blocks) return <ContentState q={q} title="Executive Committee" crumbsList={[{ label: 'Executive Committee' }]} sub={false} />;
+  if (!blocks) return <ContentState q={q} title={COMMITTEE_TITLE} crumbsList={[{ label: 'Executive Committee' }]} sub={false} hero={COMMITTEE_HERO} />;
   const [president, ...bearers] = blocks.officeBearers;
   const { executiveCommittee } = blocks;
   const term = blocks.presidentMessage.term;
   return (
     <>
-      <PageHero crumbs={[{ label: 'Executive Committee' }]} eyebrow={`District Bar Association, SAS Nagar${term ? ` · ${term}` : ''}`} title="Executive Committee"
-        lede="Office bearers and elected executive members who meet every month to run the Association." photo="/images/courts-complex-front.webp" />
+      <PageHero crumbs={[{ label: 'Executive Committee' }]} title={COMMITTEE_TITLE} {...COMMITTEE_HERO} />
       <section className="section exec">
         <div className="wrap">
           <div className="exec__title">

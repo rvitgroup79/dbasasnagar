@@ -182,12 +182,12 @@ function SettingsForm({ s }) {
       <section className="settings-section">
         <div className="settings-section__intro">
           <h3><span className="settings-section__icon"><UserPlus /></span> New registrations</h3>
-          <p>When someone registers as a member on the website, an email with their details goes to this address. It is not shown on the website.</p>
+          <p>When someone registers as a member on the website, an email with their details goes to the President and the Secretary (at the email address in their own accounts) and to this address. It is not shown on the website.</p>
         </div>
         <div className="form-grid">
           <div className="field span-2"><label htmlFor="st-re">Admin email</label>
             <input id="st-re" className="input" type="email" inputMode="email" autoComplete="off" placeholder="office@example.com" {...input('registrationEmail')} />
-            {errorFor('registrationEmail') || <span className="field__hint">{s.integrations?.email ? `If empty, the email goes to ${s.sendsFrom}.` : 'Email is not set up on the server yet, so nothing is sent.'}</span>}
+            {errorFor('registrationEmail') || <span className="field__hint">{s.integrations?.email ? `If empty, ${s.sendsFrom} gets the email instead.` : 'Email is not set up on the server yet, so nothing is sent.'}</span>}
           </div>
         </div>
       </section>

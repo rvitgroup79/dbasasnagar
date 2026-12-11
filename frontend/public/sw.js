@@ -1,11 +1,14 @@
 // Service worker — makes the site installable and keeps it usable on a weak
 // network in the court complex. Pages: network first, cached copy offline.
-// Built assets (hashed file names): cache first.
+// Built assets (hashed file names): cache first. Also shows push notifications.
+// Registered as /sw.js?dev (the dev server): the notifications only, nothing is saved.
 const CACHE = 'dba-v1';
+const DEV = new URL(self.location).searchParams.has('dev');
 const SHELL = ['/', '/manifest.webmanifest', '/logo.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  if (DEV) return e.waitUntil(self.skipWaiting());
+  return e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -17,6 +20,7 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
+  if (DEV) return;
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
@@ -40,4 +44,24 @@ self.addEventListener('fetch', (e) => {
       })),
     );
   }
+});
+
+// A message from the server through Firebase (backend services/firebase.js), in its `data`: { title, body, url, tag }.
+// The same tag replaces the older message.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json().data ?? {}; } catch { /* shown without a text */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'District Bar Association, SAS Nagar', {
+    body: m.body || '', tag: m.tag, icon: '/icons/icon-192.png', data: { url: m.url || '/' },
+  }));
+});
+
+// A tap opens its page: in a window that already shows it, else a new one, so a form being filled in is never lost.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { href } = new URL(e.notification.data?.url || '/', self.location.origin);
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+    const open = windows.find((w) => w.url === href);
+    return open ? open.focus() : self.clients.openWindow(href);
+  }));
 });

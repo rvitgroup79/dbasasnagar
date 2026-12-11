@@ -141,7 +141,7 @@ export function NoticeDetail() {
   );
 }
 
-// The notice as a letter: shown on the page and, on its own, when printed.
+// The notice as a letter, signed by whoever posted it: shown on the page and, on its own, when printed.
 function NoticeLetter({ n }) {
   return (
     <article className="letter notice-letter">
@@ -158,8 +158,8 @@ function NoticeLetter({ n }) {
       <p className="notice-letter__body">{n.body}</p>
       <p>All members are requested to take note.</p>
       <div className="letter__sign" style={{ textAlign: 'right' }}>
-        <strong>Secretary</strong>
-        <span>District Bar Association, SAS Nagar</span>
+        <strong>{n.postedBy ?? 'Bar office'}</strong>
+        <span>{[n.postedByRole, 'District Bar Association, SAS Nagar'].filter(Boolean).join(', ')}</span>
       </div>
     </article>
   );

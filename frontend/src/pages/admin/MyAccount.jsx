@@ -7,6 +7,7 @@ import { BookOpen, KeyRound, Save } from 'lucide-react';
 import { api, formData, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv, initials } from '../../lib/format';
+import { NotificationsCard } from '../../components/Notifications';
 import { AppHead, Async, useToast } from '../../components/ui';
 import { ChangePassword } from '../advocate/Profile';
 
@@ -97,6 +98,7 @@ function AccountForm({ m, onSaved }) {
             <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>At least 8 characters. Change it after you are given a temporary password, or if someone else may know it.</p>
             <button type="button" className="btn" onClick={() => setPw({ current: '', next: '', confirm: '' })}><KeyRound /> Change password</button>
           </div>
+          <NotificationsCard />
           {m.enrolment && (
             <div className="card card__pad">
               <h4>Member profile</h4>

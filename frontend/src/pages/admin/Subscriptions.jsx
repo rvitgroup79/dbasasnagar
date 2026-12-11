@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Check, CreditCard, Download, FileText, IndianRupee, Mail, Plus, Save, Search, ShieldCheck, Users, X } from 'lucide-react';
 import { RecordPayment } from './MemberDetail';
-import { RejectModal, openSlip, registrationToast } from './Members';
+import { RejectModal, confirmedText, openSlip, registrationToast } from './Members';
 import { api, download, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
 import { fmtDate, inr } from '../../lib/dates';
-import { FEE_GROUPS, plansFor } from '../../lib/fees';
+import { FEE_GROUPS, planOf } from '../../lib/fees';
 import { AppHead, Async, Drawer, Modal, Stat, StatusBadge, useToast } from '../../components/ui';
+
+/** A new member's payment: the membership fee and the security deposit / fund in it. */
+const Split = ({ p }) => (p.fund > 0 ? <span className="sub">{inr(p.amount - p.fund)} + {inr(p.fund)} deposit</span> : null);
 
 function useDebounced(value, ms = 300) {
   const [v, setV] = useState(value);
@@ -36,8 +39,8 @@ function VerifyQueue({ onChange }) {
     setBusy(p.paymentId);
     try {
       const r = await api.post(`/admin/subscriptions/payments/${p.paymentId}/verify`, { approve, note: why || undefined });
-      const next = p.forRegistration ? ' Sent to the President for final approval.' : p.forRenewal ? ` Membership renewed for ${r.period}.` : '';
-      const done = approve ? `Payment confirmed — receipt ${r.receiptNo}.${next}` : byTreasurer(p) ? 'Payment rejected.' : 'Payment marked as not received.';
+      const next = p.forRenewal ? ` Membership renewed for ${r.period}.` : '';
+      const done = approve ? (p.forRegistration ? confirmedText(p.member?.name, r) : `Payment confirmed — receipt ${r.receiptNo}.${next}`) : byTreasurer(p) ? 'Payment rejected.' : 'Payment marked as not received.';
       registrationToast(toast, done, r.email, { canResend: !p.forRenewal }); // an email only goes out for registrations and renewals
       setRejecting(null); setNote('');
       q.reload(); onChange?.();
@@ -61,7 +64,7 @@ function VerifyQueue({ onChange }) {
                     <td data-label=""><span className="strong">{p.member ? <Link to={`/admin/members/${p.member.id}`} className="row-link">{adv(p.member.name)}</Link> : '—'}</span><span className="sub mono">{fmtDate(p.date)} · {p.member?.enrolment}</span></td>
                     <td data-label="Period">{p.period}{p.forRegistration && <span className="sub"><span className="badge badge--plain badge--info">New member</span></span>}{p.forRenewal && <span className="sub"><span className="badge badge--plain badge--sandstone">Renewal</span></span>}</td>
                     <td data-label="UTR"><span className="mono">{p.reference || '—'}</span>{p.method && <span className="sub">{p.method}</span>}{p.hasSlip && <span className="sub"><button type="button" className="row-link file-link" onClick={() => viewSlip(p)}><FileText size={14} /> Payment receipt</button></span>}</td>
-                    <td data-label="Amount" className="right mono strong">{inr(p.amount)}</td>
+                    <td data-label="Amount" className="right mono strong">{inr(p.amount)}<Split p={p} /></td>
                     <td data-label="" className="right" style={{ whiteSpace: 'nowrap' }}>
                       {mayDecide(p) ? <>
                         <button className="btn btn--sm btn--ghost" disabled={busy === p.paymentId} onClick={() => { setRejecting(p); setNote(''); }}><X /> {byTreasurer(p) ? 'Reject' : 'Not received'}</button>{' '}
@@ -89,20 +92,40 @@ function VerifyQueue({ onChange }) {
   );
 }
 
-/** Amounts, notes and availability of each fee category's monthly and yearly plan, one tab per category. */
+const isJoining = (p) => p.category === 'NEW_MEMBER';
+
+/** One fee: the amount, the note and, except for new members, whether members can pay it. */
+function FeeFields({ plan: p, group: g, canEdit }) {
+  if (!p) return <p className="muted span-2">No fee is set up in this category.</p>;
+  const per = isJoining(p) ? 'total fee' : p.period === 'month' ? 'monthly' : 'yearly';
+  return (
+    <>
+      <div className="field"><label htmlFor={`amt-${p.id}`}>{g.label} — {per} (₹)</label><input id={`amt-${p.id}`} name={`amt-${p.id}`} className="input mono" type="number" min={p.fund} defaultValue={p.amount} inputMode="numeric" disabled={!canEdit} required /></div>
+      <div className="field"><label htmlFor={`note-${p.id}`}>Note shown to members</label><input id={`note-${p.id}`} name={`note-${p.id}`} className="input" defaultValue={p.note ?? ''} disabled={!canEdit} /></div>
+      {!isJoining(p) && <label className="check span-2"><input type="checkbox" name={`act-${p.id}`} defaultChecked={p.active} disabled={!canEdit} /> {g.label}: {per} plan available to members</label>}
+    </>
+  );
+}
+
+/** Each fee category's amount, note and availability, one tab per category. The security deposit / fund in the new member fee is not shown here: it stays as it is in the database. */
 function PlanSettings({ plans, canEdit, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [group, setGroup] = useState(FEE_GROUPS[0].id);
+  const shown = FEE_GROUPS.map((g) => planOf(plans, g)).filter(Boolean); // not the old plans that are no longer offered
   const save = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const changed = plans.filter((p) => Number(f.get(`amt-${p.id}`)) !== p.amount || (f.get(`note-${p.id}`) || '') !== (p.note || '') || Boolean(f.get(`act-${p.id}`)) !== p.active);
+    const typed = (p) => ({
+      amount: Number(f.get(`amt-${p.id}`)), note: f.get(`note-${p.id}`) || null,
+      ...(!isJoining(p) && { active: Boolean(f.get(`act-${p.id}`)) }),
+    });
+    const changed = shown.filter((p) => Object.entries(typed(p)).some(([k, v]) => v !== (k === 'note' ? p.note || null : p[k])));
     if (!changed.length) { toast('Nothing to save.'); return; }
     setBusy(true);
     try {
       for (const p of changed) {
-        await api.patch(`/admin/subscriptions/plans/${p.id}`, { amount: Number(f.get(`amt-${p.id}`)), note: f.get(`note-${p.id}`) || null, active: Boolean(f.get(`act-${p.id}`)) });
+        await api.patch(`/admin/subscriptions/plans/${p.id}`, typed(p));
       }
       toast('Fee settings saved.');
       onSaved();
@@ -121,27 +144,17 @@ function PlanSettings({ plans, canEdit, onSaved }) {
           <button key={g.id} type="button" role="tab" id={`fee-tab-${g.id}`} aria-controls={`fee-panel-${g.id}`} aria-selected={group === g.id} onClick={() => setGroup(g.id)}>{g.tab}</button>
         ))}
       </div>
-      {/* Every tab stays in the form (hidden), so Save sends all three categories. */}
+      {/* Every tab stays in the form (hidden), so Save sends all the categories. */}
       {FEE_GROUPS.map((g) => (
         <div key={g.id} id={`fee-panel-${g.id}`} role="tabpanel" aria-labelledby={`fee-tab-${g.id}`} data-group={g.id} hidden={group !== g.id}>
           <div className="card__pad form-grid">
             <span className="field__hint span-2">{g.hint}</span>
-            {plansFor(plans, g.id).map((p) => {
-              const per = p.period === 'month' ? 'monthly' : 'yearly';
-              return (
-                <div key={p.id} className="span-2 form-grid" style={{ gap: 10 }}>
-                  <div className="field"><label htmlFor={`amt-${p.id}`}>{g.label} — {per} (₹)</label><input id={`amt-${p.id}`} name={`amt-${p.id}`} className="input mono" type="number" min="0" defaultValue={p.amount} inputMode="numeric" disabled={!canEdit} required /></div>
-                  <div className="field"><label htmlFor={`note-${p.id}`}>Note shown to members</label><input id={`note-${p.id}`} name={`note-${p.id}`} className="input" defaultValue={p.note ?? ''} disabled={!canEdit} /></div>
-                  <label className="check span-2"><input type="checkbox" name={`act-${p.id}`} defaultChecked={p.active} disabled={!canEdit} /> {g.label}: {per} plan available to members</label>
-                </div>
-              );
-            })}
-            {!plansFor(plans, g.id).length && <p className="muted span-2">No plans offered in this category.</p>}
+            <FeeFields plan={planOf(plans, g)} group={g} canEdit={canEdit} />
           </div>
         </div>
       ))}
       <div className="card__pad" style={{ paddingTop: 0 }}>
-        <span className="field__hint">Members see only their own category: Provisional for the first two years from “member since”, then Existing members; After retirement when ticked on the member’s record. Yearly plans run for the financial year (April–March).</span>
+        <span className="field__hint">New members pay their fixed fee when they join; a change applies to those the President has not approved yet. After their first year they pay the Existing members fee for the months they choose, or the After retirement fee for the financial year (April–March) when that is ticked on the member’s record.</span>
       </div>
       {canEdit && <div className="drawer__foot" style={{ borderRadius: '0 0 var(--r-lg) var(--r-lg)' }}><button className="btn btn--primary" type="submit" disabled={busy}><Save /> Save settings</button></div>}
     </form>
@@ -250,7 +263,7 @@ export default function Subscriptions() {
                             <td data-label=""><span className="strong">{r.member ? <Link to={`/admin/members/${r.member.id}`} className="row-link">{adv(r.member.name)}</Link> : '—'}</span><span className="sub mono">{r.date} · {r.member?.enrolment}{r.receiptNo ? ` · ${r.receiptNo}` : ''}</span></td>
                             <td data-label="Period">{r.period}</td>
                             <td data-label="Method">{r.method || '—'}{r.recordedBy && <span className="sub">by {r.recordedBy}</span>}</td>
-                            <td data-label="Amount" className="right mono strong">{inr(r.amount)}</td>
+                            <td data-label="Amount" className="right mono strong">{inr(r.amount)}<Split p={r} /></td>
                             <td data-label="Status"><StatusBadge status={r.statusCode === 'PAID' ? 'Paid' : r.statusCode === 'FAILED' ? 'Failed' : 'Pending'} /></td>
                           </tr>
                         ))}

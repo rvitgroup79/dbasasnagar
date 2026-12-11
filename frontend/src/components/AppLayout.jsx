@@ -10,6 +10,8 @@ import { initials, adv } from '../lib/format';
 import { NoPhoto } from './PersonCard';
 import { useAuth } from '../lib/auth';
 import { useApi } from '../lib/api';
+import { syncPush } from '../lib/push';
+import { NotificationsStrip } from './Notifications';
 import { Loading } from './ui';
 
 // `perm` hides the item (and blocks the page) for roles without that permission.
@@ -29,7 +31,7 @@ const NAV = {
         label: 'My account',
         items: [
           // `member`: only for Bar members (with an enrolment no.), not for an office login using the diary.
-          { to: '/diary/payments', label: 'Pay Subscription', icon: CreditCard, member: true },
+          { to: '/diary/payments', label: 'Subscription', icon: CreditCard, member: true },
           { to: '/diary/profile', label: 'My Profile', icon: User, member: true },
         ],
       },
@@ -144,6 +146,7 @@ export default function AppLayout({ role }) {
   const nav = useNavigate();
   const { user, loading, can, logout } = useAuth();
   useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => { if (user?.id) syncPush(user.id); }, [user?.id]);
   const pills = usePills(user ? role : null, can);
 
   if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
@@ -229,7 +232,10 @@ export default function AppLayout({ role }) {
             <Link to="/notices" className="btn btn--ghost btn--icon bell" aria-label="Notices"><Bell /></Link>
           </div>
         </header>
-        <div className="app-content">{blocked ? <NoAccess diary={role === 'advocate'} /> : <Outlet />}</div>
+        <div className="app-content">
+          {current?.end && !blocked && <NotificationsStrip />}
+          {blocked ? <NoAccess diary={role === 'advocate'} /> : <Outlet />}
+        </div>
       </div>
     </div>
   );

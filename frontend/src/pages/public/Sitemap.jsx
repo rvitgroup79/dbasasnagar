@@ -24,13 +24,13 @@ const JOURNEYS = [
   },
   {
     title: 'An advocate joins and starts a diary',
-    text: 'The Secretary, the Treasurer (membership fee) and the President approve every registration before the diary is switched on.',
-    steps: [['/register', 'Register + reCAPTCHA'], ['/admin/members', 'Secretary approves'], ['/membership-fees', 'Pay by QR code'], ['/admin/members', 'Treasurer and President approve'], ['/login', 'Sign in'], ['/diary/cases', 'Add first case']],
+    text: 'The Secretary and the President approve every registration, and the Treasurer confirms the membership fee, before the diary is switched on.',
+    steps: [['/register', 'Register + reCAPTCHA'], ['/admin/members', 'Secretary and President approve'], ['/membership-fees', 'Pay by QR code'], ['/admin/members', 'Treasurer confirms'], ['/login', 'Sign in'], ['/diary/cases', 'Add first case']],
   },
   {
     title: 'A member renews an expired membership',
     text: 'No sign-in needed. The Treasurer confirms the payment before the membership is renewed.',
-    steps: [['/online-payment', 'Search, choose a plan and pay'], ['/admin/subscriptions', 'Treasurer verifies'], ['/diary/payments', 'Receipt in the e-Diary']],
+    steps: [['/online-payment', 'Search, select the months and pay'], ['/admin/subscriptions', 'Treasurer verifies'], ['/diary/payments', 'Receipt in the e-Diary']],
   },
   {
     title: 'A morning in court',
@@ -127,7 +127,7 @@ export default function Sitemap() {
                       <ul><li><Node to="/diary/cases/c1" icon={FileText} label="Case history" desc="Hearing timeline" /></li></ul>
                     </li>
                     <li><Node to="/diary/calendar" icon={CalendarRange} label="My Calendar" desc="Month view of hearings" /></li>
-                    <li><Node to="/diary/payments" icon={CreditCard} label="Pay Subscription" desc="Monthly / yearly, receipts" /></li>
+                    <li><Node to="/diary/payments" icon={CreditCard} label="Subscription" desc="Active membership, dues, receipts" /></li>
                     <li><Node to="/diary/profile" icon={User} label="My Profile" /></li>
                     <li><Node to="/diary/accounts" icon={Wallet} label="Income & Expenses" desc="The Association’s accounts, view only" /></li>
                   </ul>

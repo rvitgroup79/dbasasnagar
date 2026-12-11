@@ -4,7 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Download, Info } from 'lucide-
 import { HOLIDAY_TYPES } from '../../config/constants';
 import { site } from '../../config/site';
 import { useApi } from '../../lib/api';
-import { daysFrom, fmtDate, fmtDay, fmtShort, iso, monthName, parse, today } from '../../lib/dates';
+import { daysFrom, fmtDate, fmtDay, fmtLong, fmtShort, iso, monthName, parse, today } from '../../lib/dates';
 import { useOffice } from '../../lib/office';
 import { Async, PageHero } from '../../components/ui';
 
@@ -26,9 +26,31 @@ function byDay(holidays) {
   return map;
 }
 
+/** The chosen day: what is listed on it, with the full name (cut short in the grid) and all the dates of a vacation. */
+function DayInfo({ date, entries, className }) {
+  const d = parse(date);
+  return (
+    <div className={`cal-info ${className}`} aria-live="polite">
+      <h3>{fmtLong(d)}</h3>
+      {entries.length > 0 ? (
+        <ul>
+          {entries.map((h) => (
+            <li key={h.id}>
+              <strong>{h.name}</strong>
+              <span className={`badge badge--${typeOf(h.type).tone} badge--plain`}>{typeOf(h.type).label}</span>
+              {h.end && <span>{dateText(h)} · {dayCount(h)} days</span>}
+            </li>
+          ))}
+        </ul>
+      ) : <p>{d.getDay() === 0 ? 'Sunday: closed unless notified otherwise.' : 'No holiday is listed for this day.'}</p>}
+    </div>
+  );
+}
+
 export default function Calendar() {
   const t = today();
   const [cursor, setCursor] = useState({ y: t.getFullYear(), m: t.getMonth() });
+  const [selected, setSelected] = useState(iso(t));
   const res = useApi('/holidays');
   const holidays = useMemo(() => res.data ?? [], [res.data]);
   const map = useMemo(() => byDay(holidays), [holidays]);
@@ -40,6 +62,17 @@ export default function Calendar() {
     return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   }, [cursor]);
 
+  /** Choose a day. The faded days of the month before or after also open that month. */
+  const choose = (d) => { setSelected(iso(d)); setCursor({ y: d.getFullYear(), m: d.getMonth() }); };
+  const layoutRef = useRef(null);
+  /** A day was tapped: choose it, and scroll only as far as needed to show its details (under the grid on small screens). */
+  const pick = (d) => {
+    choose(d);
+    requestAnimationFrame(() => {
+      const infos = [...(layoutRef.current?.querySelectorAll('.cal-info') ?? [])];
+      infos.find((el) => el.offsetParent)?.scrollIntoView({ block: 'nearest' }); // the one of the two that is not hidden
+    });
+  };
   const move = (n) => setCursor(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
   // This month's entries, listed under the grid on phones (where the days only show coloured bars).
   const monthStart = iso(new Date(cursor.y, cursor.m, 1));
@@ -90,12 +123,12 @@ export default function Calendar() {
           <div className="note" style={{ marginBottom: 20 }}>
             <Info /> <span>Indicative list for design. The official list is notified by the Punjab &amp; Haryana High Court and will be published here by the Bar office. Lunar festival dates may shift by a day.</span>
           </div>
-          <div className="cal-layout">
+          <div className="cal-layout" ref={layoutRef}>
             <div className="card" style={{ overflow: 'hidden' }}>
               <div className="cal-head">
                 <h3>{monthName(cursor.y, cursor.m)}</h3>
                 <div className="toolbar">
-                  <button className="btn btn--sm" onClick={() => setCursor({ y: t.getFullYear(), m: t.getMonth() })}>Today</button>
+                  <button className="btn btn--sm" onClick={() => choose(t)}>Today</button>
                   <button className="btn btn--icon btn--sm" style={{ width: 34 }} onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft /></button>
                   <button className="btn btn--icon btn--sm" style={{ width: 34 }} onClick={() => move(1)} aria-label="Next month"><ChevronRight /></button>
                 </div>
@@ -105,15 +138,17 @@ export default function Calendar() {
                 {cells.map((d) => {
                   const k = iso(d);
                   const evs = map[k] || [];
-                  const cls = ['cal-day', d.getMonth() !== cursor.m && 'is-out', d.getDay() === 0 && 'is-sun', k === tIso && 'is-today'].filter(Boolean).join(' ');
+                  const cls = ['cal-day', 'cal-day--click', d.getMonth() !== cursor.m && 'is-out', d.getDay() === 0 && 'is-sun', k === tIso && 'is-today', k === selected && 'is-selected'].filter(Boolean).join(' ');
                   return (
-                    <div key={k} className={cls} title={evs.map((e) => e.name).join(', ')}>
+                    <button key={k} type="button" className={cls} onClick={() => pick(d)} title={evs.map((e) => e.name).join(', ') || undefined}
+                      aria-pressed={k === selected} aria-current={k === tIso ? 'date' : undefined} aria-label={[fmtLong(d), ...evs.map((e) => e.name)].join(', ')}>
                       <span className="cal-num">{d.getDate()}</span>
                       {evs.map((e) => <span key={e.id} className={`cal-ev cal-ev--${typeOf(e.type).tone}`}>{e.name}</span>)}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
+              {res.data && <DayInfo date={selected} entries={map[selected] ?? []} className="cal-info--below" />}
               {res.data && (
                 <ul className="cal-month-list" aria-label={`Holidays in ${monthName(cursor.y, cursor.m)}`}>
                   {inMonth.length ? inMonth.map((h) => (
@@ -131,25 +166,28 @@ export default function Calendar() {
               </div>
             </div>
 
-            <div className="card" style={{ overflow: 'hidden' }}>
-              <div className="card__head"><h3>Full list</h3><span className="muted">{res.data ? `${holidays.length} entries` : ''}</span></div>
-              <Async state={res}>{() => (holidays.length === 0 ? <div className="empty"><CalendarDays /><p>No holidays have been published yet.</p></div> : (
-              <div className="year-list" ref={listRef}>
-                {years.map((y) => (
-                  <div key={y}>
-                    <h4>{y}</h4>
-                    <ul>
-                      {holidays.filter((h) => h.date.startsWith(y)).map((h) => (
-                        <li key={h.id} className={daysFrom(h.end || h.date) < 0 ? 'is-past' : ''}>
-                          <span className="mono">{fmtShort(h.date)}{h.end ? `–${fmtShort(h.end).split(' ')[0]}` : ''}<br />{!h.end && fmtDay(h.date)}</span>
-                          <span><strong style={{ fontWeight: 600 }}>{h.name}</strong><br /><span className={`badge badge--${typeOf(h.type).tone} badge--plain`} style={{ marginTop: 4 }}>{typeOf(h.type).label}</span></span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
+            <div className="cal-side">
+              {res.data && <DayInfo date={selected} entries={map[selected] ?? []} className="card" />}
+              <div className="card" style={{ overflow: 'hidden' }}>
+                <div className="card__head"><h3>Full list</h3><span className="muted">{res.data ? `${holidays.length} entries` : ''}</span></div>
+                <Async state={res}>{() => (holidays.length === 0 ? <div className="empty"><CalendarDays /><p>No holidays have been published yet.</p></div> : (
+                <div className="year-list" ref={listRef}>
+                  {years.map((y) => (
+                    <div key={y}>
+                      <h4>{y}</h4>
+                      <ul>
+                        {holidays.filter((h) => h.date.startsWith(y)).map((h) => (
+                          <li key={h.id} className={daysFrom(h.end || h.date) < 0 ? 'is-past' : ''}>
+                            <span className="mono">{fmtShort(h.date)}{h.end ? `–${fmtShort(h.end).split(' ')[0]}` : ''}<br />{!h.end && fmtDay(h.date)}</span>
+                            <span><strong style={{ fontWeight: 600 }}>{h.name}</strong><br /><span className={`badge badge--${typeOf(h.type).tone} badge--plain`} style={{ marginTop: 4 }}>{typeOf(h.type).label}</span></span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+                ))}</Async>
               </div>
-              ))}</Async>
             </div>
           </div>
         </div>

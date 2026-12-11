@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { api, formData, useApi } from '../../lib/api';
 import { AppHead, Async, useToast } from '../../components/ui';
 import { PersonPhoto } from '../../components/PersonCard';
+import CaseCourts from './CaseCourts';
 
 const TABS = [
   ['bearers', 'Office Bearers'],
@@ -16,6 +17,7 @@ const TABS = [
   ['rules', 'Rules & Bye-laws'],
   ['policies', 'Website policies'],
   ['credits', 'Photo credits'],
+  ['courts', 'Courts'],
 ];
 
 // Icons the public Facilities page knows how to draw.
@@ -216,7 +218,9 @@ function Editor({ data, onSaved }) {
         {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
 
-      <form className="card__pad" onSubmit={save} key={gen}>
+      {tab === 'courts' && <CaseCourts />}
+
+      <form className="card__pad" onSubmit={save} key={gen} hidden={tab === 'courts'}>
         {tab === 'bearers' && (
           <div className="grid" style={{ gap: 14 }}>
             <div className="field" style={{ maxWidth: 240 }}><label htmlFor="term">Term</label><input id="term" className="input" value={pm.term ?? ''} onChange={(e) => patch('presidentMessage')({ term: e.target.value })} placeholder="e.g. 2026–27" /></div>

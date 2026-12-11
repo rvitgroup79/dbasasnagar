@@ -1,6 +1,6 @@
 // A new member's own registration page (/registration/:token), opened from the link in their emails or right
 // after registering: where the registration is, paying the membership fee by UPI QR code, and uploading the
-// payment receipt. They can't sign in until the President's final approval, so the link stands in for a session.
+// payment receipt. They can't sign in until the Treasurer has confirmed the payment, so the link stands in for a session.
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Check, CircleCheck, Hourglass, Info, LogIn, Phone, Send, Smartphone } from 'lucide-react';
@@ -8,17 +8,19 @@ import { api, formData, useApi } from '../../lib/api';
 import { inr } from '../../lib/dates';
 import { adv } from '../../lib/format';
 import { useOffice } from '../../lib/office';
-import { REGISTRATION_STEPS, planLabel, stepIndex } from '../../lib/registration';
+import { planLabel, stepIndex, stepsFor } from '../../lib/registration';
 import { Loading, PageHero, useToast } from '../../components/ui';
+import FeeTable from '../../components/FeeTable';
 import SlipField, { slipProblem } from '../../components/SlipField';
 import UpiQr from '../../components/UpiQr';
 
 /** The Bar office's reason, ending in one full stop. */
 const sentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
-function Steps({ status }) {
-  const at = stepIndex(status);
-  const steps = [{ id: 'registered', title: 'Registered' }, ...REGISTRATION_STEPS];
+function Steps({ reg }) {
+  const own = stepsFor(reg);
+  const at = stepIndex(reg.status, own);
+  const steps = [{ id: 'registered', title: 'Registered' }, ...own];
   return (
     <ol className="regsteps" aria-label="Registration steps">
       {steps.map((s, i) => {
@@ -73,9 +75,9 @@ function PayCard({ token, reg, onSent }) {
       <div className="regpay__grid">
         <section>
           <h3>1. Pay {inr(reg.fee)}</h3>
+          <FeeTable amount={reg.fee} />
           <dl className="kv regpay__kv">
             <dt>Plan</dt><dd>{planLabel(reg.plan)}</dd>
-            <dt>Membership fee</dt><dd className="strong">{inr(reg.fee)}</dd>
             {reg.upi && <><dt>Pay to</dt><dd>{reg.upi.payeeName}</dd></>}
           </dl>
           {reg.upi ? (
@@ -107,10 +109,11 @@ function StatusCard({ reg }) {
   const { phone, phoneHref } = useOffice();
   const paid = reg.payment && `${inr(reg.payment.amount)}${reg.payment.reference ? ` · UTR ${reg.payment.reference}` : ''}`;
   const [Icon, title, text] = {
-    PENDING: [Hourglass, 'Waiting for the Secretary’s approval', `There is nothing to pay or do yet. After the Secretary approves your registration, we will email ${reg.email} how to pay the membership fee.`],
+    PENDING: [Hourglass, 'Waiting for the Secretary’s approval', `There is nothing to pay or do yet. After the Secretary and the President approve your registration, we will email ${reg.email} how to pay the membership fee.`],
+    RECOMMENDED: [Hourglass, 'Waiting for the President’s approval', `The Secretary has approved your registration. There is nothing to pay or do yet: once the President approves it, we will email ${reg.email} how to pay the membership fee.`],
     PAYMENT_SUBMITTED: [Hourglass, 'Payment submitted, pending verification', `We have your receipt (${paid}). The Treasurer will check it, and we will email you the result.`],
     PAYMENT_VERIFIED: [CircleCheck, 'Payment verified', `The Treasurer has verified your payment${reg.payment?.receiptNo ? ` (receipt ${reg.payment.receiptNo})` : ''}. Your registration is now with the President for the final approval.`],
-    APPROVED: [CircleCheck, 'Your membership is confirmed', 'The Secretary, the Treasurer and the President have all approved. Your account is active: sign in with your enrolment number and the password you chose.'],
+    APPROVED: [CircleCheck, 'Your membership is confirmed', `Your registration is approved and your payment is verified${reg.barMemberId ? `. Your BAR ID is ${reg.barMemberId}` : ''}. Your account is active: sign in with your BAR ID, enrolment number or mobile number, and the password you chose. Your BAR membership form is in My Profile.`],
     REJECTED: [Info, 'Your registration was not approved', `${reg.rejectionReason ? `Reason: ${sentence(reg.rejectionReason)} ` : ''}Please contact the Bar office if you have questions.`],
     AWAITING_PAYMENT: [Hourglass, 'Membership fee', 'We will email you how to pay the membership fee.'], // not asked to pay yet (no fee set)
   }[reg.status];
@@ -140,7 +143,7 @@ export default function Registration() {
         crumbs={[{ label: 'Your registration' }]}
         eyebrow="Membership"
         title="Your registration"
-        lede={reg ? `${adv(reg.name)} · ${reg.barMemberId ? `Member ID ${reg.barMemberId}` : `Reference no. ${reg.referenceNo}`} · Enrolment no. ${reg.enrolment}` : undefined}
+        lede={reg ? `${adv(reg.name)} · ${reg.barMemberId ? `BAR ID ${reg.barMemberId}` : `Reference no. ${reg.referenceNo}`} · Enrolment no. ${reg.enrolment}` : undefined}
       />
       <section className="section--tight">
         <div className="wrap reg">
@@ -148,9 +151,9 @@ export default function Registration() {
             <div className="card empty"><p>{q.error.message}</p><Link className="btn" to="/contact">Contact the Bar office</Link></div>
           ) : !reg ? <Loading /> : (
             <>
-              {reg.status !== 'REJECTED' && <Steps status={reg.status} />}
+              {reg.status !== 'REJECTED' && <Steps reg={reg} />}
               {toPay ? <PayCard token={token} reg={reg} onSent={q.setData} /> : <StatusCard reg={reg} />}
-              {reg.status !== 'APPROVED' && reg.status !== 'REJECTED' && <p className="payinfo__more">You can sign in after the President’s final approval. Keep the link in our email to come back to this page.</p>}
+              {reg.status !== 'APPROVED' && reg.status !== 'REJECTED' && <p className="payinfo__more">You can sign in once your membership is confirmed. Keep the link in our email to come back to this page.</p>}
             </>
           )}
         </div>
