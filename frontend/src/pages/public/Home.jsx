@@ -65,7 +65,7 @@ const HERO_SLIDES = [
 function Hero() {
   return (
     <section className="hero hero--slider">
-      {/* The text sits at the top left and the buttons at the bottom left, over the photos; the slider is behind them (see pages2.css). */}
+      {/* The text and buttons sit at the bottom left, over the photos (on phones the text is at the top); the slider is behind them (see pages2.css). */}
       <div className="wrap hero__grid">
         <div className="hero__inner">
           <div className="eyebrow eyebrow--light hero__eyebrow">

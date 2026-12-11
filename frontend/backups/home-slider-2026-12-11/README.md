@@ -7,9 +7,9 @@ The website does not use these files.
 
 | Text | Now |
 |---|---|
-| Integrity • Advocacy • Justice | still shown, moved to the top |
+| Integrity • Advocacy • Justice | still shown, just above the buttons (on phones: at the top) |
 | **District Bar Association, S.A.S. Nagar (Mohali)** | **removed from the slider** (kept hidden for Google and screen readers) |
-| A stronger bar. A stronger justice system. | still shown, moved to the top |
+| A stronger bar. A stronger justice system. | still shown, just above the buttons (on phones: at the top) |
 | Buttons: About the Association, e-Directory | still shown, moved to the bottom |
 
 ## Way 1: bring back only the heading text
