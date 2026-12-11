@@ -7,3 +7,5 @@ node_modules/
 
 # Uploaded files (forms, photos, enrolment certificates) — back these up, don't commit them
 uploads/
+dba-mohali-ediary-firebase-adminsdk-*.json
+dba-mohali-ediary-firebase-adminsdk-*.json
