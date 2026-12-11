@@ -4,13 +4,58 @@
 
 import { executiveCommittee, officeBearers, pastOfficeBearers } from './association.js';
 
-// A member who is also a current or past office bearer, or an executive member, gets the same (SAMPLE) photo
-// as on those pages. Everyone else has no photo until the member uploads their own.
+// Members whose photo came on the sheets frontend/image-sources/members-*.png (cut out by frontend/scripts/cut-member-photos.mjs).
+const PHOTO_NAMES = [
+  'Aarti Saini', 'Ajay Gupta', 'Ajay Rana', 'Ajay Saini',
+  'Ajay Verma', 'Amandeep Kaur Bajwa', 'Amandeep Kaur Cheema', 'Amanpreet Singh Sandhu',
+  'Amrik Singh Gill', 'Amrik Singh Sohal', 'Amrik Singh Virk', 'Anil Kumar Goyal',
+  'Anjali Sharma', 'Anjali Sood', 'Ankita Mehta', 'Arun Sharma',
+  'Ashok Bhardwaj', 'Baljinder Singh Bedi', 'Baljinder Singh Bhullar', 'Baljinder Singh Gill',
+  'Baljinder Singh Mann', 'Baljinder Singh Sekhon', 'Baljinder Singh Sidhu', 'Balwinder Singh Grewal',
+  'Charanjit Singh Brar', 'Charanjit Singh Mann', 'Charanjit Singh Sidhu', 'Charanjit Singh Virk',
+  'Davinder Singh Bhullar', 'Davinder Singh Kahlon', 'Deepak Arora', 'Deepika Goyal',
+  'Deepika Gupta', 'Deepika Malhotra', 'Deepika Sood', 'Divya Verma',
+  'Gagandeep Singh Bajwa', 'Gagandeep Singh Brar', 'Gagandeep Singh Randhawa', 'Gaurav Bansal',
+  'Gurinder Singh Dhillon', 'Gurleen Kaur', 'Gurpreet Singh Kahlon', 'Gurpreet Singh Walia',
+  'Harjit Singh Sekhon', 'Harjit Singh Sidhu', 'Harleen Kaur Gill', 'Harpreet Kaur Brar',
+  'Harpreet Kaur Kahlon', 'Harpreet Kaur Randhawa', 'Harpreet Singh Chahal', 'Inderjit Singh Gill',
+  'Inderjit Singh Mann', 'Inderjit Singh Randhawa', 'Inderjit Singh Sandhu', 'Inderjit Singh Walia',
+  'Isha Thakur', 'Jagdeep Singh Aulakh', 'Jagdeep Singh Grewal', 'Jasleen Kaur',
+  'Jaspreet Kaur', 'Jaspreet Singh Randhawa', 'Jasvir Singh Kahlon', 'Kamaljeet Kaur',
+  'Kuldeep Singh Aulakh', 'Kunal Bhardwaj', 'Kunal Malhotra', 'Lakhwinder Singh Kahlon',
+  'Mandeep Singh Bhullar', 'Mandeep Singh Cheema', 'Manjit Kaur Sekhon', 'Manjit Kaur Sidhu',
+  'Manpreet Singh Brar', 'Meenakshi Jindal', 'Mehak Verma', 'Mehar Kaur',
+  'Mehar Kaur Dhillon', 'Mohit Bhardwaj', 'Mohit Chopra', 'Mohit Garg',
+  'Mohit Gupta', 'Monika Chopra', 'Monika Sood', 'Monika Verma',
+  'Navdeep Singh Bains', 'Naveen Arora', 'Naveen Gupta', 'Navjot Singh Virk',
+  'Navneet Kaur', 'Navneet Kaur Sohal', 'Neha Bansal', 'Nidhi Garg',
+  'Nidhi Kaushal', 'Nisha Goyal', 'Nisha Mittal', 'Nitin Chopra',
+  'Nitin Kaushal', 'Pankaj Arora', 'Pankaj Chopra', 'Pankaj Gupta',
+  'Pankaj Mittal', 'Paramjit Singh Bedi', 'Paramjit Singh Grewal', 'Parminder Kaur',
+  'Payal Jindal', 'Payal Sharma', 'Pooja Verma', 'Prabhleen Kaur',
+  'Prabhleen Kaur Aulakh', 'Prabhleen Kaur Bedi', 'Prabhleen Kaur Grewal', 'Pradeep Bansal',
+  'Pradeep Garg', 'Preeti Bansal', 'Preeti Kapoor', 'Preeti Verma',
+  'Priya Bhardwaj', 'Rahul Gupta', 'Rajiv Sharma', 'Ravinder Pal Singh',
+  'Ritika Sood', 'Ritu Sood', 'Ritu Thakur', 'Rohit Arora',
+  'Rohit Kapoor', 'Rohit Sharma', 'Rupinder Singh Sidhu', 'Sakshi Kapoor',
+  'Sandeep Kaur Cheema', 'Sanjeev Bhardwaj', 'Sanjeev Chopra', 'Sanjeev Malhotra',
+  'Sanjeev Saini', 'Sarabjit Singh Bhullar', 'Sarabjit Singh Sohal', 'Shalini Kapoor',
+  'Shruti Bansal', 'Shruti Mittal', 'Simranjit Kaur', 'Sonia Sood',
+  'Sukhdev Singh Virk', 'Sukhwinder Kaur Toor', 'Sumit Bansal', 'Sumit Rana',
+  'Swati Kaushal', 'Tanvi Kapoor', 'Taranjit Singh Sohal', 'Taranjit Singh Virk',
+  'Tavleen Kaur Sekhon', 'Tejinder Singh Sidhu', 'Varinder Singh Mann', 'Varinder Singh Sohal',
+  'Vikram Malhotra', 'Vinay Saini', 'Vivek Bhardwaj', 'Yadwinder Singh Aulakh',
+];
+const photoPath = (name) => `/images/members/${name.toLowerCase().replace(/\s+/g, '-')}.webp`;
+
+// Anyone else who is a current or past office bearer, or an executive member, gets the same (SAMPLE) photo as on
+// those pages. The rest have no photo until the member uploads their own.
 const plain = (n) => String(n ?? '').replace(/\s+Adv\.?$/, '').trim();
 const PHOTOS = new Map([
   ...[...officeBearers, ...executiveCommittee].map((p) => [plain(p.name), p.photo]),
   ...pastOfficeBearers.flatMap((p) => [[plain(p.president), p.presidentPhoto], [plain(p.secretary), p.secretaryPhoto]]),
 ].filter(([, photo]) => photo));
+for (const name of PHOTO_NAMES) PHOTOS.set(name, photoPath(name));
 
 const core = [
   ['Amanpreet Singh Sandhu', 2009, 'Civil', 'Civil suits, property & succession', '12-A'],

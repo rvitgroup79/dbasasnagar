@@ -83,8 +83,9 @@ export const presidentMessage = {
 };
 
 // Office bearers 2026–27. SAMPLE names except the President, Vice President and Secretary.
-// Photos other than the President's are SAMPLE faces cropped from the advocates' group photo (as on the About page),
-// not of these advocates: replace them with their own photos before this data is used on a live site.
+// Photos: cut from one sheet with their names, supplied on 11 December 2026 (frontend/image-sources/office-bearers.png).
+// They look like cleaned-up copies of the SAMPLE faces used before: check with the Bar office that each one is the
+// advocate's own photo before this data is used on a live site.
 export const officeBearers = [
   { role: 'President', name: 'Ranjodh Singh Sarao Adv', photo: '/images/president.webp', phone: '+91 98••• ••101', since: 2026 },
   { role: 'Vice President', name: 'Punia Adv', photo: '/images/office-bearers/punia.webp', phone: '+91 98••• ••214', since: 2026 },
@@ -94,20 +95,20 @@ export const officeBearers = [
   { role: 'Library Secretary', name: 'Simran Kaur Brar Adv', photo: '/images/office-bearers/simran-kaur-brar.webp', phone: '+91 98••• ••640', since: 2026 },
 ];
 
-// Executive members. SAMPLE names. Harjit's photo is a single portrait supplied for the site; the other photos are
-// SAMPLE faces cropped from the advocates' group photo, not of these advocates. Members without a photo show
-// "No photo" until one is uploaded in Admin → Content.
+// Executive members. SAMPLE names. Photos: cut from one sheet with their names, supplied on 11 December 2026
+// (frontend/image-sources/executive-committee.jpg): check with the Bar office that each one is the advocate's own photo
+// before this data is used on a live site. A member without a photo shows "No photo" until one is uploaded in Admin → Content.
 export const executiveCommittee = [
   { name: 'Harjit Singh Mann Adv', photo: '/images/executive-committee/harjit-singh-mann.webp' },
   { name: 'Priya Bansal Adv', photo: '/images/executive-committee/priya-bansal.webp' },
-  { name: 'Kuldeep Singh Virk Adv' },
+  { name: 'Kuldeep Singh Virk Adv', photo: '/images/executive-committee/kuldeep-singh-virk.webp' },
   { name: 'Sanjeev Garg Adv', photo: '/images/executive-committee/sanjeev-garg.webp' },
   { name: 'Jasleen Kaur Sekhon Adv', photo: '/images/executive-committee/jasleen-kaur-sekhon.webp' },
   { name: 'Vivek Chopra Adv', photo: '/images/executive-committee/vivek-chopra.webp' },
-  { name: 'Paramjit Singh Bajwa Adv' },
+  { name: 'Paramjit Singh Bajwa Adv', photo: '/images/executive-committee/paramjit-singh-bajwa.webp' },
   { name: 'Anjali Mittal Adv', photo: '/images/executive-committee/anjali-mittal.webp' },
-  { name: 'Lakhwinder Singh Cheema Adv' },
-  { name: 'Nitin Saini Adv' },
+  { name: 'Lakhwinder Singh Cheema Adv', photo: '/images/executive-committee/lakhwinder-singh-cheema.webp' },
+  { name: 'Nitin Saini Adv', photo: '/images/executive-committee/nitin-saini.webp' },
 ].map((m) => ({ role: 'Executive Member', ...m }));
 
 // Past presidents & secretaries. SAMPLE list for the design; the photos are SAMPLE stock photos from Pexels

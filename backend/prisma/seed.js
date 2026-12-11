@@ -101,8 +101,8 @@ async function main() {
   const ob = association.officeBearers;
   const staff = [
     { username: 'president', name: plainName(ob[0].name), role: 'PRESIDENT', photoUrl: ob[0].photo, lastLoginAt: ist('2026-12-03 09:42') },
-    { username: 'secretary', name: plainName(ob[2].name), role: 'SECRETARY', lastLoginAt: ist('2026-12-03 10:15') },
-    { username: 'treasurer', name: plainName(ob[4].name), role: 'TREASURER', lastLoginAt: ist('2026-12-02 17:05') },
+    { username: 'secretary', name: plainName(ob[2].name), role: 'SECRETARY', photoUrl: ob[2].photo, lastLoginAt: ist('2026-12-03 10:15') },
+    { username: 'treasurer', name: plainName(ob[4].name), role: 'TREASURER', photoUrl: ob[4].photo, lastLoginAt: ist('2026-12-02 17:05') },
     { username: 'office', name: 'Bar office clerk', role: 'OFFICE_STAFF', lastLoginAt: ist('2026-12-03 11:02') },
   ];
   const admins = {};
