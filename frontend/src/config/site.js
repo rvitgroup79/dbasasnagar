@@ -45,10 +45,8 @@ export const site = {
   mapDirections:
     'https://www.google.com/maps/dir/?api=1&destination=Judicial+Courts+Complex+Sector+76+Mohali+Punjab',
 
-  // Google reCAPTCHA v2 (checkbox). The fallback is Google's public TEST key,
-  // which always passes — set VITE_RECAPTCHA_SITE_KEY in .env for production.
-  recaptchaSiteKey:
-    import.meta.env.VITE_RECAPTCHA_SITE_KEY || '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI',
+  // Google reCAPTCHA v3 site key (lib/recaptcha.js). Empty = no check; set it together with the API's secret key.
+  recaptchaSiteKey: import.meta.env.VITE_RECAPTCHA_V3_SITE_KEY || '',
 };
 
 // External links used by the homepage quick links and the footer. The Legal Resources page

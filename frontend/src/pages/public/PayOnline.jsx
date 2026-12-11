@@ -1,5 +1,5 @@
 // Services → Online Membership Forms (/membership-fees): the registration form with the Provisional period
-// plans, and the steps that follow. Services → Online Subscription Fees (/online-payment): renewing an expired
+// plans, and beside it the steps that follow. Services → Online Subscription Fees (/online-payment): renewing an expired
 // membership (Renewal.jsx).
 import { Link } from 'react-router';
 import { Lock, Phone, Receipt, ShieldCheck } from 'lucide-react';
@@ -57,10 +57,10 @@ export function MembershipFees() {
         lede="New members register here and choose a Provisional period plan. We email you how to pay once the Secretary has approved your registration."
       />
       <section className="section--tight">
-        <div className="wrap fees">
+        <div className="wrap payinfo fees">
           {/* New members start in the Provisional period: they register here, with its plans in the form. */}
           {user ? (
-            <div className="fees__block">
+            <div className="card fees__card">
               <h2>You are signed in</h2>
               {officeLogin ? (
                 <p className="fees__intro">This is a Bar office login. Members pay from their own Advocate e-Diary.</p>
@@ -72,26 +72,24 @@ export function MembershipFees() {
               )}
             </div>
           ) : (
-            <div className="fees__block" id="register">
+            <div className="card fees__card" id="register">
               <h2>Register as a new member</h2>
               <p className="fees__intro">Fill in the form and upload your enrolment certificate. You can sign in after the President’s final approval.</p>
-              <div className="card fees__register">
-                <RegisterForm feeCategories={['PROVISIONAL']} />
-                <p className="payinfo__more">Already registered? <Link to="/login">Sign in</Link></p>
-              </div>
+              <RegisterForm feeCategories={['PROVISIONAL']} />
+              <p className="payinfo__more fees__signin">Already registered? <Link to="/login">Sign in</Link></p>
             </div>
           )}
 
-          <div className="fees__block">
-            <h2>What happens next</h2>
-            <ol className="payinfo__steps fees__steps">
-              <li><strong>Secretary’s approval</strong><span>The Secretary checks your registration. We email you as soon as it is approved.</span></li>
+          <aside className="card payinfo__aside">
+            <h2 className="fees__next">What happens next</h2>
+            <ol className="fees__steps">
+              <li><strong>Secretary’s approval</strong><span>You get a reference number by email. The Secretary checks your registration, and we email you as soon as it is approved.</span></li>
               <li><strong>Pay the membership fee</strong><span>The email has a UPI QR code. Pay with any UPI app, then upload the payment receipt.</span></li>
               <li><strong>Payment verified</strong><span>The Treasurer checks the payment. If something is wrong, we email you the reason and you can send it again.</span></li>
-              <li><strong>President’s final approval</strong><span>Your account becomes active. We email you, and you can sign in to the Advocate e-Diary.</span></li>
+              <li><strong>President’s final approval</strong><span>You get your Member ID (BAM number) and your account becomes active. We email you, and you can sign in to the Advocate e-Diary.</span></li>
             </ol>
             <p className="payinfo__more">Already a member? If your membership has expired, <Link to="/online-payment">renew it online</Link>. If not, pay from your e-Diary.</p>
-          </div>
+          </aside>
         </div>
       </section>
     </>

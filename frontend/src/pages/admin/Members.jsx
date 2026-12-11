@@ -6,6 +6,7 @@ import { api, download, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv, plainName } from '../../lib/format';
 import { enrolmentProblem } from '../../lib/enrolment';
+import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '../../lib/photo';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { AppHead, Async, Drawer, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
 import { fmtDate, inr, iso, today } from '../../lib/dates';
@@ -118,18 +119,6 @@ export function PaymentDecision({ name, payment, kind = 'payment', onDone }) {
   );
 }
 
-// Member photos: the same rules as the API (backend middleware/upload.js, kind 'image').
-const PHOTO_TYPES = ['jpg', 'jpeg', 'png', 'webp'];
-const PHOTO_MAX_MB = 8;
-export const PHOTO_ACCEPT = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
-/** → what is wrong with the chosen photo, or null */
-export function photoProblem(file) {
-  const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
-  if (!PHOTO_TYPES.includes(ext)) return 'Choose a JPG, PNG or WebP image.';
-  if (file.size > PHOTO_MAX_MB * 1024 * 1024) return `This photo is ${(file.size / 1024 / 1024).toFixed(1)} MB. Use one under ${PHOTO_MAX_MB} MB.`;
-  return null;
-}
-
 /** Open the payment receipt a member uploaded. */
 export const openSlip = (paymentId) => openFile(`/admin/subscriptions/payments/${paymentId}/slip`);
 
@@ -178,7 +167,7 @@ function ApprovalQueue({ onChange }) {
   const finalApproval = async (p) => {
     if (!(await confirm({
       title: `Give ${adv(p.name)} final approval?`,
-      message: 'Their account becomes active, and they can sign in to the Advocate e-Diary.',
+      message: 'They get their Bar member ID (BAM number), their account becomes active, and they can sign in to the Advocate e-Diary.',
       confirmLabel: 'Final approval',
     }))) return;
     run(p, () => api.post(`/admin/members/${p.id}/approve`), `${adv(p.name)} is now a member and can sign in.`);
@@ -211,7 +200,7 @@ function ApprovalQueue({ onChange }) {
               const off = busy === p.id;
               return (
                 <tr key={p.id}>
-                  <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><Link to={`/admin/members/${p.id}`} className="row-link">{adv(p.name)}</Link><span className="sub mono">{p.enrolment}{p.barMemberId ? ` · ${p.barMemberId}` : ''}</span><span className="sub">{p.phone}</span>{p.email && <span className="sub">{p.email}</span>}</span></div></td>
+                  <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><Link to={`/admin/members/${p.id}`} className="row-link">{adv(p.name)}</Link><span className="sub mono">{[p.enrolment, p.barMemberId ?? p.referenceNo].filter(Boolean).join(' · ')}</span><span className="sub">{p.phone}</span>{p.email && <span className="sub">{p.email}</span>}</span></div></td>
                   <td data-label="Member since">
                     {fmtDate(p.memberSinceDate)}
                     <span className="sub">{p.hasDocument
@@ -492,7 +481,7 @@ export default function Members() {
                     {d.items.map((m) => (
                       <tr key={m.id}>
                         <td data-label=""><div className="member-cell"><PersonPhoto name={m.name} photo={m.photo} className="mini-portrait" /><span><Link to={`/admin/members/${m.id}`} className="row-link">{adv(m.name)}</Link><span className="sub">{m.email || m.phone}</span></span></div></td>
-                        <td data-label="Enrolment" className="mono">{m.enrolment}{m.barMemberId && <span className="sub">{m.barMemberId}</span>}</td>
+                        <td data-label="Enrolment" className="mono">{m.enrolment}{(m.barMemberId ?? m.referenceNo) && <span className="sub">{m.barMemberId ?? m.referenceNo}</span>}</td>
                         <td data-label="Membership"><span className="badge-row"><TypeBadge type={m.membership?.type} />{m.afterRetirement && <span className="badge badge--plain badge--ink" title="Joined the Bar after retiring from service">After retirement</span>}</span><span className="sub">since {fmtDate(m.memberSinceDate)}</span></td>
                         <td data-label="Chamber">{m.chamber || '—'}</td>
                         <td data-label="Subscription">

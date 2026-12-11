@@ -140,7 +140,7 @@ export default function Registration() {
         crumbs={[{ label: 'Your registration' }]}
         eyebrow="Membership"
         title="Your registration"
-        lede={reg ? `${adv(reg.name)} · Member ID ${reg.barMemberId} · Enrolment no. ${reg.enrolment}` : undefined}
+        lede={reg ? `${adv(reg.name)} · ${reg.barMemberId ? `Member ID ${reg.barMemberId}` : `Reference no. ${reg.referenceNo}`} · Enrolment no. ${reg.enrolment}` : undefined}
       />
       <section className="section--tight">
         <div className="wrap reg">

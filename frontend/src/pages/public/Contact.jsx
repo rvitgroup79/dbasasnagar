@@ -5,14 +5,13 @@ import { api } from '../../lib/api';
 import { useOffice } from '../../lib/office';
 import { PageHero, useToast } from '../../components/ui';
 import Recaptcha from '../../components/Recaptcha';
+import { captchaToken } from '../../lib/recaptcha';
 
 export default function Contact() {
   const toast = useToast();
   const { addressLines, phone, phoneHref, email, hours } = useOffice();
-  const [token, setToken] = useState(null);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [captchaKey, setCaptchaKey] = useState(0);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -26,7 +25,7 @@ export default function Contact() {
         phone: val('phone') || undefined,
         email: val('email') || undefined,
         message: val('message'),
-        recaptchaToken: token && token !== 'unavailable' ? token : undefined,
+        recaptchaToken: await captchaToken('contact'),
       });
       setSent(true);
       toast('Message sent. The Bar office will reply within two working days.');
@@ -35,10 +34,7 @@ export default function Contact() {
       setSent(false);
       toast.error(err);
     } finally {
-      // reCAPTCHA tokens are single-use: always get a fresh one for the next message.
       setBusy(false);
-      setToken(null);
-      setCaptchaKey((k) => k + 1);
     }
   };
 
@@ -97,13 +93,12 @@ export default function Contact() {
                 <div className="field"><label htmlFor="c-phone">Mobile number<span className="req">*</span></label><input id="c-phone" name="phone" className="input" required maxLength={20} type="tel" inputMode="tel" placeholder="+91" autoComplete="tel" /></div>
                 <div className="field span-2"><label htmlFor="c-email">Email</label><input id="c-email" name="email" className="input" maxLength={120} type="email" autoComplete="email" /></div>
                 <div className="field span-2"><label htmlFor="c-msg">Message<span className="req">*</span></label><textarea id="c-msg" name="message" className="textarea" required maxLength={5000} rows={5} placeholder="How can the Association help? Members: please include your enrolment number." /></div>
-                <div className="field span-2"><Recaptcha onChange={setToken} resetKey={captchaKey} /></div>
               </div>
               <div className="form-actions" style={{ marginTop: 18 }}>
-                <button className="btn btn--primary btn--lg" type="submit" disabled={!token || busy}>{busy ? <Loader2 className="spin" /> : <Send />} {busy ? 'Sending…' : 'Send message'}</button>
-                {!token && <span className="muted" style={{ fontSize: 'var(--fs-xs)' }}>Tick “I'm not a robot” to send.</span>}
+                <button className="btn btn--primary btn--lg" type="submit" disabled={busy}>{busy ? <Loader2 className="spin" /> : <Send />} {busy ? 'Sending…' : 'Send message'}</button>
                 {sent && !busy && <span className="badge badge--ok">Sent</span>}
               </div>
+              <Recaptcha />
             </form>
           </div>
 

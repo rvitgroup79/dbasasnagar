@@ -10,6 +10,7 @@ import { fmtDate, inr } from '../../lib/dates';
 import { adv } from '../../lib/format';
 import { useToast } from '../../components/ui';
 import Recaptcha from '../../components/Recaptcha';
+import { captchaToken } from '../../lib/recaptcha';
 import SlipField, { slipProblem } from '../../components/SlipField';
 import UpiQr from '../../components/UpiQr';
 
@@ -22,27 +23,21 @@ const STATUS = {
 /** The Bar office's reason, ending in one full stop. */
 const sentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
-const TICK_CAPTCHA = 'Please tick “I’m not a robot” first.';
-
 function SearchCard({ onFound }) {
   const { user } = useAuth();
   const [q, setQ] = useState(user?.enrolment ?? '');
-  const [captcha, setCaptcha] = useState(null);
-  const [resetKey, setResetKey] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     if (q.trim().length < 3) { setError('Enter your enrolment number, Bar member ID or mobile number.'); return; }
-    if (!captcha) { setError(TICK_CAPTCHA); return; }
     setError('');
     setBusy(true);
     try {
-      onFound(await api.post('/renewals/search', { q: q.trim(), recaptchaToken: captcha }));
+      onFound(await api.post('/renewals/search', { q: q.trim(), recaptchaToken: await captchaToken('renewal') }));
     } catch (err) {
       setError(err.details?.[0]?.message ?? err.message);
-      setResetKey((k) => k + 1); // each captcha works once
       setBusy(false);
     }
   };
@@ -58,9 +53,9 @@ function SearchCard({ onFound }) {
         </div>
         <span id="rn-q-hint" className="field__hint">Bar member ID looks like BAM/0157. For the mobile number, enter the 10 digits registered with the Bar.</span>
       </div>
-      <Recaptcha onChange={(t) => { setCaptcha(t); if (t) setError((e) => (e === TICK_CAPTCHA ? '' : e)); }} resetKey={resetKey} />
       {error && <div id="rn-q-err" className="note" role="alert"><Info /><span>{error}</span></div>}
       <button className="btn btn--primary btn--lg" type="submit" disabled={busy}><Search /> {busy ? 'Searching…' : 'Search'}</button>
+      <Recaptcha />
     </form>
   );
 }

@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
-import { ArrowLeft, Eye, EyeOff, Info, LogIn, ShieldCheck, Upload, User } from 'lucide-react';
+import { ArrowLeft, Camera, Eye, EyeOff, FileText, IndianRupee, Info, Lock, LogIn, Scale, ShieldCheck, Upload, User } from 'lucide-react';
 import Brand from '../../components/Brand';
 import DateInput from '../../components/DateInput';
+import FilePicker from '../../components/FilePicker';
 import Recaptcha from '../../components/Recaptcha';
 import { inr, iso, today } from '../../lib/dates';
 import { FEE_GROUPS, plansFor } from '../../lib/fees';
-import { enrolmentProblem, normaliseEnrolment } from '../../lib/enrolment';
+import { PH_FROM_YEAR, enrolmentProblem, formatEnrolmentNumber, joinEnrolment } from '../../lib/enrolment';
 import { api, formData, useApi } from '../../lib/api';
 import { plainName } from '../../lib/format';
+import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '../../lib/photo';
+import { captchaToken } from '../../lib/recaptcha';
 import { useAuth } from '../../lib/auth';
 import { Loading, useToast } from '../../components/ui';
 import { site } from '../../config/site';
@@ -64,14 +67,11 @@ export function Login() {
   const [params] = useSearchParams();
   const { user, loading, login } = useAuth();
   const [role, setRole] = useState(params.get('as') === 'admin' ? 'admin' : 'advocate');
-  const [token, setToken] = useState(null);
-  const [resetKey, setResetKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [registration, setRegistration] = useState(null); // not approved yet: the link to their registration page
   const next = safeNext(params.get('next'));
-  // A different tab is a different kind of account: its fields start empty (key={role}
-  // on them below). The robot check stays ticked.
+  // A different tab is a different kind of account: its fields start empty (key={role} on them below).
   const switchTo = (r) => {
     if (r === role) return;
     setRole(r);
@@ -90,13 +90,12 @@ export function Login() {
     setRegistration(null);
     try {
       // The server refuses an account that doesn't belong to the chosen tab.
-      const res = await login({ identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: token === 'unavailable' ? undefined : token, as: role });
+      const res = await login({ identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: await captchaToken('login'), as: role });
       toast(`Welcome, ${res.user.name}.`);
       nav(next && (!next.startsWith('/admin') || res.user.isAdmin) ? next : res.redirect, { replace: true });
     } catch (err) {
       setError(err.message);
       setRegistration(safeNext(err.details?.registration));
-      setResetKey((k) => k + 1);
     } finally {
       setBusy(false);
     }
@@ -132,15 +131,12 @@ export function Login() {
               <PasswordInput key={role} id="l-pw" name="password" className="input" required autoComplete="current-password" />
             </div>
 
-            <Recaptcha onChange={setToken} resetKey={resetKey} />
-
             {error && <div className="note" role="alert"><Info /><span>{error}{registration && <> <Link to={registration}>See your registration</Link></>}</span></div>}
 
-            <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={!token || busy}>
+            <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={busy}>
               <LogIn /> {busy ? 'Signing in…' : `Sign in to ${role === 'admin' ? 'admin panel' : 'Advocate Diary'}`}
             </button>
-            {/* Says why the button is still pale once the fields are filled */}
-            {!token && <p className="auth__hint">Tick “I'm not a robot” to sign in.</p>}
+            <Recaptcha />
           </form>
 
           <p className="auth__switch">Not registered yet? <Link to="/register">Register as a member</Link></p>
@@ -153,22 +149,49 @@ export function Login() {
 
 // Registration fields in form order (names match the API, plus the repeat password).
 // In page order: the first one with a problem gets the cursor.
-const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'mobile', 'email', 'password', 'password2', 'document', 'planId', 'captcha', 'confirm'];
+const REGISTER_FIELDS = ['name', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'document', 'photo', 'password', 'password2', 'planId', 'confirm'];
+
+/** One titled group of fields in the registration form. */
+function FormPart({ icon: Icon, title, text, children }) {
+  const id = useId();
+  return (
+    <div className="regpart" role="group" aria-labelledby={id}>
+      <div className="regpart__head">
+        <span className="regpart__icon" aria-hidden="true"><Icon /></span>
+        <div>
+          <h3 id={id}>{title}</h3>
+          {text && <p>{text}</p>}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** What is wrong with the chosen enrolment certificate, or null. */
+function documentProblem(file) {
+  if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return 'Upload a PDF, JPG or PNG file.';
+  if (file.size > 5 * 1024 * 1024) return 'The file is larger than 5 MB. Please upload a smaller scan or photo.';
+  return null;
+}
 
 // The same rules as the API (backend/src/routes/auth.js, registerSchema), checked here
 // first so every problem shows under its own field at once. → { field: message }
-function checkRegistration(f, { file, token }) {
+function checkRegistration(f, { file, photo }) {
   const v = (k) => String(f.get(k) ?? '').trim();
   const e = {};
   const thisYear = today().getFullYear();
 
   if (!v('name')) e.name = 'Enter your full name.';
   else if (!plainName(v('name'))) e.name = 'Enter your name without “Adv” — it is added after your name.';
-  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter your enrolment number.';
-  else if (enrolmentProblem(v('enrolmentNo'))) e.enrolmentNo = enrolmentProblem(v('enrolmentNo')); // P/… before 2021, PH/… from 2021
+  const enrolment = joinEnrolment(v('enrolmentPrefix'), v('enrolmentNo'));
+  const typedYear = Number(enrolment.match(/^PH?\/\d{1,6}\/(\d{4})$/)?.[1]);
+  if (!enrolment) e.enrolmentNo = 'Enter your enrolment number.';
+  else if (!typedYear) e.enrolmentNo = 'Enter the number and the year, e.g. 7890/2015.';
+  else if (enrolmentProblem(enrolment)) e.enrolmentNo = `Enrolled in ${typedYear}: choose ${typedYear >= PH_FROM_YEAR ? 'PH' : 'P'} in the list.`; // P before 2021, PH from 2021
 
   const year = v('enrolmentYear');
-  const yearInNumber = normaliseEnrolment(v('enrolmentNo')).match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
+  const yearInNumber = enrolment.match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
   if (!year) e.enrolmentYear = 'Enter your year of enrolment.';
   else if (!/^\d{4}$/.test(year)) e.enrolmentYear = 'Enter the year as 4 digits, e.g. 2015.';
   else if (+year < 1950 || +year > thisYear) e.enrolmentYear = `Enter a year between 1950 and ${thisYear}.`;
@@ -192,9 +215,8 @@ function checkRegistration(f, { file, token }) {
   else if (pw && f.get('password2') !== pw) e.password2 = 'The two passwords do not match.';
 
   if (!file) e.document = 'Upload your enrolment certificate or Bar Council ID.';
-  else if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) e.document = 'Upload a PDF, JPG or PNG file.';
-  else if (file.size > 5 * 1024 * 1024) e.document = 'The file is larger than 5 MB. Please upload a smaller scan or photo.';
-  if (!token) e.captcha = 'Please tick “I’m not a robot”.';
+  else if (documentProblem(file)) e.document = documentProblem(file);
+  if (photo && photoProblem(photo)) e.photo = photoProblem(photo);
   if (!f.get('confirm')) e.confirm = 'Please tick to confirm your details.';
   return e;
 }
@@ -214,10 +236,10 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
   const feeGroups = FEE_GROUPS.filter((g) => feeCategories.includes(g.id) && plansFor(settings.data?.plans, g.id).length);
   const feeGroup = feeGroups.find((g) => g.id === feeTab) ?? feeGroups[0];
   const plans = feeGroup ? plansFor(settings.data?.plans, feeGroup.id) : [];
-  const [token, setToken] = useState(null);
-  const [resetKey, setResetKey] = useState(0);
+  const [enrolment, setEnrolment] = useState({ prefix: 'P', number: '' }); // P or PH, and 7890/2015
   const [plan, setPlan] = useState('yearly');
-  const [file, setFile] = useState(null);
+  const [file, setFile] = useState(null); // the enrolment certificate
+  const [photo, setPhoto] = useState(null); // optional
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({}); // { chamber: 'Use at most 20 characters.' }
@@ -240,7 +262,7 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
       let el = formRef.current?.elements.namedItem(first);
       if (el?.type === 'hidden') el = el.parentElement.querySelector('input:not([type=hidden])'); // a DateInput: its text box
       if (el?.focus) el.focus();
-      else document.getElementById(`r-${first}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // the captcha box
+      else document.getElementById(`r-${first}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // the plans
     });
   };
   const clearErrors = (names) => {
@@ -254,11 +276,23 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
   // Editing a field clears its message (both password fields clear together).
   const clearFieldError = (e) => {
     const n = e.target.name;
-    clearErrors(n === 'password' || n === 'password2' ? ['password', 'password2'] : [n]);
+    clearErrors(n === 'password' || n === 'password2' ? ['password', 'password2'] : [n === 'enrolmentPrefix' ? 'enrolmentNo' : n]);
   };
-  const onCaptcha = (t) => {
-    setToken(t);
-    if (t) clearErrors(['captcha']);
+  // The box keeps the form 7890/2015. P or PH typed or pasted in it ("PH/7890/2022") goes to the list.
+  const typeEnrolment = (text) => {
+    const m = text.match(/^\s*(ph?|h)\s*\/?(.*)$/i); // "h": the P typed just before it is already in the list
+    const number = m ? m[2] : text;
+    setEnrolment((x) => ({
+      prefix: m ? (/h/i.test(m[1]) ? 'PH' : 'P') : x.prefix,
+      number: formatEnrolmentNumber(number, { adding: number.startsWith(x.number) }),
+    }));
+  };
+  const leaveEnrolment = () => setEnrolment((x) => ({ ...x, number: formatEnrolmentNumber(x.number, { adding: false, done: true }) }));
+  // A chosen file is checked at once, so a wrong one is not found out only after filling in the rest.
+  const chooseFile = (name, set, problem) => (chosen) => {
+    set(chosen);
+    const message = chosen && problem(chosen);
+    if (message) setFieldErrors((errs) => ({ ...errs, [name]: message })); else clearErrors([name]);
   };
   const invalid = (name) => (fieldErrors[name] ? { 'aria-invalid': true, 'aria-describedby': `r-err-${name}` } : {});
   const errorFor = (name) => fieldErrors[name] && <span id={`r-err-${name}`} className="field__error">{fieldErrors[name]}</span>;
@@ -267,7 +301,7 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setFieldErrors({});
-    const errs = checkRegistration(f, { file, token });
+    const errs = checkRegistration(f, { file, photo });
     if (Object.keys(errs).length) {
       showFieldErrors(errs);
       return;
@@ -277,7 +311,7 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
     try {
       const res = await api.post('/auth/register', formData({
         name: f.get('name'),
-        enrolmentNo: normaliseEnrolment(f.get('enrolmentNo')),
+        enrolmentNo: joinEnrolment(f.get('enrolmentPrefix'), f.get('enrolmentNo')),
         enrolmentYear: f.get('enrolmentYear'),
         memberSince: f.get('memberSince'),
         mobile: f.get('mobile'),
@@ -285,13 +319,14 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
         password: f.get('password'),
         chamber: f.get('chamber'),
         planId: plans.some((p) => p.id === plan) ? plan : undefined, // the membership fee they will be asked to pay
-        recaptchaToken: token === 'unavailable' ? undefined : token,
+        recaptchaToken: await captchaToken('register'),
         document: file,
+        photo, // optional
       }));
       toast(res.message);
       nav(res.registration); // their own registration page: the next steps, and later the payment
     } catch (err) {
-      // Field problems go under their fields; anything else (duplicate enrolment no., captcha) above the button.
+      // Field problems go under their fields; anything else (the security check) above the button.
       const details = err.details ?? [];
       if (details.length && details.every((d) => REGISTER_FIELDS.includes(d?.field))) {
         const errs = {};
@@ -300,7 +335,6 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
       } else {
         setError(err.message);
       }
-      setResetKey((k) => k + 1);
     } finally {
       setBusy(false);
     }
@@ -310,28 +344,53 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
   // noValidate: checkRegistration() shows every problem under its field, instead of the browser's one-at-a-time bubbles.
   return (
     <form ref={formRef} className="register-form" onSubmit={submit} onInput={clearFieldError} noValidate>
-      <div className="form-grid">
-        <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
-        <div className="field field--half"><label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label><input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder="P/7890/2015" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/7890/2015. From 2021: PH/7890/2022.</span>}</div>
-        <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
-        <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber') || <span className="field__hint">Up to 20 characters.</span>}</div>
-        <div className="field field--half field--full-phone"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
-        <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
-        <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
-        <div className="field field--half field--full-phone"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><PasswordInput id="r-pw" name="password" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
-        <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
-        <div className="field span-2">
-          <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
-          <label className={`dropzone${fieldErrors.document ? ' dropzone--invalid' : ''}`}>
-            <input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] || null)} {...invalid('document')} />
-            <Upload />
-            <strong>{file ? file.name : 'Upload a scan or photo'}</strong>
-            <span>PDF, JPG or PNG · up to 5 MB</span>
-          </label>
-          {errorFor('document')}
+      <FormPart icon={User} title="Your details">
+        <div className="form-grid">
+          <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
+          <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
+          <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
         </div>
-        {feeGroup && (
-          <div className="field span-2" id="r-planId">
+      </FormPart>
+      <FormPart icon={Scale} title="Enrolment and membership">
+        <div className="form-grid">
+          <div className="field field--half field--full-phone">
+            <label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label>
+            <div className="enrol">
+              <select name="enrolmentPrefix" className="select mono" aria-label="P or PH" value={enrolment.prefix} onChange={(e) => setEnrolment((x) => ({ ...x, prefix: e.target.value }))}><option>P</option><option>PH</option></select>
+              <input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder={enrolment.prefix === 'PH' ? '7890/2022' : '7890/2015'} inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} onBlur={leaveEnrolment} {...invalid('enrolmentNo')} />
+            </div>
+            {errorFor('enrolmentNo') || <span className="field__hint">Choose P if enrolled before 2021, PH from 2021. Then type the number and year; the / is added for you.</span>}
+          </div>
+          <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+          <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber')}</div>
+          <div className="field field--half field--full-phone"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
+        </div>
+      </FormPart>
+      <FormPart icon={FileText} title="Documents">
+        <div className="form-grid">
+          <div className="field">
+            <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
+            <FilePicker name="document" accept=".pdf,.jpg,.jpeg,.png" file={file} onChange={chooseFile('document', setFile, documentProblem)}
+              icon={Upload} title="Upload a scan or photo" hint="PDF, JPG or PNG · up to 5 MB" alt="The certificate you chose" aria-label="Enrolment certificate or Bar Council ID" {...invalid('document')} />
+            {errorFor('document')}
+          </div>
+          <div className="field">
+            <span className="field__label">Profile photo (optional)</span>
+            <FilePicker photo name="photo" accept={PHOTO_ACCEPT} file={photo} onChange={chooseFile('photo', setPhoto, photoProblem)}
+              icon={Camera} title="Choose a photo of yourself" hint={`JPG, PNG or WebP · up to ${PHOTO_MAX_MB} MB`} alt="The photo you chose" aria-label="Profile photo, optional" {...invalid('photo')} />
+            {errorFor('photo') || <span className="field__hint">Shown in the e-Directory and on your ID card after your registration is approved. You can add or change it later.</span>}
+          </div>
+        </div>
+      </FormPart>
+      <FormPart icon={Lock} title="Password" text="To sign in to your Advocate e-Diary after the final approval.">
+        <div className="form-grid">
+          <div className="field field--half field--full-phone"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><PasswordInput id="r-pw" name="password" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
+          <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
+        </div>
+      </FormPart>
+      {feeGroup && (
+        <FormPart icon={IndianRupee} title="Membership fee" text="You don’t pay now. After the Secretary approves your registration, we email you how to pay.">
+          <div className="field" id="r-planId">
             <span className="field__label" id="r-plan-label">Subscription plan{feeGroups.length === 1 && ` · ${feeGroup.label}`}</span>
             {/* The fee categories a new member can have (Existing members start two years after "member since"). */}
             {feeGroups.length > 1 && (
@@ -354,21 +413,18 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
                 ))}
               </div>
             </div>
-            <span className="field__hint">
-              {feeGroups.length > 1 && 'New members pay the Provisional period fees for the first two years from “member since”. Choose After retirement if you joined the Bar after retiring from service. '}
-              This is your membership fee. After the Secretary approves your registration, we email you how to pay it.
-            </span>
+            {feeGroups.length > 1 && <span className="field__hint">New members pay the Provisional period fees for the first two years from “member since”. Choose After retirement if you joined the Bar after retiring from service.</span>}
             {errorFor('planId')}
           </div>
-        )}
-        <div className="field span-2" id="r-captcha"><Recaptcha onChange={onCaptcha} resetKey={resetKey} />{errorFor('captcha')}</div>
-        <div className="field span-2">
-          <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> I confirm the details are correct and agree to my name, enrolment number and chamber being listed in the members' e-Directory.</label>
-          {errorFor('confirm')}
-        </div>
+        </FormPart>
+      )}
+      <div className="field regconfirm">
+        <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> <span>I confirm the details are correct and agree to my name, enrolment number and chamber being listed in the members' <span style={{ whiteSpace: 'nowrap' }}>e-Directory</span>.</span></label>
+        {errorFor('confirm')}
       </div>
       {error && <div className="note" role="alert" style={{ marginTop: 16 }}><Info /><span>{error}</span></div>}
       <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit registration'}</button>
+      <Recaptcha />
     </form>
   );
 }

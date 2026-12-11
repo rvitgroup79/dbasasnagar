@@ -1,0 +1,301 @@
+diff --git a/frontend/src/pages/public/Auth.jsx b/frontend/src/pages/public/Auth.jsx
+index 838b753..831dfd6 100644
+--- a/frontend/src/pages/public/Auth.jsx
++++ b/frontend/src/pages/public/Auth.jsx
+@@ -1,6 +1,6 @@
+-import { useEffect, useRef, useState } from 'react';
++import { useEffect, useId, useRef, useState } from 'react';
+ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+-import { ArrowLeft, Camera, Eye, EyeOff, Info, LogIn, ShieldCheck, Upload, User } from 'lucide-react';
++import { ArrowLeft, Camera, Eye, EyeOff, FileText, IndianRupee, Info, Lock, LogIn, Scale, ShieldCheck, Upload, User } from 'lucide-react';
+ import Brand from '../../components/Brand';
+ import DateInput from '../../components/DateInput';
+ import FilePicker from '../../components/FilePicker';
+@@ -149,7 +149,24 @@ export function Login() {
+ 
+ // Registration fields in form order (names match the API, plus the repeat password).
+ // In page order: the first one with a problem gets the cursor.
+-const REGISTER_FIELDS = ['name', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'mobile', 'email', 'password', 'password2', 'document', 'photo', 'planId', 'confirm'];
++const REGISTER_FIELDS = ['name', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'chamber', 'memberSince', 'document', 'photo', 'password', 'password2', 'planId', 'confirm'];
++
++/** One titled group of fields in the registration form. */
++function FormPart({ icon: Icon, title, text, children }) {
++  const id = useId();
++  return (
++    <div className="regpart" role="group" aria-labelledby={id}>
++      <div className="regpart__head">
++        <span className="regpart__icon" aria-hidden="true"><Icon /></span>
++        <div>
++          <h3 id={id}>{title}</h3>
++          {text && <p>{text}</p>}
++        </div>
++      </div>
++      {children}
++    </div>
++  );
++}
+ 
+ /** What is wrong with the chosen enrolment certificate, or null. */
+ function documentProblem(file) {
+@@ -327,37 +344,53 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
+   // noValidate: checkRegistration() shows every problem under its field, instead of the browser's one-at-a-time bubbles.
+   return (
+     <form ref={formRef} className="register-form" onSubmit={submit} onInput={clearFieldError} noValidate>
+-      <div className="form-grid">
+-        <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
+-        <div className="field field--half field--full-phone">
+-          <label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label>
+-          <div className="enrol">
+-            <select name="enrolmentPrefix" className="select mono" aria-label="P or PH" value={enrolment.prefix} onChange={(e) => setEnrolment((x) => ({ ...x, prefix: e.target.value }))}><option>P</option><option>PH</option></select>
+-            <input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder={enrolment.prefix === 'PH' ? '7890/2022' : '7890/2015'} inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} onBlur={leaveEnrolment} {...invalid('enrolmentNo')} />
++      <FormPart icon={User} title="Your details">
++        <div className="form-grid">
++          <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
++          <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
++          <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
++        </div>
++      </FormPart>
++      <FormPart icon={Scale} title="Enrolment and membership">
++        <div className="form-grid">
++          <div className="field field--half field--full-phone">
++            <label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label>
++            <div className="enrol">
++              <select name="enrolmentPrefix" className="select mono" aria-label="P or PH" value={enrolment.prefix} onChange={(e) => setEnrolment((x) => ({ ...x, prefix: e.target.value }))}><option>P</option><option>PH</option></select>
++              <input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder={enrolment.prefix === 'PH' ? '7890/2022' : '7890/2015'} inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} onBlur={leaveEnrolment} {...invalid('enrolmentNo')} />
++            </div>
++            {errorFor('enrolmentNo') || <span className="field__hint">Choose P if enrolled before 2021, PH from 2021. Then type the number and year; the / is added for you.</span>}
+           </div>
+-          {errorFor('enrolmentNo') || <span className="field__hint">Choose P if enrolled before 2021, PH from 2021. Then type the number and year; the / is added for you.</span>}
++          <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
++          <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber')}</div>
++          <div className="field field--half field--full-phone"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
+         </div>
+-        <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+-        <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber') || <span className="field__hint">Up to 20 characters.</span>}</div>
+-        <div className="field field--half field--full-phone"><label htmlFor="r-since">Member of DBA SAS Nagar since<span className="req">*</span></label><DateInput id="r-since" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}<span className="field__hint">Members are Provisional for the first two years, then Regular. This status is seen only by the Bar office and signed-in members.</span></div>
+-        <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
+-        <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
+-        <div className="field field--half field--full-phone"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><PasswordInput id="r-pw" name="password" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
+-        <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
+-        <div className="field span-2">
+-          <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
+-          <FilePicker name="document" accept=".pdf,.jpg,.jpeg,.png" file={file} onChange={chooseFile('document', setFile, documentProblem)}
+-            icon={Upload} title="Upload a scan or photo" hint="PDF, JPG or PNG · up to 5 MB" alt="The certificate you chose" aria-label="Enrolment certificate or Bar Council ID" {...invalid('document')} />
+-          {errorFor('document')}
++      </FormPart>
++      <FormPart icon={FileText} title="Documents">
++        <div className="form-grid">
++          <div className="field">
++            <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
++            <FilePicker name="document" accept=".pdf,.jpg,.jpeg,.png" file={file} onChange={chooseFile('document', setFile, documentProblem)}
++              icon={Upload} title="Upload a scan or photo" hint="PDF, JPG or PNG · up to 5 MB" alt="The certificate you chose" aria-label="Enrolment certificate or Bar Council ID" {...invalid('document')} />
++            {errorFor('document')}
++          </div>
++          <div className="field">
++            <span className="field__label">Profile photo (optional)</span>
++            <FilePicker photo name="photo" accept={PHOTO_ACCEPT} file={photo} onChange={chooseFile('photo', setPhoto, photoProblem)}
++              icon={Camera} title="Choose a photo of yourself" hint={`JPG, PNG or WebP · up to ${PHOTO_MAX_MB} MB`} alt="The photo you chose" aria-label="Profile photo, optional" {...invalid('photo')} />
++            {errorFor('photo') || <span className="field__hint">Shown in the e-Directory and on your ID card after your registration is approved. You can add or change it later.</span>}
++          </div>
+         </div>
+-        <div className="field span-2">
+-          <span className="field__label">Profile photo (optional)</span>
+-          <FilePicker photo name="photo" accept={PHOTO_ACCEPT} file={photo} onChange={chooseFile('photo', setPhoto, photoProblem)}
+-            icon={Camera} title="Choose a photo of yourself" hint={`JPG, PNG or WebP · up to ${PHOTO_MAX_MB} MB`} alt="The photo you chose" aria-label="Profile photo, optional" {...invalid('photo')} />
+-          {errorFor('photo') || <span className="field__hint">Shown in the e-Directory and on your ID card after your registration is approved. You can add or change it later.</span>}
++      </FormPart>
++      <FormPart icon={Lock} title="Password" text="To sign in to your Advocate e-Diary after the final approval.">
++        <div className="form-grid">
++          <div className="field field--half field--full-phone"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><PasswordInput id="r-pw" name="password" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
++          <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
+         </div>
+-        {feeGroup && (
+-          <div className="field span-2" id="r-planId">
++      </FormPart>
++      {feeGroup && (
++        <FormPart icon={IndianRupee} title="Membership fee" text="You don’t pay now. After the Secretary approves your registration, we email you how to pay.">
++          <div className="field" id="r-planId">
+             <span className="field__label" id="r-plan-label">Subscription plan{feeGroups.length === 1 && ` · ${feeGroup.label}`}</span>
+             {/* The fee categories a new member can have (Existing members start two years after "member since"). */}
+             {feeGroups.length > 1 && (
+@@ -380,17 +413,14 @@ export function RegisterForm({ feeCategories = NEW_MEMBER_FEES }) {
+                 ))}
+               </div>
+             </div>
+-            <span className="field__hint">
+-              {feeGroups.length > 1 && 'New members pay the Provisional period fees for the first two years from “member since”. Choose After retirement if you joined the Bar after retiring from service. '}
+-              This is your membership fee. After the Secretary approves your registration, we email you how to pay it.
+-            </span>
++            {feeGroups.length > 1 && <span className="field__hint">New members pay the Provisional period fees for the first two years from “member since”. Choose After retirement if you joined the Bar after retiring from service.</span>}
+             {errorFor('planId')}
+           </div>
+-        )}
+-        <div className="field span-2">
+-          <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> I confirm the details are correct and agree to my name, enrolment number and chamber being listed in the members' e-Directory.</label>
+-          {errorFor('confirm')}
+-        </div>
++        </FormPart>
++      )}
++      <div className="field regconfirm">
++        <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> <span>I confirm the details are correct and agree to my name, enrolment number and chamber being listed in the members' <span style={{ whiteSpace: 'nowrap' }}>e-Directory</span>.</span></label>
++        {errorFor('confirm')}
+       </div>
+       {error && <div className="note" role="alert" style={{ marginTop: 16 }}><Info /><span>{error}</span></div>}
+       <button className="btn btn--primary btn--lg btn--block" style={{ marginTop: 24 }} type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit registration'}</button>
+diff --git a/frontend/src/pages/public/PayOnline.jsx b/frontend/src/pages/public/PayOnline.jsx
+index 0f942c7..9cc0022 100644
+--- a/frontend/src/pages/public/PayOnline.jsx
++++ b/frontend/src/pages/public/PayOnline.jsx
+@@ -1,5 +1,5 @@
+ // Services → Online Membership Forms (/membership-fees): the registration form with the Provisional period
+-// plans, and the steps that follow. Services → Online Subscription Fees (/online-payment): renewing an expired
++// plans, and beside it the steps that follow. Services → Online Subscription Fees (/online-payment): renewing an expired
+ // membership (Renewal.jsx).
+ import { Link } from 'react-router';
+ import { Lock, Phone, Receipt, ShieldCheck } from 'lucide-react';
+@@ -57,10 +57,10 @@ export function MembershipFees() {
+         lede="New members register here and choose a Provisional period plan. We email you how to pay once the Secretary has approved your registration."
+       />
+       <section className="section--tight">
+-        <div className="wrap fees">
++        <div className="wrap payinfo fees">
+           {/* New members start in the Provisional period: they register here, with its plans in the form. */}
+           {user ? (
+-            <div className="fees__block">
++            <div className="card fees__card">
+               <h2>You are signed in</h2>
+               {officeLogin ? (
+                 <p className="fees__intro">This is a Bar office login. Members pay from their own Advocate e-Diary.</p>
+@@ -72,26 +72,24 @@ export function MembershipFees() {
+               )}
+             </div>
+           ) : (
+-            <div className="fees__block" id="register">
++            <div className="card fees__card" id="register">
+               <h2>Register as a new member</h2>
+               <p className="fees__intro">Fill in the form and upload your enrolment certificate. You can sign in after the President’s final approval.</p>
+-              <div className="card fees__register">
+-                <RegisterForm feeCategories={['PROVISIONAL']} />
+-                <p className="payinfo__more">Already registered? <Link to="/login">Sign in</Link></p>
+-              </div>
++              <RegisterForm feeCategories={['PROVISIONAL']} />
++              <p className="payinfo__more fees__signin">Already registered? <Link to="/login">Sign in</Link></p>
+             </div>
+           )}
+ 
+-          <div className="fees__block">
+-            <h2>What happens next</h2>
+-            <ol className="payinfo__steps fees__steps">
++          <aside className="card payinfo__aside">
++            <h2 className="fees__next">What happens next</h2>
++            <ol className="fees__steps">
+               <li><strong>Secretary’s approval</strong><span>You get a reference number by email. The Secretary checks your registration, and we email you as soon as it is approved.</span></li>
+               <li><strong>Pay the membership fee</strong><span>The email has a UPI QR code. Pay with any UPI app, then upload the payment receipt.</span></li>
+               <li><strong>Payment verified</strong><span>The Treasurer checks the payment. If something is wrong, we email you the reason and you can send it again.</span></li>
+               <li><strong>President’s final approval</strong><span>You get your Member ID (BAM number) and your account becomes active. We email you, and you can sign in to the Advocate e-Diary.</span></li>
+             </ol>
+             <p className="payinfo__more">Already a member? If your membership has expired, <Link to="/online-payment">renew it online</Link>. If not, pay from your e-Diary.</p>
+-          </div>
++          </aside>
+         </div>
+       </section>
+     </>
+diff --git a/frontend/src/styles/pages.css b/frontend/src/styles/pages.css
+index 7e7b2d1..4678997 100644
+--- a/frontend/src/styles/pages.css
++++ b/frontend/src/styles/pages.css
+@@ -486,21 +486,43 @@
+   .auth-seg button { height: 40px; padding: 0 10px; white-space: nowrap; }
+ }
+ @media (max-width: 420px) { .auth-seg__extra { display: none; } }
++/* Register (RegisterForm in pages/public/Auth.jsx): the fields in titled groups, a round mark on the
++   chosen plan, and the confirm sentence in its own box above the button. */
++.regpart + .regpart { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
++.regpart__head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
++.regpart__head:has(p) { align-items: flex-start; } /* the icon beside the title, not in the middle of the text */
++.regpart__icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--sandstone-100); color: var(--sandstone); }
++.regpart__icon svg { width: 18px; height: 18px; }
++.regpart__head h3 { margin: 0; font-size: 1.15rem; line-height: 1.3; }
++.regpart__head p { margin: 1px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
++.register-form .dropzone { padding: 22px 16px; gap: 6px; }
++.register-form .plan { padding: 18px 20px 18px 52px; transition: border-color 0.15s, background 0.15s; }
++.register-form .plan:hover { border-color: var(--sandstone); }
++.register-form .plan[aria-pressed='true'] { background: var(--sandstone-50); }
++.register-form .plan::before { content: ''; position: absolute; left: 18px; top: 20px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-2); background: var(--white); }
++.register-form .plan[aria-pressed='true']::before { border: 6px solid var(--sandstone); }
++.register-form .plan__price { font-size: 1.85rem; }
++.regconfirm { margin-top: 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
++.auth .regconfirm { background: var(--white); } /* /register has no white card behind the form */
++.regconfirm > label.check { font-weight: 400; }
++
+ /* Register on phones: short fields in pairs (enrolment no. + year), the
+-   upload box as one compact row, the two plans side by side with "Best value" as a tag on the edge,
+-   and the confirm sentence in normal weight. Single column again on the smallest phones. */
++   upload box as one compact row, the two plans side by side with "Best value" as a tag on the edge.
++   Single column again on the smallest phones. */
+ @media (max-width: 640px) {
+   .register-form .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+   .register-form .form-grid > .field:not(.field--half) { grid-column: 1 / -1; }
+   .register-form .form-grid > .field--full-phone { grid-column: 1 / -1; } /* "Member since": its long label wraps; the passwords: room to read one when shown */
+ }
+ @media (max-width: 560px) {
+-  .register-form .field > label.check { font-weight: 400; }
+   .register-form .dropzone:not(.dropzone--picture) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; column-gap: 14px; row-gap: 2px; padding: 14px 16px; text-align: left; }
+   .register-form .dropzone svg { grid-row: span 2; width: 26px; height: 26px; }
+   .register-form .dropzone strong { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+   .register-form .plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+-  .register-form .plan { padding: 18px 14px 14px; }
++  .register-form .plan { padding: 14px 12px 14px 14px; }
++  .register-form .plan::before { left: auto; right: 12px; top: 12px; }
++  .regpart + .regpart { margin-top: 24px; padding-top: 24px; }
++  .regpart__head { margin-bottom: 16px; }
+   .register-form .plan .badge { top: -10px; right: 10px; background: var(--sandstone); color: #fff; }
+   .register-form .plan__name { font-size: 12px; }
+   .register-form .plan__price { font-size: 1.6rem; }
+diff --git a/frontend/src/styles/pages2.css b/frontend/src/styles/pages2.css
+index 7bcc2ec..9883129 100644
+--- a/frontend/src/styles/pages2.css
++++ b/frontend/src/styles/pages2.css
+@@ -1531,24 +1531,27 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
+   .fee-tabs button { height: auto; min-height: 44px; padding: 8px 6px; white-space: normal; line-height: 1.25; }
+ }
+ 
+-/* ── Services → Online Membership Forms (PayOnline.jsx MembershipFees) ── */
+-.fees__block + .fees__block { margin-top: 56px; }
+-.fees__block > h2 { margin: 0 0 6px; font-size: clamp(1.35rem, 2.4vw, 1.7rem); }
++/* ── Services → Online Membership Forms (PayOnline.jsx MembershipFees): the form, and beside it the steps ── */
++.fees { gap: 28px; }
++.fees__card { padding: 32px; }
++.fees__card > h2 { margin: 0 0 6px; font-size: clamp(1.35rem, 2.4vw, 1.7rem); }
+ .fees__intro { margin: 0 0 18px; color: var(--muted); max-width: 70ch; }
++.fees__card > .register-form { margin-top: 26px; padding-top: 26px; border-top: 1px solid var(--line); }
++.fees__signin { text-align: center; }
+ #register { scroll-margin-top: 90px; }
+-.fees__register { padding: 28px; }
+-/* How to pay online: the four steps side by side. */
+-.fees__steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+-.fees__steps li { padding: 60px 18px 18px; }
+-.fees__steps li::before { top: 18px; }
+-@media (max-width: 960px) {
+-  .fees__steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+-}
++.payinfo__aside > .fees__next { margin: 0 0 18px; font-size: 1.3rem; }
++/* The steps: numbers joined by a line. */
++.fees__steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
++.fees__steps li { counter-increment: step; position: relative; min-height: 30px; padding: 3px 0 20px 44px; }
++.fees__steps li:last-child { padding-bottom: 0; }
++.fees__steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--sandstone-100); color: var(--sandstone-700); font-weight: 600; font-size: var(--fs-sm); }
++.fees__steps li:not(:last-child)::after { content: ''; position: absolute; left: 14px; top: 35px; bottom: 5px; width: 2px; background: var(--sandstone-100); }
++.fees__steps strong { display: block; margin-bottom: 2px; }
++.fees__steps span { display: block; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
++.payinfo__aside > .payinfo__more { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
+ @media (max-width: 640px) {
+-  .fees__register { padding: 18px 16px; }
+-  .fees__steps { grid-template-columns: minmax(0, 1fr); }
+-  .fees__steps li { padding: 16px 18px 16px 64px; }
+-  .fees__steps li::before { top: 16px; }
++  .fees__card { padding: 22px 16px; }
++  .fees__card > .register-form { margin-top: 20px; padding-top: 22px; }
+ }
+ 
+ /* ── A new member's registration page (pages/public/Registration.jsx) ── */

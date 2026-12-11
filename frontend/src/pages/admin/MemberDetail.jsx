@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Ban, Camera, Check, FileText, IndianRupee, Info, KeyRound, Mail, MessageCircle, Pencil, Printer, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
-import { PHOTO_ACCEPT, PaymentDecision, TempPasswordModal, TypeBadge, openSlip, photoProblem, registrationToast } from './Members';
+import { PHOTO_ACCEPT, photoProblem } from '../../lib/photo';
+import { PaymentDecision, TempPasswordModal, TypeBadge, openSlip, registrationToast } from './Members';
 import { daysFrom, fmtDate, inr, iso, relative, today } from '../../lib/dates';
 import { api, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -544,7 +545,7 @@ export default function MemberDetail() {
         {can('members.edit') && !deleted ? <MemberPhoto m={m} onChange={q.reload} /> : <PersonPhoto name={m.name} photo={m.photo} className="member-hero__photo" />}
         <div className="member-hero__info">
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className="mono muted">{[m.barMemberId, m.enrolment].filter(Boolean).join(' · ')}</span>
+            <span className="mono muted">{[m.barMemberId ?? m.referenceNo, m.enrolment].filter(Boolean).join(' · ')}</span>
             {m.status === 'APPROVED' ? <StatusBadge status="Approved" /> : <span className={`badge badge--${registering ? 'warn' : 'bad'}`}>{m.statusLabel}</span>}
             {m.status === 'APPROVED' && !m.lifeMember && <StatusBadge status={m.duesPending ? 'Dues pending' : 'Paid'} />}
             {m.lifeMember && <span className="badge badge--gold">Life member</span>}
@@ -610,7 +611,8 @@ export default function MemberDetail() {
               ['Document', m.hasDocument ? <a href="#doc" className="file-link" onClick={(e) => { e.preventDefault(); viewDoc(); }}><FileText size={14} /> Enrolment certificate</a> : <span className="muted">Not uploaded</span>],
             ]} />
             <DetailGroup title="Membership" rows={[
-              ['Bar member ID', m.barMemberId && <span className="mono">{m.barMemberId}</span>],
+              ['Bar member ID', m.barMemberId ? <span className="mono">{m.barMemberId}</span> : registering && <span className="muted">Given at the final approval</span>],
+              m.referenceNo && ['Reference no.', <span className="mono">{m.referenceNo}</span>],
               ['Status', m.statusLabel],
               ['Membership', <><TypeBadge type={m.membership?.type} /> <span className="muted">{m.memberSinceDate ? `since ${fmtDate(m.memberSinceDate)}` : 'Member-since date not set'}{m.membership?.type === 'Provisional' && m.membership.regularFrom ? ` · Regular from ${fmtDate(m.membership.regularFrom)}` : ''}</span></>],
               ['Fee category', m.lifeMember ? 'None (life member)' : m.feeCategoryLabel],

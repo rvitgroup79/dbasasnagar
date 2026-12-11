@@ -460,7 +460,6 @@
 .auth__box--wide { max-width: 600px; }
 .auth__box h1 { font-size: var(--fs-2xl); margin-bottom: 8px; }
 .auth__box > p { color: var(--muted); margin-bottom: 28px; }
-.auth__hint { margin: -8px 0 0; text-align: center; font-size: var(--fs-xs); color: var(--muted); }
 .auth__switch { margin-top: 28px; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
 .auth__mobile-brand { display: none; margin-bottom: 32px; }
 /* Copyright line at the foot of the panel: the form stays centred in the space above it. */
@@ -487,21 +486,43 @@
   .auth-seg button { height: 40px; padding: 0 10px; white-space: nowrap; }
 }
 @media (max-width: 420px) { .auth-seg__extra { display: none; } }
+/* Register (RegisterForm in pages/public/Auth.jsx): the fields in titled groups, a round mark on the
+   chosen plan, and the confirm sentence in its own box above the button. */
+.regpart + .regpart { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
+.regpart__head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.regpart__head:has(p) { align-items: flex-start; } /* the icon beside the title, not in the middle of the text */
+.regpart__icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--sandstone-100); color: var(--sandstone); }
+.regpart__icon svg { width: 18px; height: 18px; }
+.regpart__head h3 { margin: 0; font-size: 1.15rem; line-height: 1.3; }
+.regpart__head p { margin: 1px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.register-form .dropzone { padding: 22px 16px; gap: 6px; }
+.register-form .plan { padding: 18px 20px 18px 52px; transition: border-color 0.15s, background 0.15s; }
+.register-form .plan:hover { border-color: var(--sandstone); }
+.register-form .plan[aria-pressed='true'] { background: var(--sandstone-50); }
+.register-form .plan::before { content: ''; position: absolute; left: 18px; top: 20px; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-2); background: var(--white); }
+.register-form .plan[aria-pressed='true']::before { border: 6px solid var(--sandstone); }
+.register-form .plan__price { font-size: 1.85rem; }
+.regconfirm { margin-top: 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.auth .regconfirm { background: var(--white); } /* /register has no white card behind the form */
+.regconfirm > label.check { font-weight: 400; }
+
 /* Register on phones: short fields in pairs (enrolment no. + year), the
-   upload box as one compact row, the two plans side by side with "Best value" as a tag on the edge,
-   and the confirm sentence in normal weight. Single column again on the smallest phones. */
+   upload box as one compact row, the two plans side by side with "Best value" as a tag on the edge.
+   Single column again on the smallest phones. */
 @media (max-width: 640px) {
   .register-form .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .register-form .form-grid > .field:not(.field--half) { grid-column: 1 / -1; }
   .register-form .form-grid > .field--full-phone { grid-column: 1 / -1; } /* "Member since": its long label wraps; the passwords: room to read one when shown */
 }
 @media (max-width: 560px) {
-  .register-form .field > label.check { font-weight: 400; }
-  .register-form .dropzone { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; column-gap: 14px; row-gap: 2px; padding: 14px 16px; text-align: left; }
+  .register-form .dropzone:not(.dropzone--picture) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; column-gap: 14px; row-gap: 2px; padding: 14px 16px; text-align: left; }
   .register-form .dropzone svg { grid-row: span 2; width: 26px; height: 26px; }
   .register-form .dropzone strong { font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .register-form .plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .register-form .plan { padding: 18px 14px 14px; }
+  .register-form .plan { padding: 14px 12px 14px 14px; }
+  .register-form .plan::before { left: auto; right: 12px; top: 12px; }
+  .regpart + .regpart { margin-top: 24px; padding-top: 24px; }
+  .regpart__head { margin-bottom: 16px; }
   .register-form .plan .badge { top: -10px; right: 10px; background: var(--sandstone); color: #fff; }
   .register-form .plan__name { font-size: 12px; }
   .register-form .plan__price { font-size: 1.6rem; }

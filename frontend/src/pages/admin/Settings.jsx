@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Link } from 'react-router';
-import { Building2, CheckCircle2, Clock, CreditCard, IndianRupee, Mail, MapPin, Megaphone, MessageCircle, Phone, Plug, RotateCcw, Save } from 'lucide-react';
+import { Building2, CheckCircle2, Clock, CreditCard, IndianRupee, Mail, MapPin, Megaphone, MessageCircle, Phone, Plug, RotateCcw, Save, UserPlus } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { channelLink } from '../../lib/channel';
 import { mergeOffice, officeView } from '../../lib/office';
@@ -15,8 +15,9 @@ const OFFICE_KEYS = ['address', 'phone', 'whatsapp', 'email', 'hours'];
 const BANK_KEYS = ['accountNo', 'ifsc', 'bankName', 'accountName'];
 const PAYMENT_KEYS = ['upiId', 'payeeName', ...BANK_KEYS];
 const CHANNEL_KEYS = ['channelUrl'];
-const FIELDS = [...OFFICE_KEYS, ...CHANNEL_KEYS, ...PAYMENT_KEYS]; // page order: the first field with a problem gets the cursor
-const MAX = { address: 300, phone: 40, whatsapp: 40, email: 120, hours: 300, channelUrl: 500, upiId: 80, payeeName: 80, accountNo: 30, ifsc: 20, bankName: 120, accountName: 80 };
+const ALERT_KEYS = ['registrationEmail'];
+const FIELDS = [...OFFICE_KEYS, ...ALERT_KEYS, ...CHANNEL_KEYS, ...PAYMENT_KEYS]; // page order: the first field with a problem gets the cursor
+const MAX = { address: 300, phone: 40, whatsapp: 40, email: 120, hours: 300, registrationEmail: 120, channelUrl: 500, upiId: 80, payeeName: 80, accountNo: 30, ifsc: 20, bankName: 120, accountName: 80 };
 const UPI_RE = /^[\w.-]+@[\w.-]+$/;
 const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,6 +37,7 @@ function checkSettings(v) {
   if (v.whatsapp && !tooLong('whatsapp') && !phoneOk(v.whatsapp, 10)) errs.whatsapp = 'Enter a mobile number with the country code, e.g. +91 98765 43210.';
   if (v.email && !tooLong('email') && !EMAIL_RE.test(v.email)) errs.email = 'Enter a valid email address, e.g. office@example.com.';
   tooLong('hours');
+  if (v.registrationEmail && !tooLong('registrationEmail') && !EMAIL_RE.test(v.registrationEmail)) errs.registrationEmail = 'Enter a valid email address, e.g. office@example.com.';
   if (v.channelUrl && !tooLong('channelUrl') && !channelLink(v.channelUrl)) errs.channelUrl = 'Enter the channel’s link, e.g. https://whatsapp.com/channel/…';
   if (v.upiId && !tooLong('upiId') && !UPI_RE.test(v.upiId)) errs.upiId = 'Enter a UPI ID like name@bank, e.g. dbasasnagar@okaxis.';
   if (!v.payeeName || !hasWords(v.payeeName)) errs.payeeName = 'Enter the payee name.'; else tooLong('payeeName');
@@ -69,7 +71,7 @@ function SettingsForm({ s }) {
   const toast = useToast();
   // What the website shows now: saved values, plus built-in details for fields never saved.
   // Never-saved payment details: the server's defaults (no UPI ID, the Association's name).
-  const [base, setBase] = useState(() => trimAll({ ...mergeOffice(s.office), ...s.channel, ...s.payment, upiId: s.payment?.upiId ?? '', payeeName: s.payment?.payeeName ?? 'District Bar Association SAS Nagar' }));
+  const [base, setBase] = useState(() => trimAll({ ...mergeOffice(s.office), ...s.alerts, ...s.channel, ...s.payment, upiId: s.payment?.upiId ?? '', payeeName: s.payment?.payeeName ?? 'District Bar Association SAS Nagar' }));
   const [v, setV] = useState(base);
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -77,8 +79,9 @@ function SettingsForm({ s }) {
   const now = trimAll(v);
   const officeDirty = changed(now, base, OFFICE_KEYS);
   const paymentDirty = changed(now, base, PAYMENT_KEYS);
+  const alertsDirty = changed(now, base, ALERT_KEYS);
   const channelDirty = changed(now, base, CHANNEL_KEYS);
-  const dirty = officeDirty || channelDirty || paymentDirty;
+  const dirty = officeDirty || alertsDirty || channelDirty || paymentDirty;
 
   // Leaving or reloading the page with unsaved changes asks first.
   useEffect(() => {
@@ -109,7 +112,7 @@ function SettingsForm({ s }) {
     e.preventDefault();
     if (!dirty || busy) return;
     // Only the parts being saved are checked (and sent).
-    const sending = [...(officeDirty ? OFFICE_KEYS : []), ...(channelDirty ? CHANNEL_KEYS : []), ...(paymentDirty ? PAYMENT_KEYS : [])];
+    const sending = [...(officeDirty ? OFFICE_KEYS : []), ...(alertsDirty ? ALERT_KEYS : []), ...(channelDirty ? CHANNEL_KEYS : []), ...(paymentDirty ? PAYMENT_KEYS : [])];
     const errs = Object.fromEntries(Object.entries(checkSettings(now)).filter(([k]) => sending.includes(k)));
     if (Object.keys(errs).length) { showFieldErrors(errs); return; }
     const officePart = Object.fromEntries(OFFICE_KEYS.map((k) => [k, now[k]]));
@@ -119,6 +122,7 @@ function SettingsForm({ s }) {
     try {
       // Blank office fields are saved as "" so the website hides them.
       if (officeDirty) { await api.put('/admin/settings/office', officePart); saved = { ...saved, ...officePart }; }
+      if (alertsDirty) { await api.put('/admin/settings/alerts', { registrationEmail: now.registrationEmail }); saved = { ...saved, registrationEmail: now.registrationEmail }; }
       if (channelDirty) { await api.put('/admin/settings/channel', channelPart); saved = { ...saved, ...channelPart }; }
       if (paymentDirty) await api.put('/admin/settings/payment', Object.fromEntries(PAYMENT_KEYS.map((k) => [k, now[k]])));
       const after = { ...now, ...saved };
@@ -171,6 +175,19 @@ function SettingsForm({ s }) {
           <div className="field span-2"><label htmlFor="st-h">Office hours</label>
             <textarea id="st-h" className="textarea settings-text" rows={rowsFor('hours')} placeholder={'Monday – Friday: 9:00 am – 5:00 pm\nSaturday: 9:00 am – 1:00 pm'} {...input('hours')} />
             {errorFor('hours') || <span className="field__hint">One line per row, as “Days: time”.</span>}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <div className="settings-section__intro">
+          <h3><span className="settings-section__icon"><UserPlus /></span> New registrations</h3>
+          <p>When someone registers as a member on the website, an email with their details goes to this address. It is not shown on the website.</p>
+        </div>
+        <div className="form-grid">
+          <div className="field span-2"><label htmlFor="st-re">Admin email</label>
+            <input id="st-re" className="input" type="email" inputMode="email" autoComplete="off" placeholder="office@example.com" {...input('registrationEmail')} />
+            {errorFor('registrationEmail') || <span className="field__hint">{s.integrations?.email ? `If empty, the email goes to ${s.sendsFrom}.` : 'Email is not set up on the server yet, so nothing is sent.'}</span>}
           </div>
         </div>
       </section>

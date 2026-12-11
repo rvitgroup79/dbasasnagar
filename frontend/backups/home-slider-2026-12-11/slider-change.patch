@@ -1,0 +1,114 @@
+diff --git a/frontend/src/pages/public/Home.jsx b/frontend/src/pages/public/Home.jsx
+index 35f0c1a..0eceab4 100644
+--- a/frontend/src/pages/public/Home.jsx
++++ b/frontend/src/pages/public/Home.jsx
+@@ -65,7 +65,7 @@ const HERO_SLIDES = [
+ function Hero() {
+   return (
+     <section className="hero hero--slider">
+-      {/* The heading sits on the left, over the photos; the slider is behind it (see pages2.css). */}
++      {/* The text sits at the top left and the buttons at the bottom left, over the photos; the slider is behind them (see pages2.css). */}
+       <div className="wrap hero__grid">
+         <div className="hero__inner">
+           <div className="eyebrow eyebrow--light hero__eyebrow">
+@@ -73,7 +73,8 @@ function Hero() {
+               <Fragment key={word}>{i > 0 && <> <span className="hero__dot" aria-hidden="true">•</span> </>}{word}</Fragment>
+             ))}
+           </div>
+-          <h1 className="hero__title">District Bar Association, <span className="hero__place">S.A.S.&nbsp;Nagar (Mohali)</span></h1>
++          {/* Not shown over the photos (the header already has the name); kept for search engines and screen readers. */}
++          <h1 className="sr-only">District Bar Association, S.A.S.&nbsp;Nagar (Mohali)</h1>
+           <p className="hero__slogan">{site.slogan}</p>
+           <div className="hero__actions">
+             <Link to="/about" className="btn btn--primary btn--lg hero__btn"><Users /> About the Association <ArrowRight /></Link>
+diff --git a/frontend/src/styles/pages2.css b/frontend/src/styles/pages2.css
+index 1c2ff43..7bcc2ec 100644
+--- a/frontend/src/styles/pages2.css
++++ b/frontend/src/styles/pages2.css
+@@ -1324,18 +1324,19 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
+ }
+ 
+ /* ── Homepage photo slider (components/HeroSlider.jsx, Home.jsx Hero) ──
+-   The photos fill the hero behind the heading, which sits on the left. On wide screens there is no
+-   shade over the photos: only the text has a light layer behind it (.hero__inner::before, below). It
+-   runs the full height of the hero from the left edge, so it has no top, bottom or left edge, and
+-   fades out slowly just past the end of the text, so the photo stays bright to the right. Narrow
+-   screens, where the text covers most of the photo, have a dark shade over the whole photo instead
+-   (.hero__shade, below). Each photo slides in from the side (no fade).
++   The photos fill the hero. The text is at the top left and the buttons at the bottom left, so the
++   faces in between stay clear. On wide screens there is no shade over the photos: only the left side
++   has a light layer (.hero__inner::before, below). It runs the full height of the hero from the left
++   edge, so it has no top, bottom or left edge, and fades out slowly just past the end of the text, so
++   the photo stays bright to the right. A second, darker layer is behind the text at the top
++   (.hero__inner::after). Narrow screens have a shade over the whole width instead, dark at the top and
++   bottom and light over the faces (.hero__shade, below). Each photo slides in from the side (no fade).
+    Layers, bottom to top: photos (0–1) · shade (2) · heading (3) · slider buttons (4). */
+ .hero--slider { isolation: isolate; }
+ .hero--slider .hero__shade { z-index: 2; pointer-events: none; background: none; }
+ .hero--slider :is(.eyebrow, .hero__title, .hero__slogan) { text-shadow: 0 1px 2px rgba(10, 14, 19, 0.35); }
+ .hero--slider .hero__grid { z-index: 3; pointer-events: none; } /* the photos can still be swiped and hovered … */
+-.hero--slider .hero__inner { pointer-events: auto; } /* … and the text and buttons work as usual */
++.hero--slider .hero__inner > * { pointer-events: auto; } /* … and the text and buttons work as usual */
+ .hslider { position: absolute; inset: 0; overflow: hidden; background: var(--night); }
+ .hslider__track { position: absolute; inset: 0; touch-action: pan-y; }
+ .hslider__slide { position: absolute; inset: 0; visibility: hidden; }
+@@ -1351,24 +1352,29 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
+ @keyframes hslider-in-prev { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+ @keyframes hslider-out-prev { from { transform: translateX(0); } to { transform: translateX(100%); } }
+ @media (prefers-reduced-motion: reduce) { .hslider__slide { animation: none !important; } .hslider__slide[class*='is-out-'] { visibility: hidden; } }
+-/* The heading, on the left: gold lines either side of the tagline, the place name in gold,
++/* The text and buttons, on the left: gold lines either side of the tagline,
+    round-ended buttons (the site's main button colour, as in the header, and an outline). */
+ .hero--slider { --hero-gold: #E8B54A; }
+-.hero--slider .hero__grid { grid-template-columns: minmax(0, 1fr); }
+-.hero--slider .hero__inner { max-width: 960px; justify-self: start; position: relative; isolation: isolate; }
++.hero--slider .hero__grid { grid-template-columns: minmax(0, 1fr); align-items: stretch; padding-block: 24px 28px; }
++.hero--slider .hero__inner { max-width: 960px; justify-self: start; align-self: stretch; display: flex; flex-direction: column; position: relative; isolation: isolate; }
+ .hero--slider .hero__inner::before { /* the light layer behind the text (the hero cuts it at its own edges) */
+   content: ''; position: absolute; top: -100vh; bottom: -100vh; left: -100vw; right: -300px; z-index: -1; pointer-events: none;
+   background: linear-gradient(90deg, rgba(16, 23, 31, 0.35) calc(100% - 340px), rgba(16, 23, 31, 0.25) calc(100% - 230px),
+     rgba(16, 23, 31, 0.11) calc(100% - 120px), rgba(16, 23, 31, 0) 100%);
+ }
+-.hero--slider .hero__eyebrow { color: #fff; gap: 12px; font-size: clamp(0.875rem, 0.85vw, 1.0625rem); letter-spacing: 0.16em; margin-bottom: 18px; }
++.hero--slider .hero__inner::after { /* the darker layer behind the text at the top; fades out downwards and to the right */
++  content: ''; position: absolute; top: -24px; height: 190px; left: -100vw; right: -300px; z-index: -1; pointer-events: none;
++  background: linear-gradient(180deg, rgba(16, 23, 31, 0.5) 0%, rgba(16, 23, 31, 0.42) 50%, rgba(16, 23, 31, 0) 100%);
++  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 340px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 340px), transparent);
++}
++.hero--slider .hero__eyebrow { color: #fff; gap: 12px; font-size: clamp(0.875rem, 0.85vw, 1.0625rem); letter-spacing: 0.16em; margin-bottom: 8px; }
+ .hero--slider .hero__eyebrow::before,
+ .hero--slider .hero__eyebrow::after { content: ''; width: clamp(28px, 5vw, 72px); height: 2px; background: var(--hero-gold); box-shadow: 0 0 6px rgba(10, 14, 19, 0.8); }
+ .hero__dot { color: var(--hero-gold); }
+ .hero--slider .hero__title { max-width: none; font-size: clamp(2.2rem, 4.4vw, 4.25rem); line-height: 1.12; margin-bottom: 12px; }
+ .hero__place { display: block; color: var(--hero-gold); }
+-.hero--slider .hero__slogan { color: #fff; margin-bottom: 28px; }
+-.hero--slider .hero__actions { gap: 16px; }
++.hero--slider .hero__slogan { color: #fff; margin-bottom: 24px; }
++.hero--slider .hero__actions { gap: 16px; margin-top: auto; } /* at the bottom of the photo */
+ .hero__btn { height: 54px; padding: 0 28px; border-radius: 999px; font-size: 1.0625rem; gap: 10px; }
+ .hero__btn svg { width: 20px; height: 20px; }
+ .hero__btn--line { --bg: rgba(16, 23, 31, 0.55); --fg: #fff; --bd: rgba(255, 255, 255, 0.9); border-width: 1.5px; }
+@@ -1398,13 +1404,19 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
+ .hslider__dot.is-on::before { background: #fff; transform: scale(1.25); }
+ .hslider__btn:focus-visible, .hslider__dot:focus-visible { outline: 2px solid #F0C9BA; outline-offset: -2px; }
+ 
+-/* Narrow screens: the heading fills the width, so leave room under the buttons for the slider buttons */
++/* Narrow screens: the shade goes across the whole photo, light over the faces in the middle */
+ @media (max-width: 960px) {
+-  .hero--slider .hero__inner::before { display: none; } /* the shade covers the whole photo here */
+-  .hero--slider .hero__grid { padding-bottom: 80px; }
+-  .hero--slider .hero__shade { background: linear-gradient(180deg, rgba(16, 23, 31, 0.4) 0%, rgba(16, 23, 31, 0.68) 70%); }
++  .hero--slider .hero__inner::before, .hero--slider .hero__inner::after { display: none; }
++  .hero--slider .hero__grid { min-height: 400px; padding-block: 20px 24px; }
++  .hero--slider .hero__shade {
++    background: linear-gradient(180deg, rgba(16, 23, 31, 0.62) 0%, rgba(16, 23, 31, 0.55) 20%, rgba(16, 23, 31, 0.15) 42%,
++      rgba(16, 23, 31, 0.15) 60%, rgba(16, 23, 31, 0.6) 100%);
++  }
+ }
++/* Here the two buttons reach the slider buttons at the bottom right, so leave room for those below */
++@media (max-width: 760px) { .hero--slider .hero__grid { padding-bottom: 72px; } }
+ @media (max-width: 560px) {
++  .hero--slider .hero__grid { min-height: 430px; padding-block: 16px 54px; }
+   /* Phones: swipe for the next photo; the dots and the pause button stay */
+   .hslider__btn--step { display: none; }
+   .hslider__controls { right: 8px; bottom: 8px; }
