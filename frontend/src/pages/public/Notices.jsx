@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, Download, Eye, FileText, Loader2, MessageCircle, Printer, Search } from 'lucide-react';
+import { ArrowLeft, Download, Eye, FileText, Loader2, Printer, Search } from 'lucide-react';
 import { NOTICE_TAGS } from '../../config/constants';
 import { qs, useApi } from '../../lib/api';
 import { daysFrom, fmtDate, parse } from '../../lib/dates';
@@ -13,7 +13,7 @@ import FollowChannel from '../../components/FollowChannel';
 import NewsTabs from '../../components/NewsTabs';
 
 export default function Notices() {
-  const { whatsapp, channelUrl } = useOffice();
+  const { channelUrl } = useOffice();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [dq, setDq] = useState('');
@@ -51,7 +51,6 @@ export default function Notices() {
         eyebrow="DBA notifications"
         title="Notices & Circulars"
         lede="Numbered notifications issued by the Bar office."
-        aside={whatsapp ? <span className="badge badge--plain"><MessageCircle size={14} /> Bar office on WhatsApp: {whatsapp}</span> : undefined}
       />
       <NewsTabs />
       <section className="section--tight">

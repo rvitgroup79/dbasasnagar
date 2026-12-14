@@ -83,7 +83,6 @@ function Hero() {
         </div>
       </div>
       <HeroSlider slides={HERO_SLIDES} label="Photos of the advocates and the Judicial Courts Complex" />
-      <div className="hero__shade" />
     </section>
   );
 }

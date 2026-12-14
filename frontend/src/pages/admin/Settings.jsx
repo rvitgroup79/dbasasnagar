@@ -166,7 +166,7 @@ function SettingsForm({ s }) {
           </div>
           <div className="field"><label htmlFor="st-w">WhatsApp number</label>
             <input id="st-w" className="input" type="tel" inputMode="tel" autoComplete="off" placeholder="+91 98765 43210" {...input('whatsapp')} />
-            {errorFor('whatsapp') || <span className="field__hint">With the country code. Shown on the Notices page.</span>}
+            {errorFor('whatsapp') || <span className="field__hint">With the country code. Not shown on the website now.</span>}
           </div>
           <div className="field span-2"><label htmlFor="st-e">Email</label>
             <input id="st-e" className="input" type="email" inputMode="email" autoComplete="off" placeholder="office@example.com" {...input('email')} />
