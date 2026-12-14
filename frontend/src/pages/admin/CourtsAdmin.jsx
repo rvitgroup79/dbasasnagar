@@ -393,7 +393,7 @@ function LeaveTab({ q, page, setPage, officers, canEdit }) {
       setFrom(t);
       setTo('');
       setFieldErrors({});
-      toast('Leave posted on the website. Members can be told on WhatsApp from Send WhatsApp / Notice.');
+      toast('Leave posted on the website. Members can be emailed from Send Notice.');
       if (page === 1) q.reload(); else setPage(1); // latest dates are on page 1
     } catch (err) {
       const details = Array.isArray(err.details) ? err.details : [];

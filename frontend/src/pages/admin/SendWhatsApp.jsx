@@ -3,7 +3,7 @@ import { CheckCircle2, Info, Loader2, MessageCircle, Paperclip, Play, QrCode as 
 import { api, formData, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv } from '../../lib/format';
-import { parseMobiles } from '../../lib/mobiles';
+import { splitMobiles } from '../../lib/mobiles';
 import { PersonPhoto } from '../../components/PersonCard';
 import QrCode from '../../components/QrCode';
 import { AppHead, Async, Drawer, ErrorState, Loading, useConfirm, useToast } from '../../components/ui';
@@ -162,6 +162,93 @@ function MemberPicker({ chosen, onChange }) {
   );
 }
 
+/**
+ * Mobile numbers as tags: type one and press Enter, a space or a comma, or paste a whole list. `items`: the tags,
+ * { text, mobile } with mobile null for one that is not a mobile number (shown in red; click it to correct it).
+ * `draft`: what is typed in the box and not added yet; the page counts and sends it too, so it is never left out
+ * (it is not turned into a tag when the box loses focus: the box would grow and move the Send button under the click).
+ */
+function NumberPicker({ items, onChange, draft, onDraft, count, invalid }) {
+  const box = useRef(null);
+  const [note, setNote] = useState('');
+  const wrong = items.filter((i) => !i.mobile);
+
+  const add = (text, keep = items) => {
+    const next = [...keep];
+    let twice = 0;
+    for (const piece of splitMobiles(text)) {
+      if (piece.mobile && next.some((i) => i.mobile === piece.mobile)) twice += 1;
+      else next.push(piece);
+    }
+    onChange(next);
+    onDraft('');
+    setNote(twice ? `${numbersText(twice)} ${twice === 1 ? 'was' : 'were'} already in the list.` : '');
+  };
+  const edit = (i) => { // a tag back into the box, to correct it (what was typed there becomes a tag first)
+    add(draft, items.filter((_, k) => k !== i));
+    onDraft(items[i].text);
+    setNote('');
+    box.current?.focus();
+  };
+  const remove = (i) => { onChange(items.filter((_, k) => k !== i)); setNote(''); box.current?.focus(); };
+
+  const onKeyDown = (e) => {
+    if ((e.key === 'Enter' || e.key === ',' || e.key === ';') && draft.trim()) { e.preventDefault(); add(draft); }
+    else if (e.key === 'Enter') e.preventDefault();
+    else if (e.key === 'Backspace' && !draft && items.length) { e.preventDefault(); edit(items.length - 1); }
+  };
+  const onType = (value) => {
+    const pieces = splitMobiles(value);
+    // a comma or a new line, or a space after whole numbers: they become tags ("98765 " waits for the rest)
+    if (/[\n,;]/.test(value) || (/\s$/.test(value) && pieces.length && pieces.every((p) => p.mobile))) add(value);
+    else { onDraft(value); setNote(''); }
+  };
+  const onPaste = (e) => { // a list: every number in it becomes a tag at once
+    const text = e.clipboardData.getData('text');
+    if (!/[\n,;]/.test(text.trim()) && splitMobiles(text).length < 2) return; // one number: typed into the box as usual
+    e.preventDefault();
+    add(`${draft}\n${text}`);
+  };
+  const typed = splitMobiles(draft);
+  const typedWrong = typed.filter((p) => !p.mobile).map((p) => `“${p.text}”`);
+
+  return (
+    <div className="field span-2">
+      <div className="wa-numbers__head">
+        <label htmlFor="w-n" className="field__label">Mobile numbers</label>
+        {items.length > 0 && (
+          <span><b>{numbersText(count)}</b> <button type="button" className="link-btn" onClick={() => { onChange([]); onDraft(''); setNote(''); }}>Clear all</button></span>
+        )}
+      </div>
+      <div className={`wa-numbers${invalid ? ' is-invalid' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) box.current?.focus(); }}>
+        {items.map((it, i) => (it.mobile ? (
+          <span key={`${it.mobile}-${i}`} className="wa-number">
+            {prettyMobile(it.mobile)}
+            <button type="button" aria-label={`Remove ${prettyMobile(it.mobile)}`} onClick={() => remove(i)}><X /></button>
+          </span>
+        ) : (
+          <span key={`${it.text}-${i}`} className="wa-number wa-number--bad">
+            <button type="button" className="wa-number__fix" title="Not a 10-digit mobile number. Click to correct it." onClick={() => edit(i)}>{it.text}</button>
+            <button type="button" aria-label={`Remove ${it.text}`} onClick={() => remove(i)}><X /></button>
+          </span>
+        )))}
+        <input ref={box} id="w-n" className="wa-numbers__input" inputMode="tel" autoComplete="off" spellCheck={false}
+          value={draft} onChange={(e) => onType(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste}
+          placeholder={items.length ? 'Add another number' : 'Type a mobile number and press Enter'} aria-invalid={invalid || undefined} aria-describedby="w-n-note" />
+      </div>
+      <span id="w-n-note">
+        {wrong.length > 0 && <span className="field__error">{wrong.length === 1 ? 'The number in red is' : `${wrong.length} numbers in red are`} not a 10-digit mobile number. Click it to correct it, or × to remove it.</span>}
+        {count > MAX_NUMBERS && <span className="field__error">Use at most {MAX_NUMBERS} numbers for one message.</span>}
+        {typedWrong.length > 0 && (typed.length === 1
+          ? <span className="field__hint">Not a full 10-digit mobile number yet.</span>
+          : <span className="field__error">{typedWrong.join(', ')} {typedWrong.length === 1 ? 'is' : 'are'} not a 10-digit mobile number.</span>)}
+        {note && <span className="field__hint">{note}</span>}
+        <span className="field__hint">Press Enter or a space after each number, or paste a whole list (from Excel, or one on each line). +91 is added for you, and a number added twice gets the message once.</span>
+      </span>
+    </div>
+  );
+}
+
 /** The WhatsApp groups of the linked number, to tick the ones to send to. `chosen`: their ids. */
 function GroupPicker({ groups, ready, chosen, onChange }) {
   const toast = useToast();
@@ -220,7 +307,8 @@ function Composer({ ready, onSent }) {
   const [pick, setPick] = useState('all'); // of the members: a group of them, or 'selected'
   const [chosen, setChosen] = useState([]);
   const [groupIds, setGroupIds] = useState([]);
-  const [numbers, setNumbers] = useState(''); // as typed: one on each line, or with commas
+  const [numbers, setNumbers] = useState([]); // the mobile numbers added as tags (NumberPicker)
+  const [draft, setDraft] = useState(''); // a number typed and not added yet
   const [text, setText] = useState('');
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -229,7 +317,9 @@ function Composer({ ready, onSent }) {
   const audiences = meta.data?.audiences ?? [];
   const audience = audiences.find((a) => a.id === to);
   const chosenGroups = (groups.data?.items ?? []).filter((g) => groupIds.includes(g.id));
-  const { mobiles, wrong } = parseMobiles(numbers);
+  const typed = [...numbers, ...splitMobiles(draft)];
+  const mobiles = [...new Set(typed.filter((n) => n.mobile).map((n) => n.mobile))];
+  const wrong = typed.filter((n) => !n.mobile);
   const tooMany = mobiles.length > MAX_NUMBERS;
   const count = to === 'selected' ? chosen.length : to === 'groups' ? chosenGroups.length : to === 'number' ? mobiles.length : audience?.count ?? 0;
   const countText = to === 'groups' ? groupsText(count) : to === 'number' ? numbersText(count) : peopleText(count);
@@ -257,7 +347,8 @@ function Composer({ ready, onSent }) {
       setFile(null);
       setChosen([]);
       setGroupIds([]);
-      setNumbers('');
+      setNumbers([]);
+      setDraft('');
       onSent();
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
@@ -287,14 +378,7 @@ function Composer({ ready, onSent }) {
           )}
           {kind === 'groups' && <GroupPicker groups={groups} ready={ready} chosen={groupIds} onChange={setGroupIds} />}
           {to === 'number' && (
-            <div className="field span-2"><label htmlFor="w-n">Mobile numbers</label>
-              <textarea id="w-n" className="textarea mono wa-numbers" rows={4} inputMode="tel" value={numbers} onChange={(e) => setNumbers(e.target.value)} placeholder={'98765 43210\n98765 43211'} autoComplete="off" spellCheck={false} aria-invalid={numbersWrong || undefined} aria-describedby="w-n-note" />
-              <span id="w-n-note">
-                {wrong.length > 0 && <span className="field__error">Not a 10-digit mobile number: {wrong.slice(0, 5).join(', ')}{wrong.length > 5 ? ` and ${wrong.length - 5} more` : ''}</span>}
-                {tooMany && <span className="field__error">Use at most {MAX_NUMBERS} numbers for one message.</span>}
-                <span className="field__hint">{mobiles.length > 0 && <b>{numbersText(mobiles.length)}. </b>}Write one number on each line, or put commas between them. A number written twice gets the message once.</span>
-              </span>
-            </div>
+            <NumberPicker items={numbers} onChange={setNumbers} draft={draft} onDraft={setDraft} count={mobiles.length} invalid={numbers.some((n) => !n.mobile) || tooMany} />
           )}
           {to === 'selected' && <MemberPicker chosen={chosen} onChange={setChosen} />}
           <div className="field span-2">

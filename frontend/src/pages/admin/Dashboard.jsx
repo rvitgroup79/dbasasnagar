@@ -68,7 +68,7 @@ export default function Dashboard() {
           can('members.view') && ['/admin/members', UserPlus, approves ? 'Approve new members' : 'Members', m ? (approves ? `${mine} waiting for you` : `${waiting} in progress`) : 'Directory and dues'],
           s && s.awaitingVerification > 0 && ['/admin/subscriptions', CreditCard, 'Verify payments', `${s.awaitingVerification} waiting`],
           d.unreadMessages !== undefined && ['/admin/messages', Inbox, 'Contact messages', d.unreadMessages ? `${d.unreadMessages} new` : 'No new messages'],
-          can('notices.post') && ['/admin/announcements', Megaphone, 'Send a notice', 'Website, email, WhatsApp Channel'],
+          can('notices.post') && ['/admin/announcements', Megaphone, 'Send a notice', 'Website and email'],
           can('calendar.edit') && ['/admin/events', Newspaper, 'Post news / event', 'Shows on homepage'],
           can('calendar.edit') && ['/admin/gallery', ImagePlus, 'Upload photos', 'Add to an album'],
           can('accounts.view') && ['/admin/accounts', Wallet, can('accounts.manage') ? 'Upload accounts' : 'Income & expenses', 'Income / expenditure sheet'],

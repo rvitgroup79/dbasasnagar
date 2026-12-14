@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Link } from 'react-router';
 import { Building2, CheckCircle2, Clock, CreditCard, IndianRupee, Mail, MapPin, Megaphone, MessageCircle, Phone, Plug, RotateCcw, Save, UserPlus } from 'lucide-react';
 import { api, useApi } from '../../lib/api';
 import { channelLink } from '../../lib/channel';
@@ -195,7 +194,7 @@ function SettingsForm({ s }) {
       <section className="settings-section">
         <div className="settings-section__intro">
           <h3><span className="settings-section__icon"><Megaphone /></span> WhatsApp Channel</h3>
-          <p>The Association’s free, public channel. With the link saved, a “Follow our channel” button is shown on the website, in the e-Diary and in emails. Notices are posted by hand from <Link to="/admin/announcements">Send WhatsApp / Notice</Link>.</p>
+          <p>The Association’s free, public channel. With the link saved, a “Follow our channel” button is shown on the website, in the e-Diary and in emails.</p>
         </div>
         <div className="form-grid">
           <div className="field span-2"><label htmlFor="st-ch">Channel link</label>

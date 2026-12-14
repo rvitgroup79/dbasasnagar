@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Clock, FileText, Globe, Info, Mail, Megaphone, MessageCircle, Paperclip, Pencil, Send, Trash2, X } from 'lucide-react';
+import { Clock, FileText, Globe, Info, Mail, MessageCircle, Paperclip, Pencil, Send, Trash2, X } from 'lucide-react';
 import { api, formData, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { channelMessage } from '../../lib/channel';
 import { fmtDate, iso, today } from '../../lib/dates';
 import { NOTICE_TAGS } from '../../config/constants';
 import ChannelPost from '../../components/ChannelPost';
 import { AppHead, Async, Drawer, Loading, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
 
-// Where a notice can go: the website, email, and the Association's free WhatsApp Channel, which is posted
-// by hand (components/ChannelPost.jsx). Sending on WhatsApp through Meta's paid Business API is not used:
-// its option only shows when its keys are set on the server (`live`).
+// Where a notice can go: the website and email. Sending on WhatsApp through Meta's paid Business API is not
+// used: its option only shows when its keys are set on the server (`live`). The WhatsApp Channel option is
+// hidden here (asked 2026-12-14); a notice marked for the channel before still shows it when opened,
+// so it can be marked as posted (components/ChannelPost.jsx).
 
 const DRAFT_KEY = 'dba:notice-draft';
 const BLANK = { tag: 'General', title: '', body: '', date: '' };
@@ -80,13 +80,11 @@ export default function Announcements() {
   const [file, setFile] = useState(null);
   const [aud, setAud] = useState('all');
   const [web, setWeb] = useState(true);
-  const [channelPick, setChannelPick] = useState(null); // null: not touched — on once the channel's link is saved
   const [wa, setWa] = useState(false);
   const [email, setEmail] = useState(false); // off until chosen: it goes out at once, to every member
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState(null);
-  const [posting, setPosting] = useState(null); // the notice just published, to post on the channel
 
   useEffect(() => { if (!canWa) { setWa(false); setEmail(false); } }, [canWa]);
   useEffect(() => { if (tag === 'Resolution' && !canRes) set('tag')('General'); }, [tag, canRes]);
@@ -95,7 +93,6 @@ export default function Announcements() {
   const live = Boolean(meta.data?.whatsappLive);
   const channelUrl = meta.data?.channelUrl;
   const siteUrl = meta.data?.siteUrl ?? '';
-  const channel = canWa && (channelPick ?? Boolean(channelUrl));
   const mailReady = Boolean(meta.data?.emailReady);
   const { count = 0, emailCount = 0 } = audiences.find((a) => a.id === aud) ?? {};
   // A channel with nobody to send to in this group is left out: then the notice only goes on the website.
@@ -103,8 +100,8 @@ export default function Announcements() {
   const sendEmail = email && mailReady && emailCount > 0;
   const nobody = Boolean(meta.data) && (wa || email) && !sendWa && !sendEmail;
   const contact = wa && email ? 'a mobile number or an email address' : email ? 'an email address' : 'a mobile number';
-  const toText = listOf([sendWa && `WhatsApp to ${members(count)}`, sendEmail && `email to ${members(emailCount)}`, web && 'website notice board', channel && 'WhatsApp Channel (you post it in the next step)']);
-  const ready = title.trim() && body.trim() && (web || channel || sendWa || sendEmail);
+  const toText = listOf([sendWa && `WhatsApp to ${members(count)}`, sendEmail && `email to ${members(emailCount)}`, web && 'website notice board']);
+  const ready = title.trim() && body.trim() && (web || sendWa || sendEmail);
 
   const saveDraft = () => {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); toast('Draft saved on this device.'); } catch { toast.error('Could not save the draft in this browser.'); }
@@ -113,7 +110,7 @@ export default function Announcements() {
   const send = async () => {
     setBusy(true);
     try {
-      const fields = { tag, title: title.trim(), body: body.trim(), date: date || undefined, onWebsite: web, viaChannel: channel, viaWhatsApp: sendWa, viaEmail: sendEmail, audience: aud };
+      const fields = { tag, title: title.trim(), body: body.trim(), date: date || undefined, onWebsite: web, viaWhatsApp: sendWa, viaEmail: sendEmail, audience: aud };
       const res = await api.post('/notices', file ? formData({ ...fields, attachment: file }) : fields);
       const b = res.broadcast;
       const done = listOf([
@@ -122,7 +119,6 @@ export default function Announcements() {
         res.emailBroadcast && `being emailed to ${members(res.emailBroadcast.recipients)}`,
       ]);
       toast(`${res.no} ${done || 'saved'}.`);
-      if (res.channel) setPosting(res);
       setConfirm(false);
       setDraft(BLANK);
       setFile(null);
@@ -136,17 +132,10 @@ export default function Announcements() {
     }
   };
 
-  // The message as it will look on the channel; the number and links are made when it is published.
-  const [previewTitle, ...previewText] = channelMessage(
-    { tag, title: title || 'Notice title', body: body || 'The text of the notice…', date: date || iso(today()) },
-    { url: web ? 'dbasasnagar…/notices/…' : null, pdfUrl: file ? file.name : null },
-  ).split('\n');
-
   return (
     <>
-      <AppHead title="Send WhatsApp / Notice" sub="Compose once — publish on the website notice board, email members and post on the WhatsApp Channel." />
+      <AppHead title="Send Notice" sub="Compose once — publish on the website notice board and email members." />
 
-      <div className="composer">
         <div className="grid">
           <div className="card">
             <div className="card__head"><h3>New announcement</h3></div>
@@ -183,9 +172,6 @@ export default function Announcements() {
               <div className="field span-2">
                 <span className="field__label">Channels</span>
                 <label className="check"><input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> <Globe size={16} /> Publish on website notice board, and notify members who turned notifications on</label>
-                <label className="check" title={canWa ? undefined : 'Only the Secretary or President can post on the WhatsApp Channel.'}>
-                  <input type="checkbox" checked={channel} disabled={!canWa} onChange={(e) => setChannelPick(e.target.checked)} /> <Megaphone size={16} /> WhatsApp Channel{!canWa && ' — Secretary / President only'}
-                </label>
                 {live && (
                   <label className="check" title={canWa ? undefined : 'Only the Secretary or President can send WhatsApp messages.'}>
                     <input type="checkbox" checked={wa} disabled={!canWa} onChange={(e) => setWa(e.target.checked)} /> <MessageCircle size={16} /> WhatsApp to each member (WhatsApp Business API, paid)
@@ -196,14 +182,13 @@ export default function Announcements() {
                 </label>
               </div>
               {meta.error && <div className="note span-2"><Info /><span>Could not load member counts: {meta.error.message}</span></div>}
-              {channel && <div className="note note--info span-2"><Megaphone /><span>After you publish, the message is ready to copy: you paste it in the WhatsApp Channel yourself. The channel is <b>public</b>, so don’t post anything meant only for members.{meta.data && !channelUrl && <> The channel’s link is not saved yet{can('settings.edit') ? <>: add it in <Link to="/admin/settings">Site Settings</Link>.</> : '; the President can add it in Site Settings.'}</>}</span></div>}
               {sendWa && <div className="note note--info span-2"><Info /><span>WhatsApp sends use a pre-approved message template: the notice title and a link to the full notice on the website. Each message counts against the provider's plan — this one will use about <b>{count}</b> {count === 1 ? 'conversation' : 'conversations'}.</span></div>}
               {sendEmail && <div className="note note--info span-2"><Mail /><span>Each member gets their own email with the full notice{file ? ' and a link to the PDF' : ''}. It goes to <b>{members(emailCount)}</b> with an email address. The mail account’s daily sending limit applies.</span></div>}
             </div>
             <div className="drawer__foot" style={{ borderRadius: '0 0 var(--r-lg) var(--r-lg)' }}>
               <button className="btn" type="button" onClick={saveDraft}><Clock /> Save draft</button>
               <button className="btn btn--whatsapp" disabled={!ready || busy} onClick={() => setConfirm(true)}>
-                <Send /> {!sendWa && !sendEmail ? (channel ? (web ? 'Publish' : 'Prepare channel post') : 'Publish on website') : !meta.data || (sendWa && sendEmail && count !== emailCount) ? 'Send' : `Send to ${members(sendEmail ? emailCount : count)}`}
+                <Send /> {!sendWa && !sendEmail ? 'Publish on website' : !meta.data || (sendWa && sendEmail && count !== emailCount) ? 'Send' : `Send to ${members(sendEmail ? emailCount : count)}`}
               </button>
             </div>
           </div>
@@ -246,37 +231,12 @@ export default function Announcements() {
           </div>
         </div>
 
-        <div style={{ position: 'sticky', top: 84 }}>
-          <div className="field__label" style={{ textAlign: 'center', marginBottom: 12 }}>WhatsApp Channel preview</div>
-          <div className="phone">
-            <div className="phone__bar">
-              <span className="avatar">DBA</span>
-              <div><strong>DBA SAS Nagar</strong><span>Channel</span></div>
-            </div>
-            <div className="phone__body">
-              <div className="bubble">
-                <b>{previewTitle.replaceAll('*', '')}</b>{'\n'}{previewText.join('\n')}
-                <time>{new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</time>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {confirm && (
-        <Modal title={sendWa || sendEmail ? 'Send announcement?' : web ? 'Publish announcement?' : 'Prepare the channel post?'} subtitle={toText.charAt(0).toUpperCase() + toText.slice(1)} onClose={() => !busy && setConfirm(false)}
-          footer={<><button className="btn" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button><button className="btn btn--whatsapp" disabled={busy} onClick={send}><Send /> {sendWa || sendEmail ? (busy ? 'Sending…' : 'Send now') : busy ? 'Saving…' : web ? 'Publish now' : 'Continue'}</button></>}>
+        <Modal title={sendWa || sendEmail ? 'Send announcement?' : 'Publish announcement?'} subtitle={toText.charAt(0).toUpperCase() + toText.slice(1)} onClose={() => !busy && setConfirm(false)}
+          footer={<><button className="btn" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button><button className="btn btn--whatsapp" disabled={busy} onClick={send}><Send /> {sendWa || sendEmail ? (busy ? 'Sending…' : 'Send now') : busy ? 'Saving…' : 'Publish now'}</button></>}>
           <p style={{ margin: 0 }}><b>{title}</b></p>
           {file && <p className="muted" style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}><Paperclip size={14} /> {file.name}</p>}
           {(sendWa || sendEmail) && <p className="muted" style={{ fontSize: 'var(--fs-sm)', marginTop: 6 }}>Messages cannot be recalled once sent.</p>}
-        </Modal>
-      )}
-
-      {posting && (
-        <Modal title="Post it on the WhatsApp Channel" subtitle={`${posting.no} — ${posting.title}`} onClose={() => setPosting(null)}
-          footer={<button className="btn" onClick={() => setPosting(null)}>{posting.channel?.posted ? 'Close' : 'Do it later'}</button>}>
-          <ChannelPost n={posting} channelUrl={channelUrl} siteUrl={siteUrl}
-            onChanged={(c) => { if (c.channel) setPosting((p) => ({ ...p, ...c })); else setPosting(null); list.reload(); }} />
         </Modal>
       )}
 
@@ -377,7 +337,7 @@ function NoticeDrawer({ id, audiences, live, mailReady, channelUrl, siteUrl, can
               {locked && <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Only the Secretary or President can edit or delete resolutions.</p>}
             </div>
 
-            {(canWa || n.channel) && (
+            {n.channel && ( /* only a notice marked for the WhatsApp Channel before the option was hidden */
               <div className="card card__pad">
                 <div className="field__label" style={{ marginBottom: 12 }}>WhatsApp Channel{n.channel && !n.channel.posted && <> <span className="badge badge--warn" style={{ marginLeft: 6 }}>Waiting to be posted</span></>}</div>
                 {canWa

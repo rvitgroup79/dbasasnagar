@@ -61,7 +61,7 @@ const NAV = {
         label: 'Members',
         items: [
           { to: '/admin/members', label: 'Members', icon: Users, pill: 'queue', perm: 'members.view' },
-          { to: '/admin/announcements', label: 'Send WhatsApp / Notice', icon: Megaphone, perm: 'notices.post' },
+          { to: '/admin/announcements', label: 'Send Notice', icon: Megaphone, perm: 'notices.post' },
           { to: '/admin/subscriptions', label: 'Subscription Fees', icon: CreditCard, perm: ['subscriptions.view', 'subscriptions.record'] },
           { to: '/admin/whatsapp', label: 'Send to WhatsApp', icon: MessageCircle, perm: 'whatsapp.send' },
         ],

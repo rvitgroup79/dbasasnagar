@@ -146,7 +146,7 @@ export default function Sitemap() {
                     <li><Node to="/admin/members" icon={Users} label="Members" desc="Approve, edit, dues" />
                       <ul><li><Node to="/admin/members/m3" icon={User} label="Member record" /></li></ul>
                     </li>
-                    <li><Node to="/admin/announcements" icon={Megaphone} label="Send WhatsApp / Notice" /></li>
+                    <li><Node to="/admin/announcements" icon={Megaphone} label="Send Notice" /></li>
                     <li><Node to="/admin/subscriptions" icon={CreditCard} label="Subscription Fees" /></li>
                     <li><Node to="/admin/content" icon={PanelsTopLeft} label="Website Content" desc="Office bearers, President, news strip" /></li>
                     <li><Node to="/admin/events" icon={Newspaper} label="News & Events" /></li>

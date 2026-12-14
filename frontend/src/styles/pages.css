@@ -964,7 +964,35 @@
 .wa-found button:disabled { opacity: 0.55; cursor: not-allowed; }
 .wa-found b, .wa-found .mono { display: block; }
 .wa-found .mono { font-size: var(--fs-xs); color: var(--muted); }
-.wa-numbers { min-height: 0; }
+/* Mobile numbers as tags (SendWhatsApp.jsx NumberPicker): looks like an input; the numbers sit inside it */
+.wa-numbers__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.wa-numbers__head > span { font-size: var(--fs-sm); color: var(--ink-2); }
+.wa-numbers__head .link-btn { margin-left: 10px; font-size: var(--fs-sm); }
+.wa-numbers {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; max-height: 232px; overflow-y: auto;
+  padding: 6px 8px; background: var(--white); border: 1px solid var(--line-2); border-radius: var(--r); cursor: text;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.wa-numbers:hover { border-color: var(--stone-2); }
+.wa-numbers:focus-within { border-color: var(--glass); box-shadow: 0 0 0 3px rgba(62, 103, 136, 0.16); }
+.wa-numbers.is-invalid { border-color: var(--bad); }
+.wa-numbers.is-invalid:focus-within { box-shadow: 0 0 0 3px rgba(162, 59, 44, 0.16); }
+.wa-number {
+  display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 3px 0 11px; border-radius: 999px;
+  background: var(--paper-2); border: 1px solid var(--line); font-family: var(--mono); font-size: var(--fs-sm); color: var(--ink); white-space: nowrap;
+}
+.wa-number > button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.wa-number > button:hover, .wa-number > button:focus-visible { background: rgba(0, 0, 0, 0.07); color: var(--ink); }
+.wa-number > button svg { width: 14px; height: 14px; }
+.wa-number--bad { background: var(--bad-100); border-color: rgba(162, 59, 44, 0.35); color: var(--bad); }
+.wa-number--bad > .wa-number__fix { width: auto; height: auto; border-radius: 0; font: inherit; color: inherit; text-decoration: underline dotted; }
+.wa-number--bad > .wa-number__fix:hover { background: none; color: inherit; }
+.wa-number--bad > button { color: var(--bad); }
+.wa-numbers__input {
+  flex: 1 1 200px; min-width: 0; height: 30px; padding: 0 4px; border: 0; outline: none; background: none;
+  font-family: var(--mono); font-size: var(--fs-base); color: var(--ink);
+}
+.wa-numbers__input::placeholder { font-family: var(--sans); color: var(--faint); }
 #w-n-note > span { display: block; }
 .wa-groups__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wa-found--list { max-height: 340px; overflow-y: auto; margin-top: 0; }

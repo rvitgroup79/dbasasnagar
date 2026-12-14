@@ -80,7 +80,7 @@ frontend/
 - **Text size** buttons (A− A A+ A++) on every page; the choice is remembered.
 - On phones: a labelled **Menu** button (grouped by section) and a fixed bottom bar (Home, e-Diary, Directory, Notices, Menu); directory filters fold behind a “Show filters” button.
 - Members' area uses everyday words: Home, My Cases, My Calendar, Update next date, Subscription, My Profile, Help.
-- Admin sidebar labels match page titles (e.g. “Send WhatsApp / Notice”, “Income & Expenses”).
+- Admin sidebar labels match page titles (e.g. “Send Notice”, “Income & Expenses”).
 - A **Help** page with numbered steps for every common task.
 
 ## Client brief features (meeting notes)
@@ -91,7 +91,7 @@ frontend/
 - **Registration and approval** — the member registers and chooses a plan → the Secretary approves → the member pays by UPI QR code and uploads the receipt → the Treasurer verifies the payment → the President (Super admin) gives final approval. The member has a reference number (`REF/0001`) until then; the Bar member ID (`BAM/0001`) is given with the final approval. The President, the Secretary and the Bar office are emailed about each new registration (office address: Admin → Site Settings → New registrations). The member gets an email at every step, follows it on a private page (`/registration/…`), and can sign in only after the final approval. Officers work from `/admin/members`; the buttons of each step are also on the member’s own page.
 - **Roles** — President (Super admin), Secretary (approvals, judges' leave, resolutions, view accounts), Treasurer (verifies new members’ payments, accounts, Excel upload, e-tickets), Office staff (`/admin/users`).
 - **Judges on leave** — posted by the Secretary in `/admin/courts`, shown on `/judges`.
-- **Resolutions** — a notice type (`/notices?tag=Resolution`) and a type in Send WhatsApp / Notice.
+- **Resolutions** — a notice type (`/notices?tag=Resolution`) and a type in Send Notice.
 - **Renewing an expired membership** (`/online-payment`, no sign-in) — an existing member searches with their enrolment number, Bar member ID or mobile number, sees their membership and previous subscriptions, selects the months to pay for (the months due and up to 12 months ahead), pays by UPI QR code or bank transfer, and sends the reference number with the receipt → the Treasurer confirms (the membership is renewed) or rejects it with a reason, in `/admin/subscriptions`. The member is emailed each time. The page is public, so the mobile number and email are partly hidden.
 - **UPI QR code** on Subscription, when the membership has expired or dues are pending (sample UPI ID `site.upi` in `src/config/site.js`).
 - **E-Tickets** (`/admin/etickets`) — ticket stock (total, given, sold, left) and tickets sold per day, month, amount. Only the President creates tickets. They choose which Treasurer gets them, and can take unsold ones back. Each Treasurer’s account has its own stock: a Treasurer sees and sells only their own, and office staff choose whose tickets were sold. Ticket types and prices are samples.
@@ -109,7 +109,7 @@ frontend/
 - **reCAPTCHA v3** (no tick box) protects sign-in, registration, the contact form and the renewal search. It is **off until both keys are set**: register the domain at google.com/recaptcha/admin (type “Score based (v3)”; v2 keys don't work), put the site key in `frontend/.env` as `VITE_RECAPTCHA_V3_SITE_KEY` and the secret key in `backend/.env` as `RECAPTCHA_V3_SECRET`, then rebuild the frontend and restart the API.
 - **Forms / notice PDFs** all point to one placeholder PDF.
 - **Payment gateway** is not chosen yet; the screens work with any of them.
-- **WhatsApp Channel**: create the channel in WhatsApp, then save its link in **Admin → Site Settings**. Notices are posted there by hand from Send WhatsApp / Notice (copy, paste, mark as posted); no paid WhatsApp API is used.
+- **WhatsApp Channel**: create the channel in WhatsApp, then save its link in **Admin → Site Settings** for the “Follow our channel” button. The option to post a notice on the channel is hidden in Send Notice (since 14 Dec 2026); a notice marked for the channel before still shows the copy-and-paste steps when opened. No paid WhatsApp API is used.
 
 ## Photo credits
 
