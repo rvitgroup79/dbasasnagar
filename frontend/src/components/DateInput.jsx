@@ -46,6 +46,33 @@ const addMonths = (s, n) => {
 };
 const clamp = (s, min, max) => (s < min ? min : s > max ? max : s);
 
+const POP_WIDTH = 312; // .datepop's width in components.css
+const EDGE = 8; // the calendar keeps this far from the edge that would cut it off
+
+/**
+ * How far to move the calendar from the field's left edge (px; usually 0, or less than 0 to move it left),
+ * so that it is not cut off by the drawer, dialog or window it is in. In a drawer it would otherwise stick
+ * out on the right: the drawer then scrolls sideways and the whole form moves left.
+ */
+function popShift(wrap) {
+  const at = wrap.getBoundingClientRect();
+  let lo = 0;
+  let hi = document.documentElement.clientWidth;
+  for (let el = wrap.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (getComputedStyle(el).overflowX !== 'visible') { // the nearest box that scrolls or clips: its inside edges
+      const r = el.getBoundingClientRect();
+      lo = Math.max(lo, r.left + el.clientLeft);
+      hi = Math.min(hi, r.left + el.clientLeft + el.clientWidth);
+      break;
+    }
+  }
+  const width = Math.min(POP_WIDTH, window.innerWidth - 32); // as max-width in the CSS
+  let x = 0;
+  if (at.left + width > hi - EDGE) x = hi - EDGE - width - at.left;
+  if (at.left + x < lo + EDGE) x = lo + EDGE - at.left;
+  return Math.round(x);
+}
+
 /** The 42 days (6 weeks, Monday first) shown for a month. */
 function monthDays(y, m) {
   const lead = (new Date(y, m, 1).getDay() + 6) % 7;
@@ -62,6 +89,7 @@ export default function DateInput({
   const [text, setText] = useState(() => toText(controlled ? value : defaultValue));
   const [open, setOpen] = useState(false);
   const [focusDay, setFocusDay] = useState(null); // the day the keyboard is on, while open
+  const [shift, setShift] = useState(0); // popShift, worked out when the calendar opens
   const wrap = useRef(null);
   const field = useRef(null);
   const toggle = useRef(null);
@@ -102,6 +130,7 @@ export default function DateInput({
   const openCalendar = (intoCalendar = true) => {
     moveFocus.current = intoCalendar;
     setFocusDay(clamp(ISO_RE.test(current) ? current : iso(today()), lo, hi));
+    setShift(wrap.current ? popShift(wrap.current) : 0);
     setOpen(true);
   };
   const close = (refocus) => {
@@ -195,7 +224,7 @@ export default function DateInput({
       ><Calendar /></button>
 
       {open && (
-        <div className="datepop" ref={pop} role="dialog" aria-label="Choose a date">
+        <div className="datepop" ref={pop} role="dialog" aria-label="Choose a date" style={shift ? { left: shift } : undefined}>
           <div className="datepop__head">
             <button type="button" className="datepop__nav" aria-label="Previous month" disabled={iso(new Date(y, m, 0)) < lo} onClick={() => goMonth(y, m - 1)}><ChevronLeft /></button>
             <select className="select select--sm" aria-label="Month" value={m} onChange={(e) => goMonth(y, Number(e.target.value))}>

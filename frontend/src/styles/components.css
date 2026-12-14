@@ -135,6 +135,7 @@
 .datefield__toggle:focus-visible { outline: 2px solid var(--glass); outline-offset: 1px; }
 .datefield__toggle svg { width: 18px; height: 18px; }
 .datepop {
+  /* the width is also in DateInput.jsx (POP_WIDTH), which moves the calendar left when it would be cut off */
   position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: 312px; max-width: calc(100vw - 32px);
   padding: 12px; background: var(--white); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-3);
 }
