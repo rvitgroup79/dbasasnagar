@@ -1,9 +1,11 @@
 // A new member's registration, step by step (backend services/registration.js decides and moves it on).
 
-const SECRETARY = { id: 'secretary', status: 'PENDING', title: 'Secretary’s approval', short: 'Secretary' };
-const PRESIDENT = { id: 'president', status: 'RECOMMENDED', title: 'President’s approval', short: 'President' };
-const PAYMENT = { id: 'payment', status: 'AWAITING_PAYMENT', title: 'Membership fee', short: 'Payment' };
-const TREASURER = { id: 'treasurer', status: 'PAYMENT_SUBMITTED', title: 'Payment verified by the Treasurer', short: 'Treasurer' };
+const SECRETARY = { id: 'secretary', status: 'PENDING', title: 'Secretary’s approval', short: 'Secretary', publicTitle: 'Under review' };
+const PRESIDENT = { id: 'president', status: 'RECOMMENDED', title: 'President’s approval', short: 'President', publicTitle: 'Final approval' };
+const PAYMENT = { id: 'payment', status: 'AWAITING_PAYMENT', title: 'Membership fee', short: 'Payment', publicTitle: 'Membership fee' };
+const TREASURER = { id: 'treasurer', status: 'PAYMENT_SUBMITTED', title: 'Payment verified by the Treasurer', short: 'Treasurer', publicTitle: 'Payment verified' };
+
+// publicTitle: on the member's own registration page, which names no office bearer.
 
 /** The steps in order. `status`: the MemberStatus while a registration is AT this step. */
 export const REGISTRATION_STEPS = [SECRETARY, PRESIDENT, PAYMENT, TREASURER];

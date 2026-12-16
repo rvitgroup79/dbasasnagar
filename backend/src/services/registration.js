@@ -149,7 +149,7 @@ export async function approveAsSecretary(req, user) {
   await move(prisma, user.id, 'PENDING', { status: 'RECOMMENDED', recommendedById: req.user.id, recommendedAt: new Date() });
   await logActivity(req, { module: 'Members', action: 'Secretary’s approval', detail: `${label(user)} — sent to the President` });
   tell(req, user, ['PRESIDENT', 'TREASURER'], 'Registration approved by the Secretary', 'is waiting for the President’s approval.');
-  return emailMember(req, user.id);
+  return { member: await load(user.id), email: null }; // the member is not emailed at this step: the next email is how to pay
 }
 
 /** Step 2 — the President approves: the fee is fixed and the member is emailed how to pay. */
@@ -314,7 +314,7 @@ async function emailFor(u) {
   };
   switch (u.status) {
     case 'PENDING': return emails.welcomeEmail(m);
-    case 'RECOMMENDED': return emails.secretaryApprovedEmail(m);
+    case 'RECOMMENDED': return emails.welcomeEmail(m); // still under review, for the member
     case 'AWAITING_PAYMENT':
       if (last?.status === 'FAILED') return emails.paymentRejectedEmail({ ...m, reason: last.note });
       return emails.paymentEmail({ ...m, upi: await upiForPayment().then((upi) => ({ ...upi, link: paymentLink(u, upi) })) });

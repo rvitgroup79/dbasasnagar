@@ -1533,15 +1533,6 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .fees__card > .register-form { margin-top: 26px; padding-top: 26px; border-top: 1px solid var(--line); }
 .fees__signin { text-align: center; }
 #register { scroll-margin-top: 90px; }
-.payinfo__aside > .fees__next { margin: 0 0 18px; font-size: 1.3rem; }
-/* The steps: numbers joined by a line. */
-.fees__steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
-.fees__steps li { counter-increment: step; position: relative; min-height: 30px; padding: 3px 0 20px 44px; }
-.fees__steps li:last-child { padding-bottom: 0; }
-.fees__steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--sandstone-100); color: var(--sandstone-700); font-weight: 600; font-size: var(--fs-sm); }
-.fees__steps li:not(:last-child)::after { content: ''; position: absolute; left: 14px; top: 35px; bottom: 5px; width: 2px; background: var(--sandstone-100); }
-.fees__steps strong { display: block; margin-bottom: 2px; }
-.fees__steps span { display: block; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; }
 .payinfo__aside > .payinfo__more { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
 @media (max-width: 640px) {
   .fees__card { padding: 22px 16px; }

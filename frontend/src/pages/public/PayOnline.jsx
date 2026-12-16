@@ -57,7 +57,7 @@ export function MembershipFees() {
         lede="New members register here. We email you how to pay the membership fee once the Secretary and the President have approved your registration."
       />
       <section className="section--tight">
-        <div className="wrap payinfo fees">
+        <div className="wrap fees">
           {user ? (
             <div className="card fees__card">
               <h2>You are signed in</h2>
@@ -78,17 +78,6 @@ export function MembershipFees() {
               <p className="payinfo__more fees__signin">Already registered? <Link to="/login">Sign in</Link></p>
             </div>
           )}
-
-          <aside className="card payinfo__aside">
-            <h2 className="fees__next">What happens next</h2>
-            <ol className="fees__steps">
-              <li><strong>Secretary’s approval</strong><span>You get a reference number by email. The Secretary checks your registration.</span></li>
-              <li><strong>President’s approval</strong><span>The President approves it, and we email you how to pay.</span></li>
-              <li><strong>Pay the membership fee</strong><span>The email has a UPI QR code. Pay with any UPI app, then upload the payment receipt.</span></li>
-              <li><strong>Treasurer confirms the payment</strong><span>You get your BAR ID and your BAR membership form, and you can sign in to the Advocate e-Diary. If something is wrong with the payment, we email you the reason and you can send it again.</span></li>
-            </ol>
-            <p className="payinfo__more">Already a member? If your membership has expired, <Link to="/online-payment">renew it online</Link>. If not, there is nothing to pay now.</p>
-          </aside>
         </div>
       </section>
     </>

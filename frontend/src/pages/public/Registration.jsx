@@ -17,9 +17,10 @@ import UpiQr from '../../components/UpiQr';
 /** The Bar office's reason, ending in one full stop. */
 const sentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
+/** The member sees the Secretary's and the President's approvals as one step, "Under review". */
 function Steps({ reg }) {
-  const own = stepsFor(reg);
-  const at = stepIndex(reg.status, own);
+  const own = stepsFor(reg).filter((s) => s.status !== 'RECOMMENDED');
+  const at = stepIndex(reg.status === 'RECOMMENDED' ? 'PENDING' : reg.status, own);
   const steps = [{ id: 'registered', title: 'Registered' }, ...own];
   return (
     <ol className="regsteps" aria-label="Registration steps">
@@ -28,7 +29,7 @@ function Steps({ reg }) {
         return (
           <li key={s.id} className={`is-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
             <span className="regsteps__dot" aria-hidden="true">{state === 'done' ? <Check /> : i + 1}</span>
-            <span>{s.title}</span>
+            <span>{s.publicTitle ?? s.title}</span>
           </li>
         );
       })}
@@ -57,7 +58,7 @@ function PayCard({ token, reg, onSent }) {
     setBusy(true);
     try {
       const next = await api.post(`/registration/${token}/payment`, formData({ slip: file, utr: ref }));
-      toast('Payment receipt sent. The Treasurer will verify it.');
+      toast('Payment receipt sent. We will verify it.');
       onSent(next);
     } catch (err) {
       const details = Array.isArray(err.details) ? err.details.filter((d) => ['slip', 'utr'].includes(d?.field)) : [];
@@ -94,7 +95,7 @@ function PayCard({ token, reg, onSent }) {
             <label htmlFor="rp-utr">UTR / UPI reference no. (optional)</label>
             <input id="rp-utr" className="input mono" value={utr} maxLength={40} autoComplete="off" placeholder="12-digit number in your UPI app" aria-invalid={errors.utr ? true : undefined}
               onChange={(e) => { setUtr(e.target.value); setErrors((x) => ({ ...x, utr: undefined })); }} />
-            {errors.utr ? <span className="field__error">{errors.utr}</span> : <span className="field__hint">Helps the Treasurer find your payment faster.</span>}
+            {errors.utr ? <span className="field__error">{errors.utr}</span> : <span className="field__hint">Helps us find your payment faster.</span>}
           </div>
           {error && <div className="note" role="alert"><Info /><span>{error}</span></div>}
           <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={busy}><Send /> {busy ? 'Sending…' : 'Submit payment receipt'}</button>
@@ -109,10 +110,10 @@ function StatusCard({ reg }) {
   const { phone, phoneHref } = useOffice();
   const paid = reg.payment && `${inr(reg.payment.amount)}${reg.payment.reference ? ` · UTR ${reg.payment.reference}` : ''}`;
   const [Icon, title, text] = {
-    PENDING: [Hourglass, 'Waiting for the Secretary’s approval', `There is nothing to pay or do yet. After the Secretary and the President approve your registration, we will email ${reg.email} how to pay the membership fee.`],
-    RECOMMENDED: [Hourglass, 'Waiting for the President’s approval', `The Secretary has approved your registration. There is nothing to pay or do yet: once the President approves it, we will email ${reg.email} how to pay the membership fee.`],
-    PAYMENT_SUBMITTED: [Hourglass, 'Payment submitted, pending verification', `We have your receipt (${paid}). The Treasurer will check it, and we will email you the result.`],
-    PAYMENT_VERIFIED: [CircleCheck, 'Payment verified', `The Treasurer has verified your payment${reg.payment?.receiptNo ? ` (receipt ${reg.payment.receiptNo})` : ''}. Your registration is now with the President for the final approval.`],
+    PENDING: [Hourglass, 'Your registration is under review', `There is nothing to pay or do yet. Once your registration is approved, we will email ${reg.email} how to pay the membership fee.`],
+    RECOMMENDED: [Hourglass, 'Your registration is under review', `There is nothing to pay or do yet. Once your registration is approved, we will email ${reg.email} how to pay the membership fee.`],
+    PAYMENT_SUBMITTED: [Hourglass, 'Payment submitted, pending verification', `We have your receipt (${paid}). We will check it and email you the result.`],
+    PAYMENT_VERIFIED: [CircleCheck, 'Payment verified', `Your payment is verified${reg.payment?.receiptNo ? ` (receipt ${reg.payment.receiptNo})` : ''}. Your registration is now waiting for the final approval.`],
     APPROVED: [CircleCheck, 'Your membership is confirmed', `Your registration is approved and your payment is verified${reg.barMemberId ? `. Your BAR ID is ${reg.barMemberId}` : ''}. Your account is active: sign in with your BAR ID, enrolment number or mobile number, and the password you chose. Your BAR membership form is in My Profile.`],
     REJECTED: [Info, 'Your registration was not approved', `${reg.rejectionReason ? `Reason: ${sentence(reg.rejectionReason)} ` : ''}Please contact the Bar office if you have questions.`],
     AWAITING_PAYMENT: [Hourglass, 'Membership fee', 'We will email you how to pay the membership fee.'], // not asked to pay yet (no fee set)
