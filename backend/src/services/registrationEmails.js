@@ -1,12 +1,13 @@
 // Emails to a new member, one for each step of the registration workflow (services/registration.js):
-//   welcomeEmail            registered, under review (no office bearer is named in emails to the member)
+//   welcomeEmail            registered: sign in as an applicant and fill in the membership form
+//   formReceivedEmail       membership form submitted, under review (no office bearer is named in emails to the member)
 //   paymentEmail            President approved: how to pay, with the fee and the UPI QR code
 //   slipReceivedEmail       payment slip received, waiting for the Treasurer
 //   paymentRejectedEmail    Treasurer rejected the payment: the reason, and how to send it again
 //   confirmationEmail       Treasurer confirmed the payment: the account is active
 //   rejectedEmail           the registration was rejected, with the reason
 //   paymentVerifiedEmail    only those who paid before the President's approval (the old order): waiting for the President
-// and one to the President, the Secretary and the Bar office: newRegistrationEmail, when someone registers.
+// and one to the President, the Secretary and the Bar office: newRegistrationEmail, when the membership form is submitted.
 // Each takes { name, memberId, referenceNo, enrolmentNo, url, office, plan, fee, presidentApproved, … } and returns { subject, text, html, attachments? }.
 // url is the member's own registration page (status, payment, slip upload).
 import QRCode from 'qrcode';
@@ -75,17 +76,48 @@ export const ids = ({ memberId, referenceNo, enrolmentNo }) => [memberId || !ref
 const feeRows = ({ plan, fee }) => [['Membership plan', plan], ['Total payment', rupees(fee)]];
 const statusLink = (url) => ({ href: url, label: 'See your registration' });
 
+/** Registered: how to sign in as an applicant and fill the membership form. loginUrl: the Applicant login page. */
 export function welcomeEmail(m) {
   return build({
     ...m,
-    subject: 'Welcome — your registration is under review',
-    preheader: `Your ${m.memberId ? `BAR ID is ${m.memberId}` : `reference number is ${m.referenceNo}`}. Your registration is under review.`,
+    subject: 'Welcome — please sign in and fill in your membership form',
+    preheader: `Your reference number is ${m.referenceNo}. Sign in with it and your password to fill in the membership form.`,
     heading: 'Welcome to the District Bar Association',
     intro: [
-      `Thank you for registering with the ${ORG}. We have received your details and your enrolment certificate.`,
-      'Your registration is now under review by the Bar office. Please wait for it: there is nothing to pay or do yet.',
+      `Thank you for registering with the ${ORG}. We have received your online membership request.`,
+      'Your membership is under review by the Executive Body of the Bar Association, SAS Nagar, Mohali.',
+      'You can check the status by logging in or using the link below.',
     ],
-    rows: [...ids(m), ...(m.plan ? feeRows(m) : []), ['Status', 'Under review']],
+    rows: [
+      ...ids(m),
+      ['Sign in with', 'Your reference number, email or mobile number'],
+      ['Password', 'The password you chose when registering'],
+      ['Status', 'Membership form to be filled in'],
+    ],
+    steps: [
+      `Log in with Applicant login (${m.loginUrl}) using your reference number and password, or open the link below.`,
+      'Fill in the membership form and upload your photo, Aadhaar card, law degree, enrolment certificate and Certificate of Practice (COP). Each document: PDF, JPG or PNG, up to 5 MB.',
+      'Accept the undertaking, check your form with View form, then submit it.',
+      'Once your registration is approved, we email you how to pay the membership fee.',
+    ],
+    cta: { href: m.url, label: 'Check status and fill in the form' },
+    callout: { title: 'Keep this email.', text: 'You need your reference number to sign in. The Bar office never asks for your password.' },
+  });
+}
+
+/** The membership form is submitted: under review (also while the President's approval is pending). */
+export function formReceivedEmail(m) {
+  return build({
+    ...m,
+    subject: 'Membership form received — your registration is under review',
+    preheader: `Reference number ${m.referenceNo}. Your registration is under review.`,
+    heading: 'We have received your membership form',
+    intro: [
+      'Thank you. We have received your membership form, photo and documents.',
+      'Your membership is under review by the Executive Body of the Bar Association, SAS Nagar, Mohali. There is nothing to pay or do yet.',
+      'You can check the status by logging in or using the link below.',
+    ],
+    rows: [...ids(m), ['Status', 'Under review']], // no fee yet: it comes with the payment email
     steps: [
       'The Bar office reviews and approves your registration.',
       'We email you how to pay the membership fee, and you upload the payment receipt.',
@@ -104,14 +136,14 @@ export function newRegistrationEmail({ enrolmentYear, mobile, email, chamber, ph
     subject: `New registration: ${who} (${m.enrolmentNo})`,
     preheader: `${m.referenceNo} is waiting for the Secretary’s approval.`,
     heading: 'New member registration',
-    intro: [`${who} has registered as a member on the website. The registration is waiting for the Secretary’s approval.`],
+    intro: [`${who} has submitted the membership form on the website, with the photo and documents. The registration is waiting for the Secretary’s approval.`],
     rows: [
       ['Name', who], ...ids(m), ['Year of enrolment', enrolmentYear],
       ['Mobile', mobile], ['Email', email], ...(chamber ? [['Chamber', chamber]] : []), ...(m.plan ? [['Membership fee', `${rupees(m.fee)} (${m.plan})`]] : []),
-      ['Uploaded', photo ? 'Enrolment certificate and photo' : 'Enrolment certificate'],
+      ['Uploaded', 'Photo, Aadhaar card, law degree, enrolment certificate, COP'],
     ],
     cta: { href: m.url, label: 'Open the registration' },
-    outro: ['Sign in to the admin panel to see the certificate and approve or reject the registration.'],
+    outro: ['Sign in to the admin panel to check the details and the documents, then approve or reject the registration.'],
     why: 'You are receiving this email because new registrations on the website are sent to the President, the Secretary and the address in Admin → Site Settings.',
   });
 }

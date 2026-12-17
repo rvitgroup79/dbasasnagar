@@ -160,7 +160,7 @@ export function RegistrationDecision({ p, onDone }) {
   const [receiving, setReceiving] = useState(false);
   const canReceive = p.stage === 'payment' && Boolean(p.registration?.fee) && canReceivePayment(can); // no fee yet: the payment email fixes it
   // The Secretary can close a registration at the first step, then the President until the payment is sent (backend rejectPermission).
-  const canReject = ['secretary', 'president', 'payment'].includes(p.stage) && can(p.stage === 'president' || p.approvedAt ? 'members.approve' : 'members.recommend');
+  const canReject = ['form', 'secretary', 'president', 'payment'].includes(p.stage) && can(p.stage === 'president' || p.approvedAt ? 'members.approve' : 'members.recommend');
 
   const run = async (request, done) => {
     setBusy(true);
@@ -179,7 +179,7 @@ export function RegistrationDecision({ p, onDone }) {
   const approveAsSecretary = async () => {
     if (!(await confirm({
       title: `Approve ${adv(p.name)}?`,
-      message: 'The registration then goes to the President for approval. We email the applicant.',
+      message: 'The registration then goes to the President for approval.',
       confirmLabel: 'Approve',
     }))) return;
     run(() => api.post(`/admin/members/${p.id}/recommend`), `${adv(p.name)} approved. Sent to the President.`);
@@ -213,6 +213,7 @@ export function RegistrationDecision({ p, onDone }) {
 export const openSlip = (paymentId) => openFile(`/admin/subscriptions/payments/${paymentId}/slip`);
 
 const STAGE_BADGE = {
+  form: ['ink', 'Membership Form Pending', 'Waiting for the applicant to submit the form'],
   secretary: ['warn', 'Secretary Approval Pending', 'Waiting for the Secretary'],
   president: ['info', 'President Approval Pending', 'Waiting for the President'],
   payment: ['ink', 'Payment Pending', 'Waiting for the member'],
@@ -265,9 +266,9 @@ function ApprovalQueue({ onChange }) {
                   <td data-label=""><div className="member-cell"><PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" /><span><Link to={`/admin/members/${p.id}`} className="row-link">{adv(p.name)}</Link><span className="sub mono">{[p.enrolment, p.barMemberId ?? p.referenceNo].filter(Boolean).join(' · ')}</span><span className="sub">{p.phone}</span>{p.email && <span className="sub">{p.email}</span>}</span></div></td>
                   <td data-label="Registered">
                     {day(p.submitted)}
-                    <span className="sub">{p.hasDocument
-                      ? <button type="button" className="row-link file-link" onClick={() => view(() => openFile(`/admin/members/${p.id}/document`))}><FileText size={14} /> Certificate</button>
-                      : 'No certificate uploaded'}</span>
+                    <span className="sub">{p.stage === 'form' ? 'Form not submitted yet' : (
+                      <Link to={`/admin/members/${p.id}`} className="row-link file-link"><FileText size={14} /> Documents ({p.documents.filter((d) => d.uploaded).length} of {p.documents.length})</Link>
+                    )}</span>
                   </td>
                   <td data-label="Fee and payment">
                     {plan ? <>{planLabel(plan)}<span className="sub"><span className="mono">{inr(p.registration.fee ?? plan.amount)}</span>{parts.length > 0 && <><br />{inr(parts[0][1])} fee + {inr(parts[1][1])} deposit</>}</span></> : <span className="muted">No fee saved</span>}

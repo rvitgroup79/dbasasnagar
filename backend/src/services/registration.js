@@ -17,11 +17,13 @@
 // notification (push.js): a new registration → President, Secretary; the Secretary's approval →
 // President, Treasurer; the President's → Treasurer; a confirmed payment → President, Secretary.
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
 import { DEPOSIT_HEAD, MEMBERSHIP_HEAD } from '../lib/ledger.js';
 import { dayLabel, istDateTime, toDate, today, ymd } from '../lib/dates.js';
-import { FEE_CATEGORY_LABEL, barMemberId, isRegistering, prettyPhone, referenceNo } from '../lib/members.js';
+import { FEE_CATEGORY_LABEL, MEMBER_DOCUMENTS, barMemberId, documentsOf, isRegistering, prettyPhone, referenceNo } from '../lib/members.js';
+import { removePublicFile } from '../middleware/upload.js';
 import { prisma } from '../lib/prisma.js';
 import { logActivity } from './activity.js';
 import { giveBarMemberNo } from './barMemberNo.js';
@@ -65,8 +67,9 @@ export const withRegistration = {
 const EMAILED = 'Emailed new member';
 /** The emails of each step, by how their subject starts (registrationEmails.js: change both together). */
 const STEP_EMAILS = {
-  PENDING: ['Welcome'],
-  RECOMMENDED: ['Registration approved by the Secretary'],
+  FORM_PENDING: ['Welcome'],
+  PENDING: ['Membership form received'],
+  RECOMMENDED: ['Membership form received'],
   AWAITING_PAYMENT: ['Registration approved — please pay', 'Your membership payment could not be verified'],
   PAYMENT_SUBMITTED: ['Payment submitted'],
   PAYMENT_VERIFIED: ['Payment verified'],
@@ -215,6 +218,28 @@ export async function submitPayment(req, userId, { slipPath, utr }) {
   emailLater(req, u.id);
 }
 
+/**
+ * The applicant submits the membership form (FORM_PENDING → PENDING): its details, and the photo and documents
+ * uploaded with it (files: User column → path or public URL). Each document must be uploaded now or be on file
+ * already. Then the Secretary and the President are told, and the applicant is emailed.
+ */
+export async function submitMembershipForm(req, userId, { data, files }) {
+  const u = await load(userId);
+  if (u.status !== 'FORM_PENDING') throw new HttpError(409, 'Your membership form has already been submitted. Please refresh the page.');
+  const missing = [
+    ...(files.photoUrl || u.photoUrl ? [] : [{ field: 'photo', message: 'Upload your photo.' }]),
+    ...MEMBER_DOCUMENTS.filter((d) => !files[d.column] && !u[d.column]).map((d) => ({ field: d.kind, message: `Upload your ${d.name}.` })),
+  ];
+  if (missing.length) throw new HttpError(400, missing.length === 1 ? missing[0].message : 'Please upload your photo and every document.', missing);
+  await move(prisma, u.id, 'FORM_PENDING', { ...data, ...files, status: 'PENDING', formSubmittedAt: new Date() });
+  // Files this form replaced.
+  await Promise.all(MEMBER_DOCUMENTS.filter((d) => files[d.column] && u[d.column]).map((d) => fs.unlink(u[d.column]).catch(() => {})));
+  if (files.photoUrl && u.photoUrl) removePublicFile(u.photoUrl);
+  await logActivity(req, { user: u, module: 'Members', action: 'Submitted membership form', detail: `${label(u)} — waiting for the Secretary` });
+  emailLater(req, u.id); // "Membership form received"
+  tellOfficeLater(req, u); // the Secretary and the President (push), the Bar office (email)
+}
+
 /** The payment of the membership fee, waiting to be confirmed (decidePayment). `data`: how it was paid. */
 async function savePayment(u, data) {
   const plan = await planFor(u);
@@ -287,6 +312,7 @@ export async function decidePayment(req, payment, { approve, reason, date = toda
 
 /** The permission needed to reject a registration at its step; null: it can't be rejected now. After the President's approval, only the President can. */
 export const rejectPermission = (u) => ({
+  FORM_PENDING: 'members.recommend',
   PENDING: 'members.recommend',
   RECOMMENDED: 'members.approve',
   AWAITING_PAYMENT: u.approvedAt ? 'members.approve' : 'members.recommend',
@@ -313,8 +339,9 @@ async function emailFor(u) {
     validity: paid ? `${dayLabel(ymd(paid.periodStart))} to ${dayLabel(ymd(paid.periodEnd))}` : null,
   };
   switch (u.status) {
-    case 'PENDING': return emails.welcomeEmail(m);
-    case 'RECOMMENDED': return emails.welcomeEmail(m); // still under review, for the member
+    case 'FORM_PENDING': return emails.welcomeEmail({ ...m, loginUrl: `${config.siteUrl}/applicant-login` });
+    case 'PENDING':
+    case 'RECOMMENDED': return emails.formReceivedEmail(m); // under review, for the member
     case 'AWAITING_PAYMENT':
       if (last?.status === 'FAILED') return emails.paymentRejectedEmail({ ...m, reason: last.note });
       return emails.paymentEmail({ ...m, upi: await upiForPayment().then((upi) => ({ ...upi, link: paymentLink(u, upi) })) });
@@ -402,5 +429,11 @@ export async function registrationPage(userId) {
     payment: last ? { amount: last.amount, status: last.status, reference: last.reference, receiptNo: last.receiptNo, submittedAt: istDateTime(last.createdAt), reason: last.status === 'FAILED' ? last.note : null } : null,
     upi: upi?.upiId ? { ...upi, link: paymentLink(u, upi) } : null,
     rejectionReason: u.status === 'REJECTED' ? u.rejectionReason : null,
+    // The membership form: what the applicant gave, for the form, its preview, and what is already uploaded.
+    form: {
+      fatherName: u.fatherName, dateOfBirth: ymd(u.dateOfBirth), mobile: prettyPhone(u.mobile), enrolmentYear: u.enrolmentYear,
+      residence: u.residence, address: u.address, chamber: u.chamber, bloodGroup: u.bloodGroup, practiceArea: u.practiceArea,
+      photo: u.photoUrl, documents: documentsOf(u), submittedAt: istDateTime(u.formSubmittedAt),
+    },
   };
 }

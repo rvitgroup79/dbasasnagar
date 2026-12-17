@@ -6,14 +6,14 @@ import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
 import { HttpError, parse, zOptText, zText } from '../lib/http.js';
 import { adminMember, barMemberId, enrolmentProblem, isRegistering, normaliseEnrolment, normaliseMobile, parseBarMemberId, parseReferenceNo, plainName, referenceNo } from '../lib/members.js';
-import { today } from '../lib/dates.js';
+import { addYears, isDateString, today, toDate } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
 import { discardUploads, fileUrl, uploadFields } from '../middleware/upload.js';
 import { logActivity } from '../services/activity.js';
 import { createRegistration, nextBarMemberNo } from '../services/barMemberNo.js';
 import { verifyRecaptcha } from '../services/recaptcha.js';
-import { emailLater, joiningPlans, registrationPath, tellOfficeLater } from '../services/registration.js';
+import { emailLater, joiningPlans, registrationPath } from '../services/registration.js';
 
 const router = Router();
 
@@ -74,6 +74,7 @@ router.post('/login', limiter, async (req, res) => {
 
   // Only members get in: a new one once the Treasurer has confirmed the membership fee (services/registration.js).
   const blocked = {
+    FORM_PENDING: 'Your membership form is not submitted yet. Please use Applicant login on the Membership Fees page to fill it in.',
     PENDING: 'Your registration is waiting for the Secretary’s approval. You can sign in once you are a member: we email you at every step.',
     RECOMMENDED: 'Your registration is waiting for the President’s approval. You can sign in once you are a member: we email you at every step.',
     AWAITING_PAYMENT: 'Your membership fee is due. You can sign in once it is paid and your membership is confirmed.',
@@ -92,6 +93,23 @@ router.post('/login', limiter, async (req, res) => {
   setSession(res, updated);
   await logActivity(req, { user: updated, module: 'Sign-in', action: 'Signed in', detail: req.get('user-agent')?.slice(0, 120) ?? null });
   res.json({ user: sessionUser(updated), redirect: admin && body.as !== 'advocate' ? '/admin' : '/diary' });
+});
+
+/**
+ * Applicant login: someone who has registered but is not a member yet. The right password gives them the link to their
+ * own registration page (/registration/:token), where they fill the membership form, see where it is and pay the fee.
+ * No session: that page works with its signed link, as in the emails.
+ */
+router.post('/applicant-login', limiter, async (req, res) => {
+  const body = parse(z.object({ identifier: zText(120), password: z.string().min(1).max(200), recaptchaToken: z.string().optional() }), req.body);
+  await verifyRecaptcha(body.recaptchaToken, req.ip, 'login');
+  const user = await findByIdentifier(body.identifier);
+  const ok = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !ok) throw new HttpError(401, 'Wrong reference number, email, mobile number or password.');
+  if (user.status === 'APPROVED') throw new HttpError(403, 'You are already a member. Please sign in with Advocate e-Diary Login.');
+  if (!isRegistering(user) && user.status !== 'REJECTED') throw new HttpError(403, 'There is no registration in progress for this account. Please contact the Bar office.');
+  await logActivity(req, { user, module: 'Sign-in', action: 'Applicant signed in', detail: `${user.name} (${referenceNo(user.registrationNo) ?? user.enrolmentNo})` });
+  res.json({ registration: registrationPath(user.id) });
 });
 
 router.post('/logout', (req, res) => {
@@ -113,6 +131,7 @@ const registerSchema = z.object({
   name: required(z.string()).max(120).transform(plainName).refine(Boolean, 'Enter your name without “Adv” — the site adds it after your name.'),
   enrolmentNo: required(z.string()).max(40).transform(normaliseEnrolment),
   enrolmentYear: required(z.string()).regex(YEAR_RE, 'Enter the year as 4 digits, e.g. 2015.').transform(Number),
+  dateOfBirth: required(z.string()).refine(isDateString, 'Enter a valid date.'),
   mobile: required(z.string()).max(20).transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
   email: required(z.string()).max(120).pipe(z.email()).transform((s) => s.toLowerCase()),
   password: z.string().min(1, { error: 'This field is required.', abort: true }).min(8, 'Use at least 8 characters.').max(200),
@@ -126,8 +145,13 @@ const registerSchema = z.object({
   const year = Number.isInteger(b.enrolmentYear) ? b.enrolmentYear : null;
   const yearOk = year !== null && year >= 1950 && year <= thisYear;
   if (year !== null && !yearOk) issue('enrolmentYear', `Enter a year between 1950 and ${thisYear}.`);
-  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo) : null;
+  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo, yearOk ? year : null) : null;
   if (badNumber) issue('enrolmentNo', badNumber);
+  if (typeof b.dateOfBirth === 'string' && isDateString(b.dateOfBirth)) {
+    if (b.dateOfBirth < '1920-01-01') issue('dateOfBirth', 'Enter a valid date of birth.');
+    else if (b.dateOfBirth > addYears(today(), -18)) issue('dateOfBirth', 'You must be at least 18 years old.');
+    else if (yearOk && Number(b.dateOfBirth.slice(0, 4)) >= year) issue('dateOfBirth', `Must be before the year of enrolment (${year}).`);
+  }
   const inNumber = typeof b.enrolmentNo === 'string' ? yearInNumber(b.enrolmentNo) : undefined;
   if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn't match the year in your enrolment number (${inNumber}).`);
 });
@@ -143,9 +167,6 @@ async function register(req) {
   const photo = req.files?.photo?.[0];
   const body = parse(registerSchema, req.body);
   await verifyRecaptcha(body.recaptchaToken, req.ip, 'register');
-  if (!document) {
-    throw new HttpError(400, 'Please upload your enrolment certificate or Bar Council ID.', [{ field: 'document', message: 'Upload your enrolment certificate or Bar Council ID.' }]);
-  }
 
   // The fee they will be asked to pay. A fee that is not offered (an old page still open) is not changed for another one without saying so.
   const plans = await joiningPlans();
@@ -177,15 +198,16 @@ async function register(req) {
       name: body.name,
       enrolmentNo: body.enrolmentNo,
       enrolmentYear: body.enrolmentYear,
+      dateOfBirth: toDate(body.dateOfBirth),
       mobile: body.mobile,
       email: body.email,
       passwordHash: await bcrypt.hash(body.password, 10),
       chamber: body.chamber,
       registrationPlanId: plan?.id ?? null,
       afterRetirement: plan?.category === 'RETIRED', // chose the "After retirement" fees
-      enrolmentDoc: document.path,
+      enrolmentDoc: document?.path ?? null, // no longer asked for on the website
       photoUrl: photo ? fileUrl(photo, 'photos') : null,
-      status: 'PENDING',
+      status: 'FORM_PENDING', // next: the applicant fills the membership form; the Secretary is told when it is submitted
       role: 'ADVOCATE',
     },
   });
@@ -206,15 +228,14 @@ router.post('/register', limiter, registrationFiles, async (req, res) => {
     user: { id: user.id, name: user.name, role: 'ADVOCATE' },
     module: 'Members',
     action: 'Registered',
-    detail: `${user.name} (${user.enrolmentNo}, ${ref}) — waiting for Secretary`,
+    detail: `${user.name} (${user.enrolmentNo}, ${ref}) — to fill the membership form`,
   });
-  emailLater(req, user.id); // the welcome email
-  tellOfficeLater(req, user); // the President, the Secretary and the Bar office
+  emailLater(req, user.id); // the welcome email: how to sign in and fill the membership form
   res.status(201).json({
     ok: true,
     referenceNo: ref,
     registration: registrationPath(user.id), // the member's own registration page
-    message: `Registration received. Your reference number is ${ref}. It is now waiting for the Secretary’s approval.`,
+    message: `Registration received. Your reference number is ${ref}. Next, fill in the membership form and upload your documents.`,
   });
 });
 

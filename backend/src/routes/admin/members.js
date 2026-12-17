@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
-import { REGISTRATION_STATUSES, adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, parseReferenceNo, plainName } from '../../lib/members.js';
+import { MEMBER_DOCUMENTS, REGISTRATION_STATUSES, adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, parseReferenceNo, plainName } from '../../lib/members.js';
 import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
@@ -241,12 +241,16 @@ router.get('/:id/cases/:caseId', requirePermission('cases.view'), async (req, re
   res.json(adminCaseOut(c));
 });
 
-/** The uploaded enrolment certificate — private, admins only. */
-router.get('/:id/document', requirePermission('members.view'), async (req, res) => {
-  const u = await findMember(req, { select: { role: true, enrolmentDoc: true } }, { archived: true });
-  if (!u?.enrolmentDoc) throw notFound('Document');
-  res.sendFile(u.enrolmentDoc, (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing on server' }); });
-});
+/** An uploaded document of the membership form — private, admins only. kind: aadhaar, law-degree, enrolment or cop. */
+async function sendDocument(req, res, kind) {
+  const doc = MEMBER_DOCUMENTS.find((d) => d.kind === kind);
+  if (!doc) throw notFound('Document');
+  const u = await findMember(req, { select: { role: true, [doc.column]: true } }, { archived: true });
+  if (!u?.[doc.column]) throw notFound('Document');
+  res.sendFile(u[doc.column], (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'File missing on server' }); });
+}
+router.get('/:id/document', requirePermission('members.view'), (req, res) => sendDocument(req, res, 'enrolment')); // the enrolment certificate
+router.get('/:id/document/:kind', requirePermission('members.view'), (req, res) => sendDocument(req, res, req.params.kind));
 
 // ── New registrations (services/registration.js). Each answers with the member and whether the email went out. ──
 // The last step, the Treasurer confirming or rejecting the payment, is POST /admin/subscriptions/payments/:id/verify.
@@ -348,6 +352,8 @@ const editSchema = z.object({
   enrolmentNo: zText(40).transform(normaliseEnrolment),
   enrolmentYear: zInt.min(1950).max(2100),
   memberSince: zOptDate,
+  dateOfBirth: zOptDate,
+  fatherName: zOptText(120),
   mobile: z.string().transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
   // '' removes it. A refine rather than "email or ''": a clear message, and the other checks still run.
   email: z.string().trim().max(120)
@@ -366,7 +372,7 @@ const editSchema = z.object({
 
 router.patch('/:id', requirePermission('members.edit'), async (req, res) => {
   const b = parse(editSchema, req.body);
-  const data = { ...b, memberSince: b.memberSince === undefined ? undefined : toDate(b.memberSince) };
+  const data = { ...b, memberSince: b.memberSince === undefined ? undefined : toDate(b.memberSince), dateOfBirth: b.dateOfBirth === undefined ? undefined : toDate(b.dateOfBirth) };
   await findMember(req);
   const u = await prisma.user.update({ where: { id: req.params.id }, data, include: withPeople });
   await logActivity(req, { module: 'Members', action: 'Edited member', detail: `${label(u)} — ${Object.keys(b).join(', ')}` });
@@ -429,7 +435,7 @@ const createSchema = editSchema.required({ name: true, enrolmentNo: true, mobile
   const year = Number.isInteger(b.enrolmentYear) && b.enrolmentYear >= 1950 ? b.enrolmentYear : null;
   const yearOk = year !== null && year <= thisYear;
   if (year !== null && !yearOk) issue('enrolmentYear', `Enter a year between 1950 and ${thisYear}.`);
-  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo) : null; // P/… before 2021, PH/… from 2021
+  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo, yearOk ? year : null) : null; // P/… before 2021, PH/… from 2021
   if (badNumber) issue('enrolmentNo', badNumber);
   const inNumber = typeof b.enrolmentNo === 'string' ? b.enrolmentNo.match(/\/(\d{4})$/)?.[1] : undefined; // P/1234/2015 → 2015
   if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn’t match the year in the enrolment number (${inNumber}).`);

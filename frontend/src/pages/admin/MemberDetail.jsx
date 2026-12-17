@@ -56,7 +56,7 @@ function RegistrationToApprove({ m, onDone }) {
   const check = m.stage === 'president'
     ? paid ? 'The Treasurer has verified the payment. When you approve, they get their BAR ID and can sign in.'
       : 'The Secretary has approved it. When you approve, we email them how to pay the membership fee.'
-    : m.hasDocument ? 'Check the details and the enrolment certificate, then approve.' : 'No enrolment certificate was uploaded: check the details, then approve.';
+    : 'Check the membership form details and the documents (in Documents on this page), then approve.';
   return (
     <div className="pay-verify">
       <p><strong>This registration is waiting for you</strong><span>{check}</span></p>
@@ -151,6 +151,7 @@ function RegistrationCard({ m, canResend, myTurn, onChange }) {
   const toVerify = myTurn && m.stage === 'treasurer' ? r.payments.find((p) => p.statusCode === 'SUBMITTED') : null;
   const who = (name, when) => (when ? byAt(name, when) : null);
   const done = {
+    form: m.formSubmittedAt && `Submitted ${fmtDate(m.formSubmittedAt.slice(0, 10))}, ${m.formSubmittedAt.slice(11)}`,
     secretary: who(m.recommendedBy, m.recommendedAt),
     payment: r.payments[0] && `${inr(r.payments[0].amount)} · ${fmtDate(r.payments[0].submittedAt.slice(0, 10))}, ${r.payments[0].submittedAt.slice(11)}`,
     treasurer: paid && who(paid.recordedBy, paid.verifiedAt),
@@ -209,6 +210,27 @@ function RegistrationCard({ m, canResend, myTurn, onChange }) {
   );
 }
 
+/** The membership form's documents (Aadhaar card, law degree, enrolment certificate, COP): open each one. */
+function DocumentsCard({ m }) {
+  const toast = useToast();
+  const open = async (kind) => { try { await openFile(`/admin/members/${m.id}/document/${kind}`); } catch (err) { toast.error(err); } };
+  return (
+    <div className="card">
+      <div className="card__head"><h3>Documents</h3>{m.formSubmittedAt && <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>Form submitted {fmtDate(m.formSubmittedAt.slice(0, 10))}</span>}</div>
+      <div className="card__pad">
+        <dl className="kv" style={{ gridTemplateColumns: '220px 1fr', margin: 0 }}>
+          {m.documents.map((d) => (
+            <Fragment key={d.kind}>
+              <dt>{d.label}</dt>
+              <dd>{d.uploaded ? <button type="button" className="row-link file-link" onClick={() => open(d.kind)}><FileText size={14} /> Open</button> : <span className="muted">{m.status === 'FORM_PENDING' ? 'Not uploaded yet' : 'Not uploaded'}</span>}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
 function EditDrawer({ m, onClose, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -221,6 +243,7 @@ function EditDrawer({ m, onClose, onSaved }) {
         ...f,
         enrolmentYear: f.enrolmentYear || undefined,
         memberSince: f.memberSince || null,
+        dateOfBirth: f.dateOfBirth || null,
         lifeMember: Boolean(f.lifeMember),
         afterRetirement: Boolean(f.afterRetirement),
         showInDirectory: Boolean(f.showInDirectory),
@@ -237,6 +260,8 @@ function EditDrawer({ m, onClose, onSaved }) {
         <div className="field"><label htmlFor="em-e">Enrolment no.</label><input id="em-e" name="enrolmentNo" className="input mono" defaultValue={m.enrolment ?? ''} required /></div>
         <div className="field"><label htmlFor="em-y">Enrolment year</label><input id="em-y" name="enrolmentYear" className="input mono" type="number" min="1950" max="2100" defaultValue={m.enrolledYear ?? ''} /></div>
         <div className="field"><label htmlFor="em-s">Member since</label><DateInput id="em-s" name="memberSince" defaultValue={m.memberSinceDate ?? ''} min="1950-01-01" max={iso(today())} /></div>
+        <div className="field span-2"><label htmlFor="em-fn">Father’s / husband’s name</label><input id="em-fn" name="fatherName" className="input" maxLength={120} defaultValue={m.fatherName ?? ''} /></div>
+        <div className="field"><label htmlFor="em-dob">Date of birth</label><DateInput id="em-dob" name="dateOfBirth" defaultValue={m.dateOfBirth ?? ''} min="1920-01-01" max={iso(today())} /></div>
         <div className="field"><label htmlFor="em-m">Mobile</label><input id="em-m" name="mobile" className="input" type="tel" defaultValue={m.phone ?? ''} required /></div>
         <div className="field span-2"><label htmlFor="em-em">Email</label><input id="em-em" name="email" className="input" type="email" defaultValue={m.email ?? ''} /></div>
         <div className="field"><label htmlFor="em-c">Chamber</label><input id="em-c" name="chamber" className="input" defaultValue={m.chamberNo ?? ''} /></div>
@@ -615,6 +640,7 @@ export default function MemberDetail() {
       <div className="split" style={{ marginTop: 20 }}>
         <div className="grid">
           {m.registration && <RegistrationCard m={m} onChange={q.reload} myTurn={myTurn} canResend={['members.edit', 'members.recommend', 'members.verifyPayment', 'members.approve'].some(can)} />}
+          {(registering || m.documents.some((d) => d.uploaded)) && <DocumentsCard m={m} />}
           {!registering && <SubscriptionCard m={m} plans={plans.data} onChange={q.reload} canVerify={can('members.verifyPayment') && !deleted} canRecord={can('subscriptions.record') && !deleted} onRecord={() => setCash(true)} />}
           {can('cases.view') && <MemberCases m={m} />}
           <div className="card">
@@ -643,6 +669,8 @@ export default function MemberDetail() {
             ]} />
             <DetailGroup title="Personal and practice" rows={[
               ['Full name', adv(m.name)],
+              ['Father’s / husband’s name', m.fatherName],
+              ['Date of birth', m.dateOfBirth && fmtDate(m.dateOfBirth)],
               ['Blood group', m.bloodGroup],
               ['Practice area', m.area],
               ['Practice focus', m.focus],

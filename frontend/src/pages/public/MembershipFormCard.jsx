@@ -1,0 +1,184 @@
+// The online membership form, on an applicant's own registration page while it is FORM_PENDING: the form's details,
+// a photo, four documents and the undertaking. "View form" shows it as the printed BAR membership form;
+// "Submit form" sends it all (POST /registration/:token/form), and the registration goes to the Secretary.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, Eye, FileText, Home, Info, Send, Upload, User } from 'lucide-react';
+import { api, formData } from '../../lib/api';
+import { fmtDate } from '../../lib/dates';
+import { adv } from '../../lib/format';
+import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '../../lib/photo';
+import { BLOOD_GROUPS } from '../../config/constants';
+import FilePicker from '../../components/FilePicker';
+import { MembershipFormModal, UNDERTAKING } from '../../components/MembershipForm';
+import { useToast } from '../../components/ui';
+import { FormPart } from './Auth';
+
+// The documents, as the API names them (backend lib/members.js MEMBER_DOCUMENTS).
+const DOCUMENTS = [
+  { kind: 'aadhaar', label: 'Aadhaar card', name: 'Aadhaar card', hint: 'Both sides, in one file' },
+  { kind: 'law-degree', label: 'Law degree (LL.B.)', name: 'law degree', hint: 'The degree certificate' },
+  { kind: 'enrolment', label: 'Enrolment certificate', name: 'enrolment certificate', hint: 'From the Bar Council of Punjab & Haryana' },
+  { kind: 'cop', label: 'Certificate of Practice (COP)', name: 'Certificate of Practice (COP)', hint: 'Issued by the Bar Council' },
+];
+// In page order: the first one with a problem gets the cursor.
+const FIELDS = ['fatherName', 'residence', 'address', 'chamber', 'bloodGroup', 'photo', ...DOCUMENTS.map((d) => d.kind), 'undertaking'];
+
+/** What is wrong with a chosen document, or null (PDF, JPG or PNG, up to 5 MB, as the API). */
+function documentProblem(file) {
+  if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return 'Upload a PDF, JPG or PNG file.';
+  if (file.size > 5 * 1024 * 1024) return 'The file is larger than 5 MB. Please upload a smaller scan or photo.';
+  return null;
+}
+
+/** A picture's address while it is shown (a chosen file), or the saved one. */
+function usePictureSrc(file, saved) {
+  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  return url ?? saved ?? null;
+}
+
+export default function MembershipFormCard({ token, reg, onSubmitted }) {
+  const toast = useToast();
+  const saved = reg.form;
+  const uploaded = Object.fromEntries(saved.documents.map((d) => [d.kind, d.uploaded])); // from an earlier try
+  const [values, setValues] = useState({
+    fatherName: saved.fatherName ?? '', residence: saved.residence ?? '', address: saved.address ?? '',
+    chamber: saved.chamber ?? '', bloodGroup: saved.bloodGroup ?? '',
+  });
+  const [photo, setPhoto] = useState(null);
+  const [docs, setDocs] = useState({}); // kind → File
+  const [undertaking, setUndertaking] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const formRef = useRef(null);
+  const photoSrc = usePictureSrc(photo, saved.photo);
+
+  const clear = (name) => setErrors((e) => { if (!e[name]) return e; const next = { ...e }; delete next[name]; return next; });
+  const set = (name) => (e) => { setValues((v) => ({ ...v, [name]: e.target.value })); clear(name); };
+  // A chosen file is checked at once, so a wrong one is not found out only after filling in the rest.
+  const choose = (name, store, problem) => (file) => {
+    store(file);
+    const message = file && problem(file);
+    if (message) setErrors((e) => ({ ...e, [name]: message })); else clear(name);
+  };
+  const invalid = (name) => (errors[name] ? { 'aria-invalid': true, 'aria-describedby': `mf-err-${name}` } : {});
+  const errorFor = (name) => errors[name] && <span id={`mf-err-${name}`} className="field__error">{errors[name]}</span>;
+
+  const check = () => {
+    const e = {};
+    if (!values.fatherName.trim()) e.fatherName = 'Enter your father’s or husband’s name.';
+    if (!values.residence.trim()) e.residence = 'Enter your residential address.';
+    if (!photo && !saved.photo) e.photo = 'Upload your photo.';
+    else if (photo && photoProblem(photo)) e.photo = photoProblem(photo);
+    DOCUMENTS.forEach((d) => {
+      if (!docs[d.kind] && !uploaded[d.kind]) e[d.kind] = `Upload your ${d.name}.`;
+      else if (docs[d.kind] && documentProblem(docs[d.kind])) e[d.kind] = documentProblem(docs[d.kind]);
+    });
+    if (!undertaking) e.undertaking = 'Please tick to accept the undertaking.';
+    return e;
+  };
+  const show = (errs) => {
+    setErrors(errs);
+    setError(Object.keys(errs).length === 1 ? 'Please correct the highlighted field.' : 'Please correct the highlighted fields.');
+    const first = FIELDS.find((k) => errs[k]);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`mf-${first}`);
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.focus?.({ preventScroll: true });
+    });
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const errs = check();
+    if (Object.keys(errs).length) { show(errs); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const page = await api.post(`/registration/${token}/form`, formData({ ...values, undertaking, photo, ...docs }));
+      toast('Membership form submitted. We have emailed you a confirmation.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      onSubmitted(page);
+    } catch (err) {
+      const details = err.details ?? [];
+      if (details.length && details.every((d) => FIELDS.includes(d?.field))) {
+        const errs = {};
+        details.forEach((d) => { errs[d.field] ??= d.message; });
+        show(errs);
+      } else setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The form as it would print: what is typed now, the chosen photo, and which documents are attached.
+  const preview = {
+    name: reg.name, referenceNo: reg.referenceNo, enrolment: reg.enrolment, enrolledYear: saved.enrolmentYear,
+    fatherName: values.fatherName.trim(), dateOfBirth: saved.dateOfBirth, bloodGroup: values.bloodGroup, phone: saved.mobile, email: reg.email,
+    residence: values.residence.trim(), address: values.address.trim(), chamberNo: values.chamber.trim(),
+    photoSrc,
+    documentList: DOCUMENTS.map((d) => [d.label, docs[d.kind]?.name ?? (uploaded[d.kind] ? 'Uploaded' : null)]),
+  };
+
+  return (
+    <form ref={formRef} className="card fees__card register-form" onSubmit={submit} noValidate>
+      <h2>Membership form</h2>
+      <p className="fees__intro">Fill in the form, upload your photo and documents, and accept the undertaking. Use <b>View form</b> to check it, then <b>Submit form</b>. Your registration is reviewed after you submit it.</p>
+
+      <FormPart icon={User} title="Personal details">
+        <div className="form-grid">
+          <div className="field span-2"><span className="field__label">Full name</span><p className="strong" style={{ margin: 0 }}>{adv(reg.name)}</p><span className="field__hint">As you registered. Date of birth: {saved.dateOfBirth ? fmtDate(saved.dateOfBirth) : '—'} · Mobile: {saved.mobile} · Enrolment no.: {reg.enrolment}</span></div>
+          <div className="field span-2"><label htmlFor="mf-fatherName">Father’s / husband’s name<span className="req">*</span></label><input id="mf-fatherName" className="input" maxLength={120} value={values.fatherName} onChange={set('fatherName')} {...invalid('fatherName')} />{errorFor('fatherName')}</div>
+          <div className="field field--half"><label htmlFor="mf-bloodGroup">Blood group</label><select id="mf-bloodGroup" className="select" value={values.bloodGroup} onChange={set('bloodGroup')}><option value="">—</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}</select></div>
+        </div>
+      </FormPart>
+
+      <FormPart icon={Home} title="Address">
+        <div className="form-grid">
+          <div className="field span-2"><label htmlFor="mf-residence">Residential address<span className="req">*</span></label><textarea id="mf-residence" className="input" rows={2} maxLength={200} value={values.residence} onChange={set('residence')} {...invalid('residence')} />{errorFor('residence')}</div>
+          <div className="field span-2"><label htmlFor="mf-address">Office address</label><textarea id="mf-address" className="input" rows={2} maxLength={200} value={values.address} onChange={set('address')} {...invalid('address')} />{errorFor('address')}</div>
+          <div className="field field--half"><label htmlFor="mf-chamber">Chamber no.</label><input id="mf-chamber" className="input" maxLength={20} placeholder="e.g. 41" value={values.chamber} onChange={set('chamber')} {...invalid('chamber')} />{errorFor('chamber')}</div>
+        </div>
+      </FormPart>
+
+      <FormPart icon={Camera} title="Photo" text="A recent passport-size photo. It is shown in the e-Directory and on your ID card once you are a member.">
+        <div className="form-grid">
+          <div className="field field--half field--full-phone" id="mf-photo" tabIndex={-1}>
+            <span className="field__label">Your photo<span className="req">*</span></span>
+            <FilePicker photo accept={PHOTO_ACCEPT} file={photo} onChange={choose('photo', setPhoto, photoProblem)}
+              icon={Camera} title={saved.photo ? 'Photo uploaded · choose to replace' : 'Choose a photo of yourself'} hint={`JPG, PNG or WebP · up to ${PHOTO_MAX_MB} MB`} alt="The photo you chose" aria-label="Your photo" {...invalid('photo')} />
+            {errorFor('photo')}
+          </div>
+        </div>
+      </FormPart>
+
+      <FormPart icon={FileText} title="Documents" text="A clear scan or photo of each: PDF, JPG or PNG, up to 5 MB.">
+        <div className="form-grid">
+          {DOCUMENTS.map((d, i) => (
+            <div key={d.kind} className="field" id={`mf-${d.kind}`} tabIndex={-1}>
+              <span className="field__label">{i + 1}. {d.label}<span className="req">*</span></span>
+              <FilePicker accept=".pdf,.jpg,.jpeg,.png" file={docs[d.kind] ?? null} onChange={choose(d.kind, (f) => setDocs((x) => ({ ...x, [d.kind]: f })), documentProblem)}
+                icon={Upload} title={uploaded[d.kind] ? 'Uploaded · choose to replace' : `Upload your ${d.name}`} hint={d.hint} alt={`The ${d.label} you chose`} aria-label={d.label} {...invalid(d.kind)} />
+              {errorFor(d.kind)}
+            </div>
+          ))}
+        </div>
+      </FormPart>
+
+      <div className="field regconfirm" id="mf-undertaking" tabIndex={-1}>
+        <span className="field__label">Undertaking<span className="req">*</span></span>
+        <label className="check"><input type="checkbox" checked={undertaking} onChange={(e) => { setUndertaking(e.target.checked); clear('undertaking'); }} {...invalid('undertaking')} /> <span>{UNDERTAKING}</span></label>
+        {errorFor('undertaking')}
+      </div>
+
+      {error && <div className="note" role="alert" style={{ marginTop: 16 }}><Info /><span>{error}</span></div>}
+      <div className="mform-actions" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 24 }}>
+        <button type="button" className="btn btn--lg" style={{ flex: '1 1 200px' }} onClick={() => setViewing(true)}><Eye /> View form</button>
+        <button type="submit" className="btn btn--primary btn--lg" style={{ flex: '1 1 200px' }} disabled={busy}><Send /> {busy ? 'Submitting…' : 'Submit form'}</button>
+      </div>
+      {viewing && <MembershipFormModal m={preview} preview onClose={() => setViewing(false)} />}
+    </form>
+  );
+}

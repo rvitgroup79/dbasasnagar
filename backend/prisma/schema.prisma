@@ -82,7 +82,8 @@ model Court {
 /// Registration workflow (services/registration.js), one status per step. Only APPROVED can sign in.
 /// Secretary approves → member pays and uploads the slip → Treasurer confirms → President approves.
 enum MemberStatus {
-  PENDING // registered, waiting for the Secretary
+  FORM_PENDING // registered: the applicant signs in, fills the membership form and uploads the documents
+  PENDING // membership form submitted, waiting for the Secretary
   RECOMMENDED // Secretary approved, waiting for the President
   AWAITING_PAYMENT // President approved; the member has been emailed how to pay (also after a rejected payment)
   PAYMENT_SUBMITTED // member uploaded the payment slip, waiting for the Treasurer
@@ -114,6 +115,8 @@ model User {
   /// Date of joining the DBA. Drives Provisional (first 2 years) / Regular. A new registration gets it
   /// when the Treasurer confirms the membership fee. Never returned by public endpoints.
   memberSince     DateTime?    @db.Date
+  /// Asked for on the registration form. Empty for members who registered before it was added.
+  dateOfBirth     DateTime?    @db.Date
   lifeMember      Boolean      @default(false)
   /// Joined the Bar after retiring from service: pays the "After retirement" subscription fees.
   afterRetirement Boolean      @default(false)
@@ -128,6 +131,15 @@ model User {
   showInDirectory Boolean      @default(true)
   /// Private upload (enrolment certificate / Bar Council ID). Path on disk.
   enrolmentDoc    String?
+  /// The other documents of the membership form (private uploads, paths on disk): Aadhaar card, law degree,
+  /// Certificate of Practice (COP).
+  aadhaarDoc      String?
+  lawDegreeDoc    String?
+  copDoc          String?
+  /// Father's or husband's name, from the membership form.
+  fatherName      String?
+  /// When the applicant accepted the undertaking and submitted the membership form (FORM_PENDING → PENDING).
+  formSubmittedAt DateTime?
   /// The membership fee of a new registration (its plan), and the amount in rupees: fixed when the President
   /// approves, so a later change of plan amounts doesn't change what the member was asked to pay.
   registrationPlanId String?

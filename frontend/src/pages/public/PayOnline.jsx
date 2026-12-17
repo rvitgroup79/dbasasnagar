@@ -2,7 +2,7 @@
 // fee, and beside it the steps that follow. Services → Online Subscription Fees (/online-payment): renewing an expired
 // membership (Renewal.jsx).
 import { Link } from 'react-router';
-import { Lock, Phone, Receipt, ShieldCheck } from 'lucide-react';
+import { LogIn, Lock, Phone, Receipt, ShieldCheck } from 'lucide-react';
 import { useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useOffice } from '../../lib/office';
@@ -72,10 +72,13 @@ export function MembershipFees() {
             </div>
           ) : (
             <div className="card fees__card" id="register">
-              <h2>Register as a new member</h2>
-              <p className="fees__intro">Fill in the form and upload your enrolment certificate. You can sign in once your membership is confirmed.</p>
+              <div className="fees__head">
+                <h2>Register as a new member</h2>
+                <Link className="btn" to="/applicant-login"><LogIn /> Applicant login</Link>
+              </div>
+              <p className="fees__intro">Register here first. We then email you how to sign in with Applicant login and fill in the membership form, with your photo and documents.</p>
               <RegisterForm feeCategories={['NEW_MEMBER']} />
-              <p className="payinfo__more fees__signin">Already registered? <Link to="/login">Sign in</Link></p>
+              <p className="payinfo__more fees__signin">Already registered? <Link to="/applicant-login">Applicant login</Link> to fill in your membership form.</p>
             </div>
           )}
         </div>

@@ -13,6 +13,7 @@ import { Loading, PageHero, useToast } from '../../components/ui';
 import FeeTable from '../../components/FeeTable';
 import SlipField, { slipProblem } from '../../components/SlipField';
 import UpiQr from '../../components/UpiQr';
+import MembershipFormCard from './MembershipFormCard';
 
 /** The Bar office's reason, ending in one full stop. */
 const sentence = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
@@ -153,8 +154,9 @@ export default function Registration() {
           ) : !reg ? <Loading /> : (
             <>
               {reg.status !== 'REJECTED' && <Steps reg={reg} />}
-              {toPay ? <PayCard token={token} reg={reg} onSent={q.setData} /> : <StatusCard reg={reg} />}
-              {reg.status !== 'APPROVED' && reg.status !== 'REJECTED' && <p className="payinfo__more">You can sign in once your membership is confirmed. Keep the link in our email to come back to this page.</p>}
+              {reg.status === 'FORM_PENDING' ? <MembershipFormCard token={token} reg={reg} onSubmitted={q.setData} />
+                : toPay ? <PayCard token={token} reg={reg} onSent={q.setData} /> : <StatusCard reg={reg} />}
+              {reg.status !== 'APPROVED' && reg.status !== 'REJECTED' && <p className="payinfo__more">To come back to this page, use <Link to="/applicant-login">Applicant login</Link> with your reference number and password. You can sign in to the Advocate e-Diary once your membership is confirmed.</p>}
             </>
           )}
         </div>

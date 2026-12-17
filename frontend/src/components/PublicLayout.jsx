@@ -131,7 +131,7 @@ function Header({ open, setOpen }) {
                 </>
               ) : (
                 <>
-                  <Link to="/register" className="btn btn--lg masthead__register"><UserRound /> New member</Link>
+                  <Link to="/register" className="btn btn--lg masthead__register"><UserRound /> Online New Member</Link>
                   <Link to="/login" className="btn btn--primary btn--lg masthead__login"><BookOpen /> <span>Advocate e-Diary <em>Login</em></span></Link>
                 </>
               )}
@@ -165,7 +165,7 @@ function Header({ open, setOpen }) {
             ) : (
               <>
                 <Link to="/login" className="btn btn--primary btn--lg btn--block"><BookOpen /> Advocate e-Diary Login</Link>
-                <Link to="/register" className="btn btn--light btn--lg btn--block"><UserRound /> New member</Link>
+                <Link to="/register" className="btn btn--light btn--lg btn--block"><UserRound /> Online New Member</Link>
               </>
             )}
           </div>

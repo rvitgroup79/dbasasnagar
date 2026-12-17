@@ -1528,7 +1528,10 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 /* ── Services → Online Membership Forms (PayOnline.jsx MembershipFees): the form, and beside it the steps ── */
 .fees { gap: 28px; }
 .fees__card { padding: 32px; }
-.fees__card > h2 { margin: 0 0 6px; font-size: clamp(1.35rem, 2.4vw, 1.7rem); }
+.fees__card > h2, .fees__head h2 { margin: 0 0 6px; font-size: clamp(1.35rem, 2.4vw, 1.7rem); }
+/* The heading with the Applicant login button at its right (on phones, under it). */
+.fees__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.fees__head .btn { flex: none; }
 .fees__intro { margin: 0 0 18px; color: var(--muted); max-width: 70ch; }
 .fees__card > .register-form { margin-top: 26px; padding-top: 26px; border-top: 1px solid var(--line); }
 .fees__signin { text-align: center; }

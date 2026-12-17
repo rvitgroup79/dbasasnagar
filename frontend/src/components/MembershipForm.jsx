@@ -14,6 +14,10 @@ import { adv } from '../lib/format';
 import { mergeOffice } from '../lib/office';
 import { Modal } from './ui';
 
+/** The undertaking an applicant accepts before submitting the membership form (pages/public/Registration.jsx). */
+export const UNDERTAKING = 'I undertake that the information provided by me in the membership form is true and correct. '
+  + 'I also undertake that the scanned documents uploaded by me are the true copies of the original documents, without any tampering or editing.';
+
 const lines = (s) => String(s ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 const day = (at) => (at ? fmtDate(at.slice(0, 10)) : null); // '2026-12-11 10:41' → 11 Dec 2026
 
@@ -34,7 +38,8 @@ function Part({ title, rows }) {
   );
 }
 
-function FormSheet({ m, office }) {
+/** preview: an applicant's own form before they submit it (no approvals yet; their photo; the documents and the undertaking). */
+function FormSheet({ m, office, preview = false }) {
   const phone = office.phone?.trim();
   const email = office.email?.trim();
   const paid = m.registration?.payments?.find((p) => p.statusCode === 'PAID'); // the membership fee paid when joining
@@ -47,15 +52,18 @@ function FormSheet({ m, office }) {
   const sections = [
     ['Personal details', [
       ['Full name', adv(m.name), true],
-      ['Mobile', m.phone], ['Blood group', m.bloodGroup],
+      ['Father’s / husband’s name', m.fatherName, true],
+      ['Date of birth', m.dateOfBirth && fmtDate(m.dateOfBirth)], ['Blood group', m.bloodGroup],
+      ['Mobile', m.phone],
       ['Email', m.email], ['Languages', m.languages?.join(', ')],
       ['Residence', m.residence, true],
     ]],
     ['Enrolment and practice', [
       ['Enrolment no.', m.enrolment], ['Year of enrolment', m.enrolledYear],
-      ['Chamber', m.chamberNo], ['Practice area', m.area],
+      ['Chamber', m.chamberNo], ...(preview ? [] : [['Practice area', m.area]]), // not asked on the membership form
       ['Office address', m.address, true],
     ]],
+    preview && m.documentList && ['Documents', m.documentList.map(([label, file]) => [label, file || 'Not uploaded'])],
     paid && ['Membership fee', [
       ...parts.map(([label, rupees]) => [label, inr(rupees)]),
       ['Total paid', inr(paid.amount)], ['Receipt no.', paid.receiptNo],
@@ -77,35 +85,42 @@ function FormSheet({ m, office }) {
 
       <div className="mform__title">
         <div>
-          <h2>BAR Membership Form</h2>
+          <h2>BAR Membership Form{preview && ' (preview)'}</h2>
           <dl>
-            <div><dt>BAR ID</dt><dd className="mono">{m.barMemberId}</dd></div>
+            {!preview && <div><dt>BAR ID</dt><dd className="mono">{m.barMemberId}</dd></div>}
             {m.referenceNo && <div><dt>Reference no.</dt><dd className="mono">{m.referenceNo}</dd></div>}
-            <div><dt>Date of membership</dt><dd>{m.memberSinceDate && fmtDate(m.memberSinceDate)}</dd></div>
+            {!preview && <div><dt>Date of membership</dt><dd>{m.memberSinceDate && fmtDate(m.memberSinceDate)}</dd></div>}
           </dl>
         </div>
-        <div className="mform__photo">Paste a recent<br />passport-size<br />photograph here</div>
+        {preview && m.photoSrc
+          ? <img className="mform__photo" src={m.photoSrc} alt="Your photo" style={{ objectFit: 'cover', padding: 0 }} />
+          : <div className="mform__photo">Paste a recent<br />passport-size<br />photograph here</div>}
       </div>
 
       {sections.map(([title, rows], i) => <Part key={title} title={`${i + 1}. ${title}`} rows={rows} />)}
 
-      <section className="mform__part">
-        <h3>{sections.length + 1}. Approval</h3>
-        <table>
-          <thead><tr><th>Approved by</th><th>Name</th><th>Date</th><th>Signature</th></tr></thead>
-          <tbody>{approvals.map(([role, name, at]) => <tr key={role}><td>{role}</td><td>{at && name}</td><td>{day(at)}</td><td /></tr>)}</tbody>
-        </table>
-      </section>
+      {!preview && (
+        <section className="mform__part">
+          <h3>{sections.length + 1}. Approval</h3>
+          <table>
+            <thead><tr><th>Approved by</th><th>Name</th><th>Date</th><th>Signature</th></tr></thead>
+            <tbody>{approvals.map(([role, name, at]) => <tr key={role}><td>{role}</td><td>{at && name}</td><td>{day(at)}</td><td /></tr>)}</tbody>
+          </table>
+        </section>
+      )}
 
-      <p className="mform__declare">I confirm that the details given above are correct.</p>
+      <p className="mform__declare">{preview ? `Undertaking: ${UNDERTAKING}` : 'I confirm that the details given above are correct.'}</p>
       <div className="mform__sign"><span>Place</span><span>Date</span><span>Signature of the member</span></div>
       <footer className="mform__foot"><span>{site.domain}</span><span>Printed on {fmtDate(iso(today()))}</span></footer>
     </article>
   );
 }
 
-/** <MembershipFormModal m={GET /admin/members/:id, or GET /me/membership-form} onClose={…} /> — for members, not registrations in progress. */
-export function MembershipFormModal({ m, onClose }) {
+/**
+ * <MembershipFormModal m={GET /admin/members/:id, or GET /me/membership-form} onClose={…} /> — for members.
+ * preview: an applicant's form before they submit it (m: what they typed, with photoSrc and documentList).
+ */
+export function MembershipFormModal({ m, onClose, preview = false }) {
   const settings = useApi('/settings/public'); // the office address saved in Site Settings
   const office = mergeOffice(settings.data?.office);
   const ready = Boolean(settings.data || settings.error); // don't print the built-in placeholders by mistake
@@ -116,6 +131,7 @@ export function MembershipFormModal({ m, onClose }) {
   // While the dialog is open, printing the page prints only the form (styles: .mform-sheet), made a little
   // smaller if long details would not fit on one page. The preview has the same shape, so it is measured.
   useEffect(() => {
+    if (preview) return undefined; // the preview is only looked at: no printing
     const fit = () => {
       const { width, height } = previewRef.current.querySelector('.mform').getBoundingClientRect();
       sheetRef.current.style.setProperty('--fit', Math.min(1, PAGE_HEIGHT / ((height / width) * FORM_WIDTH)));
@@ -126,7 +142,7 @@ export function MembershipFormModal({ m, onClose }) {
       document.body.classList.remove('print-mform');
       window.removeEventListener('beforeprint', fit);
     };
-  }, []);
+  }, [preview]);
 
   const print = () => {
     const title = document.title;
@@ -135,15 +151,17 @@ export function MembershipFormModal({ m, onClose }) {
     window.print();
   };
 
-  const sheet = <FormSheet m={m} office={office} />;
+  const sheet = <FormSheet m={m} office={office} preview={preview} />;
   return (
     <Modal
-      title="BAR membership form" subtitle={[adv(m.name), m.barMemberId].filter(Boolean).join(' · ')} onClose={onClose}
-      footer={<><button type="button" className="btn" onClick={onClose}>Close</button><button type="button" className="btn btn--primary" onClick={print} disabled={!ready}><Printer /> Print / Save as PDF</button></>}
+      title={preview ? 'Preview of your membership form' : 'BAR membership form'} subtitle={[adv(m.name), m.barMemberId ?? m.referenceNo].filter(Boolean).join(' · ')} onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Close</button>{!preview && <button type="button" className="btn btn--primary" onClick={print} disabled={!ready}><Printer /> Print / Save as PDF</button>}</>}
     >
       <div className="mform-preview"><div className="mform-preview__page" ref={previewRef}>{sheet}</div></div>
-      <p className="field__hint" style={{ margin: '14px 0 0' }}>Filled in from the member’s record, on one page. The photo box is left empty: paste a photo on the printed form. To download it, choose <b>Save as PDF</b> in the print window.</p>
-      {createPortal(<div className="mform-sheet" aria-hidden="true" ref={sheetRef}><style>{PAPER}</style>{sheet}</div>, document.body)}
+      <p className="field__hint" style={{ margin: '14px 0 0' }}>{preview
+        ? <>This is how your form reads with the details you entered. Close it to make changes, then submit the form.</>
+        : <>Filled in from the member’s record, on one page. The photo box is left empty: paste a photo on the printed form. To download it, choose <b>Save as PDF</b> in the print window.</>}</p>
+      {!preview && createPortal(<div className="mform-sheet" aria-hidden="true" ref={sheetRef}><style>{PAPER}</style>{sheet}</div>, document.body)}
     </Modal>
   );
 }

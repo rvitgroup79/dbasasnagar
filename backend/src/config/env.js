@@ -56,7 +56,7 @@ export const config = {
     user: env.MAIL_USERNAME || '',
     password: env.MAIL_PASSWORD || '',
     fromAddress: env.MAIL_FROM_ADDRESS || env.MAIL_USERNAME || '',
-    fromName: env.MAIL_FROM_NAME || 'District Bar Association, SAS Nagar',
+    fromName: env.MAIL_FROM_NAME || 'District Bar Association, SAS Nagar, Mohali',
   },
 
   whatsapp: {

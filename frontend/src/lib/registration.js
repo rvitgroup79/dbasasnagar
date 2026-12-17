@@ -1,5 +1,6 @@
 // A new member's registration, step by step (backend services/registration.js decides and moves it on).
 
+const FORM = { id: 'form', status: 'FORM_PENDING', title: 'Membership form', short: 'Form', publicTitle: 'Membership form' };
 const SECRETARY = { id: 'secretary', status: 'PENDING', title: 'Secretary’s approval', short: 'Secretary', publicTitle: 'Under review' };
 const PRESIDENT = { id: 'president', status: 'RECOMMENDED', title: 'President’s approval', short: 'President', publicTitle: 'Final approval' };
 const PAYMENT = { id: 'payment', status: 'AWAITING_PAYMENT', title: 'Membership fee', short: 'Payment', publicTitle: 'Membership fee' };
@@ -8,9 +9,9 @@ const TREASURER = { id: 'treasurer', status: 'PAYMENT_SUBMITTED', title: 'Paymen
 // publicTitle: on the member's own registration page, which names no office bearer.
 
 /** The steps in order. `status`: the MemberStatus while a registration is AT this step. */
-export const REGISTRATION_STEPS = [SECRETARY, PRESIDENT, PAYMENT, TREASURER];
+export const REGISTRATION_STEPS = [FORM, SECRETARY, PRESIDENT, PAYMENT, TREASURER];
 /** Registrations that were asked to pay before 11 Dec 2026: the President's approval comes last. */
-const PAID_FIRST_STEPS = [SECRETARY, PAYMENT, TREASURER, { ...PRESIDENT, status: 'PAYMENT_VERIFIED' }];
+const PAID_FIRST_STEPS = [FORM, SECRETARY, PAYMENT, TREASURER, { ...PRESIDENT, status: 'PAYMENT_VERIFIED' }];
 
 /** The steps of one registration, in its own order. */
 export const stepsFor = ({ status, presidentApproved }) => (

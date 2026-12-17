@@ -5,9 +5,10 @@ import fs from 'node:fs/promises';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { HttpError, parse } from '../lib/http.js';
-import { upload } from '../middleware/upload.js';
-import { readRegistrationToken, registrationPage, submitPayment } from '../services/registration.js';
+import { HttpError, parse, zOptText } from '../lib/http.js';
+import { MEMBER_DOCUMENTS } from '../lib/members.js';
+import { discardUploads, fileUrl, upload, uploadFields } from '../middleware/upload.js';
+import { readRegistrationToken, registrationPage, submitMembershipForm, submitPayment } from '../services/registration.js';
 
 const router = Router();
 
@@ -49,6 +50,44 @@ router.post('/:token/payment', limiter, loadRegistration, (req, _res, next) => {
     await submitPayment(req, req.registration.userId, { slipPath: req.file.path, utr });
   } catch (err) {
     if (req.file) await fs.unlink(req.file.path).catch(() => {}); // not used: don't keep the file
+    throw err;
+  }
+  res.status(201).json(await registrationPage(req.registration.userId));
+});
+
+// ── The membership form (status FORM_PENDING) ──────────────────
+
+const formSchema = z.object({
+  fatherName: z.string().trim().min(1, 'Enter your father’s or husband’s name.').max(120),
+  residence: z.string().trim().min(1, 'Enter your residential address.').max(200),
+  address: zOptText(200),
+  chamber: zOptText(20),
+  bloodGroup: zOptText(5),
+  undertaking: z.literal('true', { error: 'Please accept the undertaking.' }),
+});
+
+/**
+ * Multipart: the fields above, "photo" (JPG, PNG or WebP) and one file for each document, named by its kind:
+ * "aadhaar", "law-degree", "enrolment", "cop" (PDF, JPG or PNG, up to 5 MB). A document already uploaded may be left out.
+ */
+const formFiles = uploadFields({
+  photo: { folder: 'photos', kind: 'image' },
+  ...Object.fromEntries(MEMBER_DOCUMENTS.map((d) => [d.kind, { folder: 'member-documents', kind: 'document', isPrivate: true }])),
+});
+router.post('/:token/form', limiter, loadRegistration, (req, _res, next) => {
+  if (req.registration.page.status !== 'FORM_PENDING') throw new HttpError(409, 'Your membership form has already been submitted. Please refresh the page.');
+  next();
+}, formFiles, async (req, res) => {
+  try {
+    const { undertaking: _accepted, ...data } = parse(formSchema, req.body ?? {});
+    const file = (name) => req.files?.[name]?.[0];
+    const files = {
+      ...(file('photo') ? { photoUrl: fileUrl(file('photo'), 'photos') } : {}),
+      ...Object.fromEntries(MEMBER_DOCUMENTS.filter((d) => file(d.kind)).map((d) => [d.column, file(d.kind).path])),
+    };
+    await submitMembershipForm(req, req.registration.userId, { data, files });
+  } catch (err) {
+    await discardUploads(req); // not used: don't keep the files
     throw err;
   }
   res.status(201).json(await registrationPage(req.registration.userId));

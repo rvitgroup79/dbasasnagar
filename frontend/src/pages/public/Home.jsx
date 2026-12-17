@@ -55,10 +55,9 @@ function Ticker({ ticker }) {
   );
 }
 
-// Homepage photos: the courts complex (frontend/public/images/hero, from the District Court, SAS Nagar
-// website) and the advocates' group photo that is also on the About page.
+// Homepage photo: the courts complex (frontend/public/images/hero, from the District Court, SAS Nagar
+// website). With one photo the slider shows no arrows or dots.
 const HERO_SLIDES = [
-  { src: '/images/about-advocates.webp', small: '/images/about-advocates-900.webp', width: 1600, alt: 'Advocates of the District Bar Association in their robes', position: '50% 20%' },
   { src: '/images/hero/courts-complex-slide-3.webp', small: '/images/hero/courts-complex-slide-3-900.webp', alt: 'Main entrance of the Judicial Courts Complex', position: '55% 50%' },
 ];
 
@@ -82,7 +81,7 @@ function Hero() {
           </div>
         </div>
       </div>
-      <HeroSlider slides={HERO_SLIDES} label="Photos of the advocates and the Judicial Courts Complex" />
+      <HeroSlider slides={HERO_SLIDES} label="Photo of the Judicial Courts Complex" />
     </section>
   );
 }

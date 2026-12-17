@@ -25,7 +25,7 @@ import {
   About, ExecutiveCommittee, Facilities, OfficeBearers, PastOfficeBearers, PresidentsMessage, Rules,
 } from './pages/public/About';
 import NotFound from './pages/public/NotFound';
-import { Login, Register } from './pages/public/Auth';
+import { ApplicantLogin, Login, Register } from './pages/public/Auth';
 import Registration from './pages/public/Registration';
 
 // Advocate area (Advocate e-Diary) and admin — loaded on demand to keep the public site fast
@@ -111,6 +111,7 @@ export default function App() {
         </Route>
 
         <Route path="login" element={<Login />} />
+        <Route path="applicant-login" element={<ApplicantLogin />} /> {/* new registrations: opens their own registration page */}
         <Route path="register" element={<Register />} />
 
         <Route path="diary" element={<AppLayout role="advocate" />}>

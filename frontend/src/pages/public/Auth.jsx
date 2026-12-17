@@ -1,16 +1,14 @@
 import { useId, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
-import { ArrowLeft, Camera, Eye, EyeOff, FileText, IndianRupee, Info, Lock, LogIn, Scale, ShieldCheck, Upload, User } from 'lucide-react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { ArrowLeft, CircleCheck, Eye, EyeOff, Info, Lock, LogIn, Scale, ShieldCheck, User } from 'lucide-react';
 import Brand from '../../components/Brand';
-import FeeTable from '../../components/FeeTable';
-import FilePicker from '../../components/FilePicker';
 import Recaptcha from '../../components/Recaptcha';
-import { today } from '../../lib/dates';
+import { iso, today } from '../../lib/dates';
+import DateInput from '../../components/DateInput';
 import { FEE_GROUPS, plansFor } from '../../lib/fees';
-import { PH_FROM_YEAR, enrolmentProblem, formatEnrolmentNumber, joinEnrolment } from '../../lib/enrolment';
+import { ENROLMENT_DIGITS, PH_FROM_YEAR, enrolmentProblem, formatEnrolmentNumber, joinEnrolment } from '../../lib/enrolment';
 import { api, formData, useApi } from '../../lib/api';
 import { plainName } from '../../lib/format';
-import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '../../lib/photo';
 import { captchaToken } from '../../lib/recaptcha';
 import { useAuth } from '../../lib/auth';
 import { Loading, useToast } from '../../components/ui';
@@ -147,12 +145,81 @@ export function Login() {
   );
 }
 
+/**
+ * Applicant login: for someone who has registered but is not a member yet (not the Advocate e-Diary login). The right
+ * password opens their own registration page: the membership form until it is submitted, then where it is and the payment.
+ */
+export function ApplicantLogin() {
+  const nav = useNavigate();
+  const registered = useLocation().state?.registered ?? null; // just registered (RegisterForm): their reference no.
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [member, setMember] = useState(false); // already a member: point to the e-Diary login
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError('');
+    setMember(false);
+    try {
+      const res = await api.post('/auth/applicant-login', { identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: await captchaToken('login') });
+      nav(res.registration);
+    } catch (err) {
+      setError(err.message);
+      setMember(err.status === 403 && /already a member/i.test(err.message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="auth">
+      <Visual quote="Fill in your membership form online, with your photo and documents." by="Applicant login · District Bar Association, SAS Nagar" />
+      <main className="auth__panel">
+        <div className="auth__box">
+          <div className="auth__mobile-brand"><Brand large /></div>
+          <Link to="/membership-fees" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to Membership Fees</Link>
+          {registered && (
+            <div className="note note--info" role="status" style={{ marginBottom: 20 }}>
+              <CircleCheck />
+              <span><b>Registration received.</b> Your reference number is <b className="mono">{registered.referenceNo}</b>. We have emailed the details to {registered.email}. Log in below with your reference number and password to fill in the membership form.</span>
+            </div>
+          )}
+          <h1>Applicant login</h1>
+          <p>For new registrations. Sign in with the reference number from our email (e.g. REF/0005), your email or your mobile number, and the password you chose when registering.</p>
+
+          <form onSubmit={submit} className="grid" style={{ gap: 18 }}>
+            <div className="field">
+              <label htmlFor="al-id">Reference no., email or mobile number</label>
+              <input id="al-id" name="identifier" className="input" required placeholder="REF/0005 or 98XXXXXXXX" autoComplete="username" defaultValue={registered?.referenceNo ?? ''} />
+            </div>
+            <div className="field">
+              <div className="pw-row"><label htmlFor="al-pw">Password</label></div>
+              <PasswordInput id="al-pw" name="password" className="input" required autoComplete="current-password" autoFocus={Boolean(registered)} />
+            </div>
+
+            {error && <div className="note" role="alert"><Info /><span>{error}{member && <> <Link to="/login">Advocate e-Diary Login</Link></>}</span></div>}
+
+            <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={busy}><LogIn /> {busy ? 'Signing in…' : 'Sign in'}</button>
+            <Recaptcha />
+          </form>
+
+          <p className="auth__switch">Not registered yet? <Link to="/membership-fees#register">Register as a new member</Link></p>
+          <p className="auth__switch" style={{ marginTop: 8 }}>Already a member? <Link to="/login">Advocate e-Diary Login</Link></p>
+        </div>
+        <AuthLegal />
+      </main>
+    </div>
+  );
+}
+
 // Registration fields in form order (names match the API, plus the repeat password).
 // In page order: the first one with a problem gets the cursor.
-const REGISTER_FIELDS = ['name', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'chamber', 'document', 'photo', 'password', 'password2', 'planId', 'confirm'];
+const REGISTER_FIELDS = ['name', 'dateOfBirth', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'chamber', 'password', 'password2', 'planId', 'confirm'];
 
-/** One titled group of fields in the registration form. */
-function FormPart({ icon: Icon, title, text, children }) {
+/** One titled group of fields in the registration form (also the membership form, MembershipFormCard.jsx). */
+export function FormPart({ icon: Icon, title, text, children }) {
   const id = useId();
   return (
     <div className="regpart" role="group" aria-labelledby={id}>
@@ -168,34 +235,31 @@ function FormPart({ icon: Icon, title, text, children }) {
   );
 }
 
-/** What is wrong with the chosen enrolment certificate, or null. */
-function documentProblem(file) {
-  if (!/\.(pdf|jpe?g|png)$/i.test(file.name)) return 'Upload a PDF, JPG or PNG file.';
-  if (file.size > 5 * 1024 * 1024) return 'The file is larger than 5 MB. Please upload a smaller scan or photo.';
-  return null;
-}
-
 // The same rules as the API (backend/src/routes/auth.js, registerSchema), checked here
 // first so every problem shows under its own field at once. → { field: message }
-function checkRegistration(f, { file, photo }) {
+function checkRegistration(f) {
   const v = (k) => String(f.get(k) ?? '').trim();
   const e = {};
   const thisYear = today().getFullYear();
 
   if (!v('name')) e.name = 'Enter your full name.';
   else if (!plainName(v('name'))) e.name = 'Enter your name without “Adv” — it is added after your name.';
-  const enrolment = joinEnrolment(v('enrolmentPrefix'), v('enrolmentNo'));
-  const typedYear = Number(enrolment.match(/^PH?\/\d{1,6}\/(\d{4})$/)?.[1]);
-  if (!enrolment) e.enrolmentNo = 'Enter your enrolment number.';
-  else if (!typedYear) e.enrolmentNo = 'Enter the number and the year, e.g. 7890/2015.';
-  else if (enrolmentProblem(enrolment)) e.enrolmentNo = `Enrolled in ${typedYear}: choose ${typedYear >= PH_FROM_YEAR ? 'PH' : 'P'} in the list.`; // P before 2021, PH from 2021
+  const dob = v('dateOfBirth');
+  const adult = new Date(thisYear - 18, today().getMonth(), today().getDate());
+  if (!dob) e.dateOfBirth = 'Enter your date of birth.';
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || dob < '1920-01-01') e.dateOfBirth = 'Enter a valid date of birth.';
+  else if (dob > iso(adult)) e.dateOfBirth = 'You must be at least 18 years old.';
 
   const year = v('enrolmentYear');
-  const yearInNumber = enrolment.match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
+  const yearOk = /^\d{4}$/.test(year) && +year >= 1950 && +year <= thisYear;
   if (!year) e.enrolmentYear = 'Enter your year of enrolment.';
   else if (!/^\d{4}$/.test(year)) e.enrolmentYear = 'Enter the year as 4 digits, e.g. 2015.';
-  else if (+year < 1950 || +year > thisYear) e.enrolmentYear = `Enter a year between 1950 and ${thisYear}.`;
-  else if (yearInNumber && yearInNumber !== year) e.enrolmentYear = `Doesn’t match the year in your enrolment number (${yearInNumber}).`;
+  else if (!yearOk) e.enrolmentYear = `Enter a year between 1950 and ${thisYear}.`;
+
+  const number = v('enrolmentNo');
+  if (!number) e.enrolmentNo = 'Enter your enrolment number.';
+  else if (!new RegExp(`^\\d{1,${ENROLMENT_DIGITS}}$`).test(number)) e.enrolmentNo = `Enter the number only: up to ${ENROLMENT_DIGITS} digits, e.g. 12345.`;
+  else if (yearOk && enrolmentProblem(joinEnrolment(v('enrolmentPrefix'), number), +year)) e.enrolmentNo = `Enrolled in ${year}: choose ${+year >= PH_FROM_YEAR ? 'PH' : 'P'} in the list.`; // P before 2021, PH from 2021
 
   if (!v('mobile')) e.mobile = 'Enter your mobile number.';
   else if (v('mobile').replace(/\D/g, '').length < 10) e.mobile = 'Enter a 10-digit mobile number.';
@@ -208,9 +272,6 @@ function checkRegistration(f, { file, photo }) {
   if (!f.get('password2')) e.password2 = 'Repeat your password.';
   else if (pw && f.get('password2') !== pw) e.password2 = 'The two passwords do not match.';
 
-  if (!file) e.document = 'Upload your enrolment certificate or Bar Council ID.';
-  else if (documentProblem(file)) e.document = documentProblem(file);
-  if (photo && photoProblem(photo)) e.photo = photoProblem(photo);
   if (!f.get('confirm')) e.confirm = 'Please tick to confirm your details.';
   return e;
 }
@@ -224,15 +285,11 @@ const JOINING_FEES = ['NEW_MEMBER', 'RETIRED'];
  */
 export function RegisterForm({ feeCategories = JOINING_FEES }) {
   const nav = useNavigate();
-  const toast = useToast();
   const settings = useApi('/settings/public');
-  const [feeTab, setFeeTab] = useState(feeCategories[0]);
-  const fees = FEE_GROUPS.filter((g) => feeCategories.includes(g.id))
-    .map((g) => ({ ...g, plan: plansFor(settings.data?.plans, g.id).find((p) => p.period === 'year') })).filter((g) => g.plan);
-  const fee = fees.find((g) => g.id === feeTab) ?? fees[0];
-  const [enrolment, setEnrolment] = useState({ prefix: 'P', number: '' }); // P or PH, and 7890/2015
-  const [file, setFile] = useState(null); // the enrolment certificate
-  const [photo, setPhoto] = useState(null); // optional
+  // The membership fee is not shown on the form: the first one offered (the new member fee) is the one they are asked to pay.
+  const fee = FEE_GROUPS.filter((g) => feeCategories.includes(g.id))
+    .map((g) => ({ ...g, plan: plansFor(settings.data?.plans, g.id).find((p) => p.period === 'year') })).find((g) => g.plan);
+  const [enrolment, setEnrolment] = useState({ prefix: 'P', number: '' }); // P or PH, and up to 5 digits
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({}); // { chamber: 'Use at most 20 characters.' }
@@ -245,7 +302,7 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
     setError(count === 1 ? 'Please correct the highlighted field.' : 'Please correct the highlighted fields.');
     const first = REGISTER_FIELDS.find((k) => errs[k]);
     requestAnimationFrame(() => {
-      const el = formRef.current?.elements.namedItem(first);
+      const el = document.getElementById(`r-${first}`) ?? formRef.current?.elements.namedItem(first); // by id first: the date of birth sends its value from a hidden box
       if (el?.focus) el.focus();
       else document.getElementById(`r-${first}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); // the membership fee
     });
@@ -263,21 +320,10 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
     const n = e.target.name;
     clearErrors(n === 'password' || n === 'password2' ? ['password', 'password2'] : [n === 'enrolmentPrefix' ? 'enrolmentNo' : n]);
   };
-  // The box keeps the form 7890/2015. P or PH typed or pasted in it ("PH/7890/2022") goes to the list.
+  // The box keeps only digits (up to 5). P or PH typed or pasted in it ("PH/12345") goes to the list.
   const typeEnrolment = (text) => {
     const m = text.match(/^\s*(ph?|h)\s*\/?(.*)$/i); // "h": the P typed just before it is already in the list
-    const number = m ? m[2] : text;
-    setEnrolment((x) => ({
-      prefix: m ? (/h/i.test(m[1]) ? 'PH' : 'P') : x.prefix,
-      number: formatEnrolmentNumber(number, { adding: number.startsWith(x.number) }),
-    }));
-  };
-  const leaveEnrolment = () => setEnrolment((x) => ({ ...x, number: formatEnrolmentNumber(x.number, { adding: false, done: true }) }));
-  // A chosen file is checked at once, so a wrong one is not found out only after filling in the rest.
-  const chooseFile = (name, set, problem) => (chosen) => {
-    set(chosen);
-    const message = chosen && problem(chosen);
-    if (message) setFieldErrors((errs) => ({ ...errs, [name]: message })); else clearErrors([name]);
+    setEnrolment((x) => ({ prefix: m ? (/h/i.test(m[1]) ? 'PH' : 'P') : x.prefix, number: formatEnrolmentNumber(m ? m[2] : text) }));
   };
   const invalid = (name) => (fieldErrors[name] ? { 'aria-invalid': true, 'aria-describedby': `r-err-${name}` } : {});
   const errorFor = (name) => fieldErrors[name] && <span id={`r-err-${name}`} className="field__error">{fieldErrors[name]}</span>;
@@ -286,7 +332,7 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setFieldErrors({});
-    const errs = checkRegistration(f, { file, photo });
+    const errs = checkRegistration(f);
     if (Object.keys(errs).length) {
       showFieldErrors(errs);
       return;
@@ -298,17 +344,16 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
         name: f.get('name'),
         enrolmentNo: joinEnrolment(f.get('enrolmentPrefix'), f.get('enrolmentNo')),
         enrolmentYear: f.get('enrolmentYear'),
+        dateOfBirth: f.get('dateOfBirth'),
         mobile: f.get('mobile'),
         email: f.get('email'),
         password: f.get('password'),
         chamber: f.get('chamber'),
         planId: fee?.plan.id, // the membership fee they will be asked to pay
         recaptchaToken: await captchaToken('register'),
-        document: file,
-        photo, // optional
       }));
-      toast(res.message);
-      nav(res.registration); // their own registration page: the next steps, and later the payment
+      // Next: Applicant login, which opens the membership form. The login page says the registration was received.
+      nav('/applicant-login', { state: { registered: { referenceNo: res.referenceNo, email: f.get('email') } } });
     } catch (err) {
       // Field problems go under their fields; anything else (the security check) above the button.
       const details = err.details ?? [];
@@ -331,6 +376,7 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
       <FormPart icon={User} title="Your details">
         <div className="form-grid">
           <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
+          <div className="field field--half field--full-phone"><label htmlFor="r-dateOfBirth">Date of birth<span className="req">*</span></label><DateInput id="r-dateOfBirth" name="dateOfBirth" min="1920-01-01" max={iso(today())} onChange={() => clearErrors(['dateOfBirth'])} {...invalid('dateOfBirth')} />{errorFor('dateOfBirth')}</div>
           <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
           <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
         </div>
@@ -341,28 +387,12 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
             <label htmlFor="r-enr">Enrolment no.<span className="req">*</span></label>
             <div className="enrol">
               <select name="enrolmentPrefix" className="select mono" aria-label="P or PH" value={enrolment.prefix} onChange={(e) => setEnrolment((x) => ({ ...x, prefix: e.target.value }))}><option>P</option><option>PH</option></select>
-              <input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={40} placeholder={enrolment.prefix === 'PH' ? '7890/2022' : '7890/2015'} inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} onBlur={leaveEnrolment} {...invalid('enrolmentNo')} />
+              <input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={ENROLMENT_DIGITS} placeholder="12345" inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} {...invalid('enrolmentNo')} />
             </div>
-            {errorFor('enrolmentNo') || <span className="field__hint">Choose P if enrolled before 2021, PH from 2021. Then type the number and year; the / is added for you.</span>}
+            {errorFor('enrolmentNo') || <span className="field__hint">Choose P if enrolled before 2021, PH from 2021. Then type your number: up to 5 digits, without the year.</span>}
           </div>
           <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
           <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber')}</div>
-        </div>
-      </FormPart>
-      <FormPart icon={FileText} title="Documents">
-        <div className="form-grid">
-          <div className="field">
-            <span className="field__label">Enrolment certificate / Bar Council ID<span className="req">*</span></span>
-            <FilePicker name="document" accept=".pdf,.jpg,.jpeg,.png" file={file} onChange={chooseFile('document', setFile, documentProblem)}
-              icon={Upload} title="Upload a scan or photo" hint="PDF, JPG or PNG · up to 5 MB" alt="The certificate you chose" aria-label="Enrolment certificate or Bar Council ID" {...invalid('document')} />
-            {errorFor('document')}
-          </div>
-          <div className="field">
-            <span className="field__label">Profile photo (optional)</span>
-            <FilePicker photo name="photo" accept={PHOTO_ACCEPT} file={photo} onChange={chooseFile('photo', setPhoto, photoProblem)}
-              icon={Camera} title="Choose a photo of yourself" hint={`JPG, PNG or WebP · up to ${PHOTO_MAX_MB} MB`} alt="The photo you chose" aria-label="Profile photo, optional" {...invalid('photo')} />
-            {errorFor('photo') || <span className="field__hint">Shown in the e-Directory and on your ID card after your registration is approved. You can add or change it later.</span>}
-          </div>
         </div>
       </FormPart>
       <FormPart icon={Lock} title="Password" text="To sign in to your Advocate e-Diary once your membership is confirmed.">
@@ -371,24 +401,6 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
           <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
         </div>
       </FormPart>
-      {fee && (
-        <FormPart icon={IndianRupee} title="Membership fee" text="You don’t pay now. After the Secretary and the President approve your registration, we email you how to pay.">
-          <div className="field" id="r-planId">
-            {fees.length > 1 && (
-              <div className="tabs fee-tabs" role="tablist" aria-label="Membership fee">
-                {fees.map((g) => (
-                  <button key={g.id} type="button" role="tab" id={`r-fee-${g.id}`} aria-controls="r-fee-panel" aria-selected={g.id === fee.id} onClick={() => { setFeeTab(g.id); clearErrors(['planId']); }}>{g.label}</button>
-                ))}
-              </div>
-            )}
-            <div id="r-fee-panel" {...(fees.length > 1 ? { role: 'tabpanel', 'aria-labelledby': `r-fee-${fee.id}` } : {})}>
-              <FeeTable amount={fee.plan.amount} />
-            </div>
-            <span className="field__hint">{fee.plan.note}{fees.length > 1 && `${fee.plan.note ? '. ' : ''}Choose After retirement only if you joined the Bar after retiring from service.`}</span>
-            {errorFor('planId')}
-          </div>
-        </FormPart>
-      )}
       <div className="field regconfirm">
         <label className="check"><input type="checkbox" name="confirm" required {...invalid('confirm')} /> <span>I confirm the details are correct and agree to my name, enrolment number and chamber being listed in the members' <span style={{ whiteSpace: 'nowrap' }}>e-Directory</span>.</span></label>
         {errorFor('confirm')}
@@ -409,9 +421,9 @@ export function Register() {
           <div className="auth__mobile-brand"><Brand large /></div>
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Register as a member</h1>
-          <p>The Secretary and the President approve your registration, then you pay the membership fee. You can sign in once the Treasurer has confirmed the payment.</p>
+          <p>After registering, you sign in with Applicant login and fill in the membership form with your photo and documents. Once it is approved, you pay the membership fee.</p>
           <RegisterForm />
-          <p className="auth__switch">Already registered? <Link to="/login">Sign in</Link></p>
+          <p className="auth__switch">Already registered? <Link to="/applicant-login">Applicant login</Link></p>
         </div>
         <AuthLegal />
       </main>

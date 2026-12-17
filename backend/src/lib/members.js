@@ -24,21 +24,25 @@ export const parseBarMemberId = readNumber(/^BAM\s*\/?\s*0*(\d{1,7})$/i);
 /** The same for a reference no.: "REF/0012" → 12. */
 export const parseReferenceNo = readNumber(/^REF\s*\/?\s*0*(\d{1,7})$/i);
 
-// Enrolment numbers (Bar Council of Punjab & Haryana): P/7890/2015 for those enrolled before 2021,
-// PH/7890/2022 from 2021. The frontend has the same rule (frontend/src/lib/enrolment.js).
+// Enrolment numbers (Bar Council of Punjab & Haryana): P/12345 for those enrolled before 2021, PH/12345 from 2021:
+// up to 5 digits, the year apart (enrolmentYear). Numbers saved before with the year (P/7890/2015) are still accepted.
+// The frontend has the same rule (frontend/src/lib/enrolment.js).
 export const PH_FROM_YEAR = 2021;
-const ENROLMENT_RE = /^(P|PH)\/\d{1,6}\/(\d{4})$/;
+const ENROLMENT_RE = /^(P|PH)\/\d{1,5}$/;
+const OLD_ENROLMENT_RE = /^(P|PH)\/\d{1,6}\/(\d{4})$/;
 
 /** As typed → as stored: capitals, no spaces ("ph / 7890 / 2022" → "PH/7890/2022"). */
 export const normaliseEnrolment = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, '');
 
-/** What is wrong with an enrolment number (already normalised), or null when it is right. */
-export function enrolmentProblem(no) {
-  const m = String(no ?? '').match(ENROLMENT_RE);
-  if (!m) return `Enter it as P/7890/2015 (enrolled before ${PH_FROM_YEAR}) or PH/7890/2022 (from ${PH_FROM_YEAR}).`;
-  const year = Number(m[2]);
-  const prefix = year >= PH_FROM_YEAR ? 'PH' : 'P';
-  if (m[1] !== prefix) return `Enrolled in ${year}: the number starts with ${prefix}/, e.g. ${prefix}/7890/${year}.`;
+/** What is wrong with an enrolment number (already normalised), or null when it is right. year: the year of enrolment, if known. */
+export function enrolmentProblem(no, year) {
+  const s = String(no ?? '');
+  const m = s.match(ENROLMENT_RE) ?? s.match(OLD_ENROLMENT_RE);
+  if (!m) return `Enter it as P/12345 (enrolled before ${PH_FROM_YEAR}) or PH/12345 (from ${PH_FROM_YEAR}): up to 5 digits.`;
+  const y = m[2] ? Number(m[2]) : (Number.isInteger(year) ? year : null);
+  if (!y) return null;
+  const prefix = y >= PH_FROM_YEAR ? 'PH' : 'P';
+  if (m[1] !== prefix) return `Enrolled in ${y}: the number starts with ${prefix}/, e.g. ${prefix}/12345.`;
   return null;
 }
 
@@ -109,8 +113,18 @@ export const prettyPhone = (m) => {
 
 const chamberLabel = (c) => (!c ? null : /^\d+[A-Z-]*$/i.test(c) ? `Chamber ${c}` : c);
 
+/** The documents of the membership form: the API name, the label and the User column holding the file's path. */
+export const MEMBER_DOCUMENTS = [
+  { kind: 'aadhaar', label: 'Aadhaar card', name: 'Aadhaar card', column: 'aadhaarDoc' },
+  { kind: 'law-degree', label: 'Law degree', name: 'law degree', column: 'lawDegreeDoc' },
+  { kind: 'enrolment', label: 'Enrolment certificate', name: 'enrolment certificate', column: 'enrolmentDoc' },
+  { kind: 'cop', label: 'Certificate of Practice (COP)', name: 'Certificate of Practice (COP)', column: 'copDoc' },
+];
+export const documentsOf = (u) => MEMBER_DOCUMENTS.map(({ kind, label, column }) => ({ kind, label, uploaded: Boolean(u[column]) }));
+
 /** A new registration in progress: where it is → who acts next. In order (services/registration.js). */
 export const REGISTRATION_STAGE = {
+  FORM_PENDING: 'form', // the applicant fills the membership form
   PENDING: 'secretary',
   RECOMMENDED: 'president',
   AWAITING_PAYMENT: 'payment', // the member
@@ -121,6 +135,7 @@ export const REGISTRATION_STATUSES = Object.keys(REGISTRATION_STAGE);
 export const isRegistering = (u) => Boolean(REGISTRATION_STAGE[u.status]);
 
 const STATUS_LABEL = {
+  FORM_PENDING: 'Membership Form Pending',
   PENDING: 'Secretary Approval Pending',
   RECOMMENDED: 'President Approval Pending',
   AWAITING_PAYMENT: 'Payment Pending',
@@ -184,7 +199,11 @@ export function adminMember(u) {
     afterRetirement: u.afterRetirement,
     feeCategory: feeCategory(u),
     feeCategoryLabel: FEE_CATEGORY_LABEL[feeCategory(u)],
+    dateOfBirth: ymd(u.dateOfBirth), // YYYY-MM-DD, or null
+    fatherName: u.fatherName,
     hasDocument: Boolean(u.enrolmentDoc),
+    documents: documentsOf(u), // [{ kind, label, uploaded }] — open with GET /admin/members/:id/document/:kind
+    formSubmittedAt: istDateTime(u.formSubmittedAt),
     recommendedBy: u.recommendedBy?.name ?? null,
     recommendedAt: istDateTime(u.recommendedAt),
     approvedBy: u.approvedBy?.name ?? null,

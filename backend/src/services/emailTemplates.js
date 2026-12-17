@@ -16,7 +16,7 @@ export const SANS = "Arial,'Helvetica Neue',Helvetica,sans-serif";
 export const SERIF = "Georgia,'Times New Roman',serif";
 export const MONO = "'Courier New',Courier,monospace";
 
-export const ORG = 'District Bar Association, SAS Nagar';
+export const ORG = 'District Bar Association, SAS Nagar, Mohali';
 export const lines = (s) => String(s ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 const PLACE = 'S.A.S. Nagar (Mohali), Punjab';
@@ -77,7 +77,7 @@ export function memberSignInEmail({ name, enrolmentNo, password, office }) {
   const loginUrl = `${config.siteUrl}/login`;
   const who = advName(name);
   const subject = 'Welcome to the Advocate e-Diary — your sign-in details';
-  const why = 'You are receiving this email because the Bar office added you as a member of the District Bar Association, SAS Nagar.';
+  const why = 'You are receiving this email because the Bar office added you as a member of the District Bar Association, SAS Nagar, Mohali.';
 
   const body = `
 <h1 style="margin:0 0 18px;font:600 24px/1.3 ${SERIF};color:${C.ink};">Welcome to the Advocate <span style="white-space:nowrap;">e-Diary</span></h1>
