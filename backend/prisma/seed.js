@@ -35,7 +35,8 @@ import { cases } from './seed-data/cases.js';
 import { holidays } from './seed-data/holidays.js';
 import { judicialOfficers, officersSource, officersUpdated, stationOf } from './seed-data/judicialOfficers.js';
 import { members } from './seed-data/members.js';
-import { forms, ledger, myPayments, notices } from './seed-data/misc.js';
+import { ledger, myPayments, notices } from './seed-data/misc.js';
+import { seedForms } from './seed-forms.js';
 
 // Same SAMPLE contact/UPI values as frontend/src/config/site.js (which needs Vite to load).
 const site = {
@@ -244,14 +245,7 @@ async function main() {
   }
   await prisma.holiday.createMany({ data: holidays.map((h) => ({ date: d(h.date), endDate: d(h.end), name: h.name, type: h.type })) });
   await prisma.lokAdalat.createMany({ data: association.lokAdalat.map((l) => ({ no: l.no, date: d(l.date) })) });
-  const formCategoryIds = new Map((await prisma.formCategory.findMany({ select: { id: true, name: true } })).map((c) => [c.name, c.id]));
-  await prisma.form.createMany({
-    data: forms.map((f) => {
-      const categoryId = formCategoryIds.get(f.category);
-      if (!categoryId) throw new Error(`Sample form "${f.name}": category "${f.category}" is not in the FormCategory table (add it to src/config/formCategories.js).`);
-      return { name: f.name, categoryId, fileUrl: '/forms/sample-form.pdf', sizeBytes: Number.parseInt(f.size, 10) * 1024, pages: f.pages };
-    }),
-  });
+  await seedForms(prisma); // the official court forms (src/config/forms.js)
 
   // ── Judicial officers & leave ──
   const stationIds = Object.fromEntries((await prisma.courtStation.findMany({ select: { id: true, name: true } })).map((s) => [s.name, s.id]));

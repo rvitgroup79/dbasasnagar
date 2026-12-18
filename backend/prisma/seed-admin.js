@@ -16,6 +16,7 @@ import { seedCourtGroups } from './seed-court-groups.js';
 import { seedCourtStations } from './seed-court-stations.js';
 import { seedCourts } from './seed-courts.js';
 import { seedFormCategories } from './seed-form-categories.js';
+import { seedForms } from './seed-forms.js';
 import { seedLegalLinks } from './seed-legal-links.js';
 import { seedPlans } from './seed-plans.js';
 import { seedPolicies } from './seed-policies.js';
@@ -55,6 +56,7 @@ async function main() {
   await seedPlans(); // subscription plans (adds missing ones, keeps amounts changed in the admin panel)
   await seedCourts(); // courts for the e-Diary case form (only if there are none yet)
   await seedFormCategories(); // categories for Admin → Forms (adds missing ones, keeps the rest)
+  await seedForms(); // the official court forms on the Forms (PDF) page (keeps forms uploaded in the admin panel)
   await seedCourtStations(); // stations for Admin → Judicial Officers (adds missing ones, keeps the rest)
   await seedCourtGroups(); // officer groups for Admin → Judicial Officers (adds missing ones, keeps the rest)
   await seedPolicies(); // Website policies page text (adds it if missing, keeps text already saved)
