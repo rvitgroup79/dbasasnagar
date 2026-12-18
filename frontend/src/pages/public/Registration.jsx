@@ -3,7 +3,7 @@
 // payment receipt. They can't sign in until the Treasurer has confirmed the payment, so the link stands in for a session.
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Check, CircleCheck, Hourglass, Info, LogIn, Phone, Send, Smartphone } from 'lucide-react';
+import { Check, CircleCheck, FileText, Hourglass, Info, LogIn, Phone, Printer, Send, Smartphone } from 'lucide-react';
 import { api, formData, useApi } from '../../lib/api';
 import { inr } from '../../lib/dates';
 import { adv } from '../../lib/format';
@@ -13,6 +13,7 @@ import { Loading, PageHero, useToast } from '../../components/ui';
 import FeeTable from '../../components/FeeTable';
 import SlipField, { slipProblem } from '../../components/SlipField';
 import UpiQr from '../../components/UpiQr';
+import { MembershipFormModal } from '../../components/MembershipForm';
 import MembershipFormCard from './MembershipFormCard';
 
 /** The Bar office's reason, ending in one full stop. */
@@ -115,7 +116,7 @@ function StatusCard({ reg }) {
     RECOMMENDED: [Hourglass, 'Your registration is under review', `There is nothing to pay or do yet. Once your registration is approved, we will email ${reg.email} how to pay the membership fee.`],
     PAYMENT_SUBMITTED: [Hourglass, 'Payment submitted, pending verification', `We have your receipt (${paid}). We will check it and email you the result.`],
     PAYMENT_VERIFIED: [CircleCheck, 'Payment verified', `Your payment is verified${reg.payment?.receiptNo ? ` (receipt ${reg.payment.receiptNo})` : ''}. Your registration is now waiting for the final approval.`],
-    APPROVED: [CircleCheck, 'Your membership is confirmed', `Your registration is approved and your payment is verified${reg.barMemberId ? `. Your BAR ID is ${reg.barMemberId}` : ''}. Your account is active: sign in with your BAR ID, enrolment number or mobile number, and the password you chose. Your BAR membership form is in My Profile.`],
+    APPROVED: [CircleCheck, 'Your membership is confirmed', `Your registration is approved and your payment is verified${reg.barMemberId ? `. Your BAR ID is ${reg.barMemberId}` : ''}. Your account is active: sign in with your BAR ID, enrolment number or mobile number, and the temporary password we emailed you. You then choose your own password.`],
     REJECTED: [Info, 'Your registration was not approved', `${reg.rejectionReason ? `Reason: ${sentence(reg.rejectionReason)} ` : ''}Please contact the Bar office if you have questions.`],
     AWAITING_PAYMENT: [Hourglass, 'Membership fee', 'We will email you how to pay the membership fee.'], // not asked to pay yet (no fee set)
   }[reg.status];
@@ -129,6 +130,34 @@ function StatusCard({ reg }) {
         {reg.status === 'REJECTED' && phone && <a className="btn" href={phoneHref}><Phone /> {phone}</a>}
       </div>
     </div>
+  );
+}
+
+/** The submitted membership form, to print and take to the Bar office with the documents. */
+function PrintFormCard({ reg }) {
+  const [open, setOpen] = useState(false);
+  const f = reg.form;
+  const paid = reg.payment?.status === 'PAID' ? reg.payment : null;
+  const m = {
+    name: reg.name, referenceNo: reg.referenceNo, barMemberId: reg.barMemberId, enrolment: reg.enrolment, email: reg.email,
+    phone: f.mobile, dateOfBirth: f.dateOfBirth, fatherName: f.fatherName, residence: f.residence, address: f.address,
+    enrolmentDate: f.enrolmentDate, placeOfPractice: f.placeOfPractice, otherBarMembership: f.otherBarMembership, votePlace: f.votePlace,
+    mentorName: f.mentorName, mentorChamber: f.mentorChamber, pastService: f.pastService, photo: f.photo, formSubmittedAt: f.submittedAt,
+    registration: { payments: paid ? [{ statusCode: 'PAID', receiptNo: paid.receiptNo, date: paid.paidOn, periodStart: paid.periodStart }] : [] },
+  };
+  // The dialog is outside the card, so the card's text styles don't reach the printed form.
+  return (
+    <>
+    <div className="card regprint">
+      <FileText className="regstatus__icon" aria-hidden="true" />
+      <div>
+        <h2>Your membership form</h2>
+        <p>Print your filled membership form (6 pages), sign it, and deposit it in the Bar office with your Aadhaar Card / Law Degree / COP Certificate, Enrolment Certificate and the receipt of payment.</p>
+        <button type="button" className="btn btn--primary" onClick={() => setOpen(true)}><Printer /> Print membership form</button>
+      </div>
+    </div>
+    {open && <MembershipFormModal m={m} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -156,6 +185,7 @@ export default function Registration() {
               {reg.status !== 'REJECTED' && <Steps reg={reg} />}
               {reg.status === 'FORM_PENDING' ? <MembershipFormCard token={token} reg={reg} onSubmitted={q.setData} />
                 : toPay ? <PayCard token={token} reg={reg} onSent={q.setData} /> : <StatusCard reg={reg} />}
+              {!['FORM_PENDING', 'REJECTED'].includes(reg.status) && reg.form.submittedAt && <PrintFormCard reg={reg} />}
               {reg.status !== 'APPROVED' && reg.status !== 'REJECTED' && <p className="payinfo__more">To come back to this page, use <Link to="/applicant-login">Applicant login</Link> with your reference number and password. You can sign in to the Advocate e-Diary once your membership is confirmed.</p>}
             </>
           )}

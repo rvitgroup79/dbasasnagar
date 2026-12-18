@@ -59,10 +59,17 @@ router.post('/:token/payment', limiter, loadRegistration, (req, _res, next) => {
 
 const formSchema = z.object({
   fatherName: z.string().trim().min(1, 'Enter your father’s or husband’s name.').max(120),
-  residence: z.string().trim().min(1, 'Enter your residential address.').max(200),
-  address: zOptText(200),
-  chamber: zOptText(20),
+  residence: z.string().trim().min(1, 'Enter your permanent address.').max(200),
+  address: zOptText(200), // correspondence address
+  // No chamber no. here: a new member's own chamber is not asked (only the advocate's at mentorChamber).
   bloodGroup: zOptText(5),
+  // Items 8 and 10–13 of the DBA's paper application form (item 9, the enrolment date, is asked when registering).
+  placeOfPractice: z.string().trim().min(1, 'Enter your place of practice.').max(120),
+  otherBarMembership: z.enum(['Yes', 'No'], { error: 'Choose No or Yes.' }),
+  votePlace: z.string().trim().min(1, 'Say where you would like to cast your vote.').max(120),
+  mentorName: z.string().trim().min(1, 'Enter the name of the advocate.').max(120),
+  mentorChamber: zOptText(20),
+  pastService: z.enum(['Yes', 'No'], { error: 'Choose No or Yes.' }),
   undertaking: z.literal('true', { error: 'Please accept the undertaking.' }),
 });
 

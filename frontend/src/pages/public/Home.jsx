@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { Link } from 'react-router';
 import {
-  ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Clock, Gavel, Landmark,
+  ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Clock, Crown, Gavel, HandHeart, Landmark,
   Mail, MapPin, Megaphone, Navigation, Phone, Quote, Users, Search, Scale, ShieldCheck } from 'lucide-react';
 import { links, site } from '../../config/site';
 import { HOLIDAY_TYPES } from '../../config/constants';
@@ -13,6 +13,7 @@ import PersonCard, { PersonPhoto } from '../../components/PersonCard';
 import HeroSlider from '../../components/HeroSlider';
 import { daysFrom, fmtDate, fmtShort } from '../../lib/dates';
 
+const PRESIDENTS_SHOWN = 5; // the rest are on Past Office Bearers
 const typeOf = (t) => HOLIDAY_TYPES[t] || { label: t || 'Holiday', tone: 'ink' };
 
 /**
@@ -99,6 +100,12 @@ export default function Home() {
   const about = { pillars: [], stats: [], ...(c?.about || {}) };
   const presidentMessage = c?.presidentMessage || {};
   const officeBearers = c?.officeBearers || [];
+  // Presidents box: the current President (Office Bearers) first, then the past ones (Past Office Bearers).
+  const curPresident = officeBearers.find((b) => b.role?.toLowerCase() === 'president');
+  const presidents = [
+    ...(curPresident ? [{ name: curPresident.name, photo: curPresident.photo, term: presidentMessage.term, current: true }] : []),
+    ...(c?.pastOfficeBearers || []).filter((p) => p.president).map((p) => ({ name: p.president, photo: p.presidentPhoto, term: p.term })),
+  ].slice(0, PRESIDENTS_SHOWN);
 
   return (
     <>
@@ -200,8 +207,7 @@ export default function Home() {
             </div>
 
             <div className="side-box side-diary">
-              <BookOpen className="side-diary__icon" />
-              <h3>Advocate e-Diary</h3>
+              <div className="side-diary__title"><BookOpen className="side-diary__icon" /><h3>Advocate e-Diary</h3></div>
               <p>Your private case diary — today's cases, next dates and subscription, on your phone.</p>
               {user ? (
                 <>
@@ -215,6 +221,27 @@ export default function Home() {
                 </>
               )}
             </div>
+
+            <Link to="/donation-tickets" className="side-box side-donate">
+              <div className="side-diary__title"><HandHeart className="side-diary__icon" /><h3>Donation &amp; Tickets</h3></div>
+              <p>Support the Bar Association and buy tickets online.</p>
+              <span className="side-diary__reg">Open <ArrowRight /></span>
+            </Link>
+
+            {presidents.length > 0 && <div className="card side-box">
+              <div className="side-box__head"><h3><Crown /> Presidents</h3><Link to="/past-office-bearers" className="link-arrow">All <ArrowRight /></Link></div>
+              <ul className="side-list side-presidents">
+                {presidents.map((p, i) => (
+                  <li key={`${p.term}-${i}`}>
+                    <PersonPhoto name={p.name} photo={p.photo} className="mini-portrait" />
+                    <span>
+                      <span className="side-presidents__name">{p.name}</span>
+                      <time>{p.term}{p.current && <span className="badge badge--ok">Current</span>}</time>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>}
           </aside>
         </div>
       </section>

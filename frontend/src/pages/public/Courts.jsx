@@ -126,7 +126,7 @@ export function Judges() {
       <div className="officers-band">
         <div className="wrap officers-band__inner">
           <div><b>{res.data ? allOfficers.length : '–'}</b><span>Judicial officers</span></div>
-          <div><b>{res.data ? groups.length : '–'}</b><span>Courts &amp; categories</span></div>
+          <div><b>{res.data ? groups.length : '–'}</b><span>Categories</span></div>
           <div><b>{res.data && stationsQ.data ? stationNames.length : '–'}</b><span>{stationNames.length === 1 ? 'Court station' : 'Court stations'}</span></div>
         </div>
       </div>

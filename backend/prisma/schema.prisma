@@ -110,6 +110,8 @@ model User {
   mobile          String?      @unique // also the WhatsApp number
   email           String?      @unique
   passwordHash    String
+  /// Signed in with a temporary password (emailed when a new registration becomes a member): must choose their own first.
+  mustChangePassword Boolean   @default(false)
   role            Role         @default(ADVOCATE)
   status          MemberStatus @default(PENDING)
   /// Date of joining the DBA. Drives Provisional (first 2 years) / Regular. A new registration gets it
@@ -138,6 +140,19 @@ model User {
   copDoc          String?
   /// Father's or husband's name, from the membership form.
   fatherName      String?
+  /// More of the membership form (the DBA's paper application form, items 8–13). Empty for members from before.
+  /// Enrolment date as on the Bar Council licence.
+  enrolmentDate      DateTime? @db.Date
+  placeOfPractice    String?
+  /// Membership of another Bar Association: "Yes" or "No" (null: not answered).
+  otherBarMembership String?
+  /// Where they would like to cast their vote once confirmed as a permanent member.
+  votePlace          String?
+  /// The advocate under whom they will start practice, and that advocate's chamber no.
+  mentorName         String?
+  mentorChamber      String?
+  /// Earlier Govt / Semi Govt / private service: "Yes" or "No" (null: not answered).
+  pastService        String?
   /// When the applicant accepted the undertaking and submitted the membership form (FORM_PENDING → PENDING).
   formSubmittedAt DateTime?
   /// The membership fee of a new registration (its plan), and the amount in rupees: fixed when the President
@@ -181,6 +196,8 @@ model User {
   judgeLeaves     JudgeLeave[]
   ledgerImports   LedgerImport[]
   ticketSales     TicketSale[]  @relation("TicketSaleRecorder")
+  onlineOrdersDecided OnlineOrder[] @relation("OnlineOrderDecider")
+  onlineOrdersHanded  OnlineOrder[] @relation("OnlineOrderHander")
   ticketStock     TicketStock[] @relation("TicketStockRecorder")
   ticketsSold     TicketSale[]  @relation("TicketSaleTreasurer") // a Treasurer: the sales taken from their tickets
   ticketsHeld     TicketStock[] @relation("TicketStockTreasurer") // a Treasurer: the tickets given to them, and taken back
@@ -712,6 +729,50 @@ model TicketSale {
   createdAt    DateTime   @default(now())
 
   @@index([date])
+}
+
+// ── Donation & Tickets (website page /donation-tickets) ──────
+
+enum OnlineOrderKind {
+  DONATION
+  TICKETS
+}
+
+enum OnlineOrderStatus {
+  SUBMITTED   // paid by UPI / bank, waiting for the Treasurer to verify the payment
+  VERIFIED    // payment confirmed; tickets: ready to collect at the Bar office
+  REJECTED    // the payment could not be confirmed (note = the reason)
+  HANDED_OVER // tickets only: given to the buyer at the Bar office (TicketSale rows recorded)
+}
+
+/// A donation or a ticket order sent from the public Donation & Tickets page (routes/shop.js), no sign-in.
+/// The Treasurer verifies it in Admin → Donations & Tickets (routes/admin/onlineOrders.js).
+model OnlineOrder {
+  id            String            @id @default(cuid())
+  refNo         String            @unique // DON-26-0001 / TKT-26-0001
+  kind          OnlineOrderKind
+  name          String
+  mobile        String
+  email         String?
+  purpose       String?           // donation: what it is for (optional)
+  items         Json?             // tickets: [{ type, name, price, quantity, amount }] at the prices of the day
+  amount        Int               // rupees
+  method        PaymentMethod
+  reference     String            // UTR / bank reference
+  slipPath      String            // private upload: the payment receipt
+  status        OnlineOrderStatus @default(SUBMITTED)
+  note          String?           // the reason a payment was rejected
+  decidedById   String?
+  decidedBy     User?             @relation("OnlineOrderDecider", fields: [decidedById], references: [id])
+  decidedAt     DateTime?
+  handedOverById String?
+  handedOverBy  User?             @relation("OnlineOrderHander", fields: [handedOverById], references: [id])
+  handedOverAt  DateTime?
+  ledgerEntryId String?           // donation: its income entry in Accounts (head "Donations")
+  createdAt     DateTime          @default(now())
+
+  @@index([kind, status])
+  @@index([reference])
 }
 
 // ── Audit ────────────────────────────────────────────────────

@@ -42,7 +42,7 @@ const d = (s) => toDate(s);
 router.get('/overview', async (req, res) => {
   const t = today();
   const mine = { userId: req.user.id, status: { not: 'DISPOSED' } };
-  const [todayCases, tomorrow, week, overdue, byStatus, total, noNextDate] = await Promise.all([
+  const [todayCases, tomorrow, week, overdue, byStatus, total, noNextDate, undated, activeUndated] = await Promise.all([
     prisma.case.findMany({ where: { ...mine, nextDate: d(t) }, orderBy: { court: 'asc' } }),
     prisma.case.count({ where: { ...mine, nextDate: d(addDays(t, 1)) } }),
     prisma.case.count({ where: { ...mine, nextDate: { gte: d(t), lte: d(addDays(t, 6)) } } }),
@@ -50,7 +50,11 @@ router.get('/overview', async (req, res) => {
     prisma.case.groupBy({ by: ['status'], where: { userId: req.user.id }, _count: true }),
     prisma.case.count({ where: { userId: req.user.id } }),
     prisma.case.count({ where: { ...mine, nextDate: null } }),
+    prisma.case.count({ where: { ...mine, nextDate: { lt: d(t) } } }), // "Undated": next date passed, not updated
+    prisma.case.count({ where: { userId: req.user.id, status: 'ACTIVE', nextDate: { lt: d(t) } } }), // shown under Undated, not Active
   ]);
+  const statusCounts = Object.fromEntries(byStatus.map((s) => [STATUS[s.status].toLowerCase(), s._count]));
+  if (statusCounts.active !== undefined) statusCounts.active -= activeUndated;
   res.json({
     today: todayCases.map(caseOut),
     counts: {
@@ -60,21 +64,31 @@ router.get('/overview', async (req, res) => {
       overdue: overdue.length,
       total,
       noNextDate,
-      ...Object.fromEntries(byStatus.map((s) => [STATUS[s.status].toLowerCase(), s._count])),
+      undated,
+      ...statusCounts, // active: only those with a next date from today on (or none)
     },
     overdue: overdue.map(caseOut),
   });
 });
 
-/** ?q= &status= &court= &from= &to= (next date range) &noDate=1 (no next date) &sort=next|pr|title */
+/**
+ * ?q= &status= &court= &from= &to= (next date range) &noDate=1 (no next date)
+ * &undated=1 (not disposed, and the next date has passed without being updated) &sort=next|pr|title
+ */
 router.get('/cases', async (req, res) => {
-  const { q, status, court, from, to, sort, noDate } = req.query;
+  const { q, status, court, from, to, sort, noDate, undated } = req.query;
   const where = { userId: req.user.id };
   if (q) where.OR = [{ title: ilike(q) }, { caseNo: ilike(q) }, { caseType: ilike(q) }, { client: ilike(q) }, { court: ilike(q) }, { stage: ilike(q) }];
   if (status) where.status = parse(zStatus, status);
+  // Active: only cases whose next date is today or later (or not set). Those whose date has passed are under Undated.
+  if (where.status === 'ACTIVE') where.AND = [{ OR: [{ nextDate: null }, { nextDate: { gte: d(today()) } }] }];
   if (court) where.court = court;
   if (from || to) where.nextDate = { ...(from && { gte: d(parse(zDate, from)) }), ...(to && { lte: d(parse(zDate, to)) }) };
   if (noDate === '1' || noDate === 'true') where.nextDate = null;
+  if (undated === '1' || undated === 'true') {
+    where.status = { not: 'DISPOSED' };
+    where.nextDate = { ...(typeof where.nextDate === 'object' && where.nextDate), lt: d(today()) };
+  }
   const orderBy = sort === 'pr' ? { prDate: 'desc' } : sort === 'title' ? { title: 'asc' } : [{ nextDate: { sort: 'asc', nulls: 'last' } }, { court: 'asc' }];
   const rows = await prisma.case.findMany({ where, orderBy, take: 1000 });
   res.json(rows.map(caseOut));
@@ -120,9 +134,6 @@ const NEXT_DATE_YEARS = 5; // a next date further away than this is almost alway
 const dmy = (s) => s.split('-').reverse().join('/');
 
 const zRequired = (message, max) => z.string({ error: message }).trim().min(1, { message, abort: true }).max(max);
-const zDay = (message) => z.string({ error: message }).trim()
-  .refine((s) => s !== '', { message, abort: true })
-  .refine(isDateString, 'Enter a real date.');
 
 /** Field problems found after parse() → the same 400 as parse(), one message per field. */
 function fieldErrors(errs) {
@@ -130,10 +141,16 @@ function fieldErrors(errs) {
   if (list.length) throw new HttpError(400, 'Please correct the details below.', list);
 }
 
-/** The court must be one offered in the form — or the court the case is already in. */
-async function courtProblem(court, current) {
-  if (court === undefined || court === null || court === current) return null;
-  return (await listCourts()).includes(court) ? null : 'Choose a court from the list.';
+/**
+ * The court: one offered in the form, or another typed in with "Other". A typed name that is a listed court
+ * (in other capitals or spacing) is saved as the listed one, so cases of the same court stay together. b is changed.
+ */
+async function courtProblem(b) {
+  if (typeof b.court !== 'string') return null;
+  b.court = b.court.replace(/\s+/g, ' ').trim();
+  const listed = (await listCourts()).find((c) => c.toLowerCase() === b.court.toLowerCase());
+  if (listed) b.court = listed;
+  return null;
 }
 
 /**
@@ -168,7 +185,7 @@ const caseSchema = z.object({
   title: zRequired('Enter the case title, e.g. Party A vs. Party B.', 250),
   client: zOptText(60),
   court: zRequired('Choose the court.', 120),
-  prDate: zDay('Enter the Pr. (previous) date.'),
+  prDate: zOptDate, // not asked when a case is added: it gets one when its first hearing is recorded
   nextDate: zOptDate,
   stage: zOptText(160),
   status: zStatus.optional(),
@@ -198,7 +215,7 @@ async function checkCase(userId, b, was) {
       if (closed) errs.nextDate = closed;
     }
   }
-  const courtErr = await courtProblem(b.court, was?.court);
+  const courtErr = await courtProblem(b);
   if (courtErr) errs.court = courtErr;
   fieldErrors(errs);
 
@@ -276,7 +293,7 @@ router.post('/cases/:id/next-date', async (req, res) => {
     const closed = await closedProblem(b.nextDate);
     if (closed) errs.nextDate = closed;
   }
-  const courtErr = await courtProblem(b.court, c.court);
+  const courtErr = await courtProblem(b);
   if (courtErr) errs.court = courtErr;
   fieldErrors(errs);
   if (b.court && b.court !== c.court) await rejectDuplicate(req.user.id, c.caseNo, b.court, c.id);

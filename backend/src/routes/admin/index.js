@@ -21,6 +21,7 @@ import accounts from './accounts.js';
 import courts from './courts.js';
 import etickets from './etickets.js';
 import members from './members.js';
+import onlineOrders from './onlineOrders.js';
 import subscriptions from './subscriptions.js';
 import whatsapp from './whatsapp.js';
 
@@ -31,6 +32,7 @@ router.use('/members', members);
 router.use('/subscriptions', subscriptions);
 router.use('/accounts', accounts);
 router.use('/etickets', etickets);
+router.use('/online-orders', onlineOrders); // Donations & Tickets sent from the website
 router.use('/courts', courts); // Website Content → Courts: the list in the e-Diary case form
 router.use('/whatsapp', whatsapp); // Send to WhatsApp: the office's own number
 

@@ -50,6 +50,8 @@ export const PERMISSIONS = {
   'etickets.record': [T, O],
   'etickets.create': [], // President only — ticket types, prices, new stock, and giving it to the Treasurers (or taking it back)
   'etickets.manage': [T], // delete a wrong sales entry
+  'donations.view': [S, T, O], // Donation & Tickets page: what visitors sent
+  'donations.verify': [T], // verify or reject those payments, hand over the tickets
   'contact.view': [S, O],
   'activity.view': [S],
   'users.manage': [],
@@ -90,6 +92,8 @@ export const PERMISSION_INFO = {
   'etickets.record': { group: 'E-Tickets', label: 'Record e-ticket sales' },
   'etickets.create': { group: 'E-Tickets', label: 'Create tickets: types, prices, stock, and give them to the Treasurers' },
   'etickets.manage': { group: 'E-Tickets', label: 'Delete wrong e-ticket sales entries' },
+  'donations.view': { group: 'E-Tickets', label: 'View online donations and ticket orders' },
+  'donations.verify': { group: 'E-Tickets', label: 'Verify online donations and ticket orders, hand over tickets' },
   'contact.view': { group: 'Office', label: 'Contact-form messages' },
   'activity.view': { group: 'Office', label: 'Activity log' },
   'users.manage': { group: 'Office', label: 'Admin users and roles' },

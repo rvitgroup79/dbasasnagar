@@ -98,12 +98,12 @@ async function readStock(db = prisma) {
 }
 
 /** change(tx, stock) with these ticket types locked: two people at once can't give, sell or take back the same tickets. */
-const withStock = (typeIds, change) => prisma.$transaction(async (tx) => {
+export const withStock = (typeIds, change) => prisma.$transaction(async (tx) => {
   await tx.$queryRaw`SELECT "id" FROM "TicketType" WHERE "id" IN (${Prisma.join(typeIds)}) ORDER BY "id" FOR UPDATE`;
   return change(tx, await readStock(tx));
 });
 
-const isTreasurer = (u) => u.role === 'TREASURER' && u.status === 'APPROVED';
+export const isTreasurer = (u) => u.role === 'TREASURER' && u.status === 'APPROVED';
 /** A Treasurer works with their own tickets only: their id. Null for the other roles, who see everyone's. */
 const ownStock = (req) => (req.user.role === 'TREASURER' ? req.user.id : null);
 
@@ -137,7 +137,7 @@ async function readItems(items) {
 }
 
 /** Refuse more tickets than there are. leftOf(type id) → how many `who` has. */
-function checkLeft(items, leftOf, who) {
+export function checkLeft(items, leftOf, who) {
   const short = items.filter((i) => i.quantity > leftOf(i.type.id));
   if (!short.length) return;
   throw new HttpError(
@@ -147,7 +147,7 @@ function checkLeft(items, leftOf, who) {
   );
 }
 
-const listItems = (items) => items.map((i) => `${i.quantity} ${i.type.short}`).join(', ');
+export const listItems = (items) => items.map((i) => `${i.quantity} ${i.type.short}`).join(', ');
 
 /** The stock entries, newest first. A Treasurer sees those of their own tickets. */
 router.get('/stock', requirePermission('etickets.view'), async (req, res) => {

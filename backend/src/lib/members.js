@@ -201,6 +201,9 @@ export function adminMember(u) {
     feeCategoryLabel: FEE_CATEGORY_LABEL[feeCategory(u)],
     dateOfBirth: ymd(u.dateOfBirth), // YYYY-MM-DD, or null
     fatherName: u.fatherName,
+    // Items 8–13 of the membership form.
+    enrolmentDate: ymd(u.enrolmentDate), placeOfPractice: u.placeOfPractice, otherBarMembership: u.otherBarMembership, votePlace: u.votePlace,
+    mentorName: u.mentorName, mentorChamber: u.mentorChamber, pastService: u.pastService,
     hasDocument: Boolean(u.enrolmentDoc),
     documents: documentsOf(u), // [{ kind, label, uploaded }] — open with GET /admin/members/:id/document/:kind
     formSubmittedAt: istDateTime(u.formSubmittedAt),
@@ -215,5 +218,6 @@ export function adminMember(u) {
       : null,
     submitted: istDateTime(u.createdAt),
     lastLogin: istDateTime(u.lastLoginAt),
+    mustChangePassword: u.mustChangePassword, // signed in with a temporary password: must choose their own first
   };
 }

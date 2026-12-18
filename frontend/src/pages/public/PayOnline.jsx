@@ -54,7 +54,7 @@ export function MembershipFees() {
         crumbs={[{ label: 'Services' }, { label: 'Online Membership Forms' }]}
         eyebrow="Services"
         title="Online membership forms"
-        lede="New members register here. We email you how to pay the membership fee once the Secretary and the President have approved your registration."
+        lede="New members register here. We email you how to pay the membership fee once your registration is approved."
       />
       <section className="section--tight">
         <div className="wrap fees">
@@ -77,7 +77,7 @@ export function MembershipFees() {
                 <Link className="btn" to="/applicant-login"><LogIn /> Applicant login</Link>
               </div>
               <p className="fees__intro">Register here first. We then email you how to sign in with Applicant login and fill in the membership form, with your photo and documents.</p>
-              <RegisterForm feeCategories={['NEW_MEMBER']} />
+              <RegisterForm feeCategories={['NEW_MEMBER']} chamber={false} enrolmentDate />
               <p className="payinfo__more fees__signin">Already registered? <Link to="/applicant-login">Applicant login</Link> to fill in your membership form.</p>
             </div>
           )}

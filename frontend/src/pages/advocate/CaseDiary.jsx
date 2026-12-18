@@ -28,6 +28,11 @@ function exportCsv(rows) {
   a.click();
 }
 
+/** The tab of cases whose next date has passed without being updated (not disposed). */
+const UNDATED = 'Undated';
+/** The status shown for a case: Undated while its next date has passed and was not updated (not disposed). */
+const shownStatus = (c, t) => (c.status !== 'Disposed' && c.nextDate && c.nextDate < t ? UNDATED : c.status);
+
 export default function CaseDiary() {
   const toast = useToast();
   const confirm = useConfirm();
@@ -54,12 +59,13 @@ export default function CaseDiary() {
 
   const t = iso(today());
   const range = when === 'today' ? { from: t, to: t } : when === 'week' ? { from: t, to: iso(addDays(today(), 6)) } : {};
-  const casesQ = useApi(`/diary/cases${qs({ q: search, court, status: status === 'All' ? '' : status, ...range, noDate: when === 'nodate' ? 1 : '' })}`);
+  const undated = status === UNDATED; // next date passed and not updated
+  const casesQ = useApi(`/diary/cases${qs({ q: search, court, status: status === 'All' || undated ? '' : status, undated: undated ? 1 : '', ...range, noDate: when === 'nodate' ? 1 : '' })}`);
   const overviewQ = useApi('/diary/overview');
   const courts = useCourts();
   const list = casesQ.data || [];
   const c0 = overviewQ.data?.counts || {};
-  const counts = Object.fromEntries(['All', ...STATUSES].map((s) => [s, s === 'All' ? c0.total ?? '' : c0[s.toLowerCase()] ?? 0]));
+  const counts = { ...Object.fromEntries(['All', ...STATUSES].map((s) => [s, s === 'All' ? c0.total ?? '' : c0[s.toLowerCase()] ?? 0])), [UNDATED]: c0.undated ?? 0 };
   const refresh = () => { casesQ.reload(); overviewQ.reload(); };
 
   // Same as Delete on the case page: the case and its hearing history go.
@@ -78,7 +84,7 @@ export default function CaseDiary() {
   };
   // The filters in use, written out on the printed list.
   const filters = [
-    status !== 'All' && status,
+    status !== 'All' && (undated ? 'Undated (next date passed)' : status),
     when !== 'all' && WHEN.find(([k]) => k === when)?.[1],
     court && `Court: ${court}`,
     search && `Search “${search}”`,
@@ -105,8 +111,11 @@ export default function CaseDiary() {
 
       <div className="card">
         <div className="tabs" role="tablist" style={{ padding: '0 12px' }}>
-          {['All', ...STATUSES].map((s) => (
-            <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)}>{s}<span className="count">{counts[s]}</span></button>
+          {['All', ...STATUSES, UNDATED].map((s) => (
+            <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)}
+              title={s === UNDATED ? 'Cases whose next date has passed and was not updated' : undefined}>
+              {s}<span className={`count${s === UNDATED && counts[s] ? ' count--due' : ''}`}>{counts[s]}</span>
+            </button>
           ))}
         </div>
         <div className="toolbar" style={{ padding: 16, borderBottom: '1px solid var(--line)' }}>
@@ -123,20 +132,20 @@ export default function CaseDiary() {
         <div className="table-wrap">
           <table className="table table--stack table--wide">
             <thead>
-              <tr><th>Pr. Date</th><th>Court</th><th>Case title</th><th>Case status</th><th>Next date</th><th className="right">Actions</th></tr>
+              <tr><th>Court</th><th>Case title</th><th>Case status</th><th>Pr. Date</th><th>Next date</th><th className="right">Actions</th></tr>
             </thead>
             <tbody>
               {list.map((c) => {
                 const n = c.nextDate ? daysFrom(c.nextDate) : null;
                 return (
                   <tr key={c.id}>
-                    <td data-label="Pr. Date" className="mono">{fmtDate(c.prDate)}</td>
                     <td data-label="Court">{c.court}</td>
                     <td data-label="">
                       <Link to={`/diary/cases/${c.id}`} className="row-link">{c.title}</Link>
                       <span className="sub"><span className="mono">{c.caseNo}</span>{c.type && ` · ${c.type}`}{c.client && ` · for ${c.client}`}</span>
                     </td>
-                    <td data-label="Status"><StatusBadge status={c.status} /><span className="sub">{c.stage}</span></td>
+                    <td data-label="Status"><StatusBadge status={shownStatus(c, t)} /><span className="sub">{c.stage}</span></td>
+                    <td data-label="Pr. Date" className="mono">{c.prDate ? fmtDate(c.prDate) : '—'}</td>
                     <td data-label="Next date">
                       {c.nextDate ? (
                         <>
@@ -157,7 +166,7 @@ export default function CaseDiary() {
               })}
             </tbody>
           </table>
-          {list.length === 0 && <div className="empty"><Search /><p>{c0.total === 0 ? 'Your diary is empty. Add your first case.' : 'No cases match these filters.'}</p></div>}
+          {list.length === 0 && <div className="empty"><Search /><p>{c0.total === 0 ? 'Your diary is empty. Add your first case.' : undated && !search && !court && when === 'all' ? 'No undated cases: every next date is up to date.' : 'No cases match these filters.'}</p></div>}
         </div>
         )}</Async>
         <div className="pagination"><span>Showing {list.length} of {c0.total ?? list.length} cases</span></div>
@@ -179,6 +188,7 @@ export default function CaseDiary() {
 
 /** The printed case list (hidden on screen): the cases shown with the current filters, on A4 landscape. */
 function CaseSheet({ cases, filters, user, printed }) {
+  const t = iso(today());
   return (
     <div className="case-sheet">
       <header className="case-sheet__head">
@@ -195,15 +205,15 @@ function CaseSheet({ cases, filters, user, printed }) {
       <h1>My cases</h1>
       <p className="case-sheet__lede">{filters.length ? `Showing: ${filters.join(' · ')}` : 'All cases'} — sorted by next date</p>
       <table>
-        <thead><tr><th>No.</th><th>Pr. date</th><th>Court</th><th>Case</th><th>Status / stage</th><th>Next date</th></tr></thead>
+        <thead><tr><th>No.</th><th>Court</th><th>Case</th><th>Status / stage</th><th>Pr. date</th><th>Next date</th></tr></thead>
         <tbody>
           {cases.map((c, i) => (
             <tr key={c.id}>
               <td>{i + 1}</td>
-              <td className="mono">{fmtDate(c.prDate)}</td>
               <td>{c.court}</td>
               <td><strong>{c.title}</strong><span>{[c.caseNo, c.type, c.client && `for ${c.client}`].filter(Boolean).join(' · ')}</span></td>
-              <td>{c.status}{c.stage && <span>{c.stage}</span>}</td>
+              <td>{shownStatus(c, t)}{c.stage && <span>{c.stage}</span>}</td>
+              <td className="mono">{c.prDate ? fmtDate(c.prDate) : '—'}</td>
               <td className="mono">
                 {c.nextDate ? <>{fmtDate(c.nextDate)}{daysFrom(c.nextDate) < 7 && <span>{relative(c.nextDate)}</span>}</> : '—'}
               </td>

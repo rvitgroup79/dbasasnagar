@@ -36,13 +36,22 @@ export async function loadUser(req, _res, next) {
   next();
 }
 
+/** Signed in with a temporary password: nothing but choosing a new password (POST /api/auth/change-password). */
+function tempPasswordBlock(req) {
+  if (req.user.mustChangePassword && req.originalUrl.split('?')[0] !== '/api/auth/change-password') {
+    throw new HttpError(403, 'Please choose your own password first.', { mustChangePassword: true });
+  }
+}
+
 export function requireAuth(req, _res, next) {
   if (!req.user) throw new HttpError(401, 'Please sign in to continue.');
+  tempPasswordBlock(req);
   next();
 }
 
 export function requireAdmin(req, _res, next) {
   if (!req.user) throw new HttpError(401, 'Please sign in to continue.');
+  tempPasswordBlock(req);
   if (!isAdminRole(req.user.role)) throw new HttpError(403, 'This page is only for the Bar office.');
   next();
 }
@@ -50,6 +59,7 @@ export function requireAdmin(req, _res, next) {
 /** requirePermission('accounts.manage') — see config/permissions.js */
 export const requirePermission = (permission) => (req, _res, next) => {
   if (!req.user) throw new HttpError(401, 'Please sign in to continue.');
+  tempPasswordBlock(req);
   if (!can(req.user.role, permission)) throw new HttpError(403, 'Your role does not allow this action.');
   next();
 };

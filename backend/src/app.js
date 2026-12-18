@@ -20,6 +20,7 @@ import payments, { razorpayWebhook } from './routes/payments.js';
 import push from './routes/push.js';
 import registration from './routes/registration.js';
 import renewals from './routes/renewals.js';
+import shop from './routes/shop.js';
 import site from './routes/site.js';
 
 export function createApp() {
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/accounts', accounts); // e-Diary: the Association's income and expenses, view only
   app.use('/api/push', push); // push notifications: turning them on and off
   app.use('/api/registration', registration); // a new member's own page: status, payment, slip upload
+  app.use('/api/shop', shop); // Donation & Tickets page: donate or buy tickets without signing in
   app.use('/api/renewals', renewals); // Online Payment page: renew an expired membership without signing in
   app.use('/api/admin', admin);
   app.use('/api', site); // events, gallery, holidays, lok-adalat, forms, content, settings, contact

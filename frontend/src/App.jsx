@@ -16,6 +16,7 @@ import { MembershipFees, OnlinePayment } from './pages/public/PayOnline';
 import Resources from './pages/public/Resources';
 import Contact from './pages/public/Contact';
 import Sitemap from './pages/public/Sitemap';
+import DonationTickets, { OrderSlipPage } from './pages/public/DonationTickets';
 import { GalleryAlbum, GalleryAlbums } from './pages/public/Gallery';
 import { EventDetail, EventsList } from './pages/public/Events';
 import { Judges, LokAdalat } from './pages/public/Courts';
@@ -25,7 +26,7 @@ import {
   About, ExecutiveCommittee, Facilities, OfficeBearers, PastOfficeBearers, PresidentsMessage, Rules,
 } from './pages/public/About';
 import NotFound from './pages/public/NotFound';
-import { ApplicantLogin, Login, Register } from './pages/public/Auth';
+import { ApplicantLogin, ChooseOwnPassword, Login, Register } from './pages/public/Auth';
 import Registration from './pages/public/Registration';
 
 // Advocate area (Advocate e-Diary) and admin — loaded on demand to keep the public site fast
@@ -56,6 +57,7 @@ const Reports = lazy(() => import('./pages/admin/Reports'));
 const Settings = lazy(() => import('./pages/admin/Settings'));
 const Content = lazy(() => import('./pages/admin/Content'));
 const ETickets = lazy(() => import('./pages/admin/ETickets'));
+const OnlineOrders = lazy(() => import('./pages/admin/OnlineOrders'));
 const ActivityLog = lazy(() => import('./pages/admin/ActivityLog'));
 const Messages = lazy(() => import('./pages/admin/Messages'));
 
@@ -106,11 +108,14 @@ export default function App() {
           <Route path="help" element={<Help />} />
           <Route path="policies" element={<Policies />} />
           <Route path="sitemap" element={<Sitemap />} />
+          <Route path="donation-tickets" element={<DonationTickets />} />
+          <Route path="donation-tickets/slip/:token" element={<OrderSlipPage />} /> {/* the link in the "verified" email */}
           <Route path="registration/:token" element={<Registration />} /> {/* a new member's own page, from the link in their emails */}
           <Route path="*" element={<NotFound />} />
         </Route>
 
         <Route path="login" element={<Login />} />
+        <Route path="change-password" element={<ChooseOwnPassword />} /> {/* first sign-in with a temporary password */}
         <Route path="applicant-login" element={<ApplicantLogin />} /> {/* new registrations: opens their own registration page */}
         <Route path="register" element={<Register />} />
 
@@ -141,6 +146,7 @@ export default function App() {
           <Route path="content" element={<Content />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="etickets" element={<ETickets />} />
+          <Route path="donations" element={<OnlineOrders />} />
           <Route path="activity" element={<ActivityLog />} />
           <Route path="messages" element={<Messages />} />
           <Route path="reports" element={<Reports />} />

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CASE_STATUSES } from '../../config/constants';
 import DateInput from '../../components/DateInput';
 import { Drawer, useToast } from '../../components/ui';
@@ -80,11 +80,16 @@ function checkCase(f, mode, initial, holidays) {
     else if (next && prOk && next <= pr) e.nextDate = 'Must be after the hearing date.';
     else if (next && next > latest) e.nextDate = `Enter a date within the next ${NEXT_DATE_YEARS} years.`;
     else if (!next && !disposed && f.status !== 'Reserved') e.nextDate = 'Enter the next date, or set the status to Reserved or Disposed.';
+  } else if (!initial?.id) {
+    // A new case: only its next date (there is no previous date yet).
+    if (next && !ISO_RE.test(next)) e.nextDate = REAL_DATE;
+    else if (next && next < t) e.nextDate = 'The next date can’t be in the past.';
+    else if (next && next > latest) e.nextDate = `Enter a date within the next ${NEXT_DATE_YEARS} years.`;
+    else if (!next && !disposed && f.status !== 'Reserved') e.nextDate = 'Enter the next date, or set the status to Reserved or Disposed.';
   } else {
     const prChanged = pr !== (initial?.prDate || '');
     const nextChanged = next !== (initial?.nextDate || '');
-    if (!pr) e.prDate = 'Enter the Pr. (previous) date.';
-    else if (!prOk) e.prDate = REAL_DATE;
+    if (pr && !prOk) e.prDate = REAL_DATE; // not required: a case added with only its next date has none
     else if (prChanged && pr > t) e.prDate = 'The Pr. date can’t be in the future.';
     else if (prChanged && pr < EARLIEST) e.prDate = `Enter a date from ${dmy(EARLIEST)} onwards.`;
     if (next && !ISO_RE.test(next)) e.nextDate = REAL_DATE;
@@ -103,9 +108,13 @@ function checkCase(f, mode, initial, holidays) {
  * the old Next date becomes the Pr. date and a new Next date is entered.
  * Saves through the API and calls onSave(savedCase).
  */
+/** The court list's last option: type a court that is not in the list. */
+const OTHER_COURT = '__other__';
+
 export default function CaseForm({ initial, mode = 'edit', onSave, onClose }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const adding = mode === 'edit' && !initial?.id; // a new case: only the next date is asked
   const blank = { caseNo: '', type: '', title: '', client: '', court: '', prDate: '', nextDate: '', stage: '', status: 'Active', notes: '' };
   const [f, setF] = useState(() => {
     if (mode === 'update' && initial) {
@@ -117,11 +126,20 @@ export default function CaseForm({ initial, mode = 'edit', onSave, onClose }) {
     return { ...blank, ...initial };
   });
   const { courts: listed, ready: courtsReady, failed: courtsFailed } = useCourtList();
-  // The case's own court stays selectable even if it is no longer offered.
-  const courts = useMemo(
-    () => (initial?.court && !listed.includes(initial.court) ? [...listed, initial.court] : listed),
-    [listed, initial?.court],
-  );
+  const courts = listed;
+  // "Other": a court that is not in the list, typed in. A case saved with such a court opens with "Other" chosen
+  // and its name in the box (also a court that is no longer offered), once the list has loaded.
+  const [otherCourt, setOtherCourt] = useState(false);
+  useEffect(() => {
+    if (courtsReady && initial?.court && !listed.includes(initial.court)) setOtherCourt(true);
+  }, [courtsReady]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the list arrives
+  const chooseCourt = (e) => {
+    const other = e.target.value === OTHER_COURT;
+    setOtherCourt(other);
+    setValue('court', other ? '' : e.target.value);
+    if (other) requestAnimationFrame(() => otherRef.current?.focus()); // straight on to typing the name
+  };
+  const otherRef = useRef(null);
   const { data: holidays } = useApi('/holidays'); // not loaded: only Sundays are checked here, the API checks the rest
   const [fieldErrors, setFieldErrors] = useState({}); // { caseNo: 'Enter the case number…' }
   // A holiday is pointed out as soon as it is chosen; the other problems on Save.
@@ -156,7 +174,9 @@ export default function CaseForm({ initial, mode = 'edit', onSave, onClose }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    const errs = checkCase(f, mode, initial, holidays);
+    const errs = checkCase({ ...f, court: (f.court || '').trim() }, mode, initial, holidays);
+    if (otherCourt && errs.court) errs.court = 'Type the name of the court.';
+    if (otherCourt && (f.court || '').trim().length > 120) errs.court = 'Use at most 120 characters.';
     if (Object.keys(errs).length) { showFieldErrors(errs); return; }
     setBusy(true);
     try {
@@ -218,24 +238,31 @@ export default function CaseForm({ initial, mode = 'edit', onSave, onClose }) {
         )}
         <div className={`field${mode === 'update' ? ' span-2' : ''}`}>
           <label htmlFor="cf-court">Court{req}</label>
-          <select id="cf-court" name="court" className="select" required value={f.court} onChange={set('court')} {...invalid('court')}>
-            {!f.court && <option value="">{courtsReady ? 'Choose a court…' : 'Loading courts…'}</option>}
+          <select id="cf-court" name={otherCourt ? undefined : 'court'} className="select" required value={otherCourt ? OTHER_COURT : f.court} onChange={chooseCourt} {...(otherCourt ? {} : invalid('court'))}>
+            {!f.court && !otherCourt && <option value="">{courtsReady ? 'Choose a court…' : 'Loading courts…'}</option>}
             {courts.map((c) => <option key={c}>{c}</option>)}
+            {courtsReady && <option value={OTHER_COURT}>Other (type the court name)</option>}
           </select>
+          {otherCourt && (
+            <input ref={otherRef} name="court" className="input" style={{ marginTop: 8 }} maxLength={120} placeholder="Type the court name"
+              aria-label="Court name" value={f.court || ''} onChange={set('court')} {...invalid('court')} />
+          )}
           {courtsFailed && !courts.length
             ? <span className="field__error">Couldn’t load the list of courts. Close this form and open it again.</span>
             : errorFor('court')}
         </div>
+        {!adding && (
+          <div className="field">
+            <label htmlFor="cf-pr">{mode === 'update' ? 'Hearing date' : 'Pr. date (previous)'}{mode === 'update' && req}</label>
+            <DateInput id="cf-pr" name="prDate" required={mode === 'update'} value={f.prDate || ''} onChange={(v) => setValue('prDate', v)}
+              min={mode === 'update' ? initial.prDate || EARLIEST : EARLIEST} max={t} {...invalid('prDate')} />
+            {errorFor('prDate')}
+          </div>
+        )}
         <div className="field">
-          <label htmlFor="cf-pr">{mode === 'update' ? 'Hearing date' : 'Pr. date (previous)'}{req}</label>
-          <DateInput id="cf-pr" name="prDate" required value={f.prDate || ''} onChange={(v) => setValue('prDate', v)}
-            min={mode === 'update' ? initial.prDate || EARLIEST : EARLIEST} max={t} {...invalid('prDate')} />
-          {errorFor('prDate')}
-        </div>
-        <div className="field">
-          <label htmlFor="cf-next">Next date</label>
+          <label htmlFor="cf-next">Next date{adding && f.status !== 'Disposed' && f.status !== 'Reserved' && req}</label>
           <DateInput id="cf-next" name="nextDate" value={f.nextDate || ''} onChange={(v) => setValue('nextDate', v)} disabled={f.status === 'Disposed'}
-            min={ISO_RE.test(f.prDate || '') ? iso(addDays(parse(f.prDate), 1)) : EARLIEST} max={plusYears(t, NEXT_DATE_YEARS)} {...invalid('nextDate')} />
+            min={adding ? t : ISO_RE.test(f.prDate || '') ? iso(addDays(parse(f.prDate), 1)) : EARLIEST} max={plusYears(t, NEXT_DATE_YEARS)} {...invalid('nextDate')} />
           {errorFor('nextDate')}
         </div>
         <div className="field"><label htmlFor="cf-stage">{mode === 'update' ? 'Next date for (stage / purpose)' : 'Stage / purpose'}</label><input id="cf-stage" name="stage" className="input" maxLength={160} value={f.stage || ''} onChange={set('stage')} placeholder="Evidence, arguments…" {...invalid('stage')} />{errorFor('stage')}</div>

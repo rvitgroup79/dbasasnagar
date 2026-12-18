@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
-  History, Ticket, Lock, Inbox,
+  History, Ticket, Lock, Inbox, HandHeart,
   Bell, BookOpen, HelpCircle, Image, CalendarDays, ChevronRight, CreditCard, ExternalLink, FileText, Globe, LayoutDashboard,
   LogOut, Megaphone, Menu, MessageCircle, Settings, ShieldCheck, User, Users, Wallet, CalendarRange, BarChart3, PanelsTopLeft, Newspaper, Gavel, KeyRound,
 } from 'lucide-react';
@@ -84,6 +84,7 @@ const NAV = {
           { to: '/admin/messages', label: 'Contact Messages', icon: Inbox, pill: 'messages', perm: 'contact.view' },
           { to: '/admin/accounts', label: 'Income & Expenses', icon: Wallet, perm: 'accounts.view' },
           { to: '/admin/etickets', label: 'E-Tickets', icon: Ticket, perm: 'etickets.view' },
+          { to: '/admin/donations', label: 'Donations & Tickets', icon: HandHeart, perm: 'donations.view' },
           { to: '/admin/activity', label: 'Activity Log', icon: History, perm: 'activity.view' },
           { to: '/admin/users', label: 'Admin Users', icon: KeyRound, perm: 'users.manage' },
           { to: '/admin/settings', label: 'Site Settings', icon: Settings, perm: 'settings.edit' },
@@ -151,6 +152,7 @@ export default function AppLayout({ role }) {
 
   if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}${role === 'admin' ? '&as=admin' : ''}`} replace />;
+  if (user.mustChangePassword) return <Navigate to="/change-password" replace />; // a temporary password: their own first
   // The admin panel is only for Bar-office roles; advocates go to their diary.
   if (role === 'admin' && !user.isAdmin) return <Navigate to="/diary" replace />;
 

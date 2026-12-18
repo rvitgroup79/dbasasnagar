@@ -65,7 +65,7 @@ export default function CourtsAdmin() {
         {tab === 'leave' && <LeaveTab q={leaves} page={leavePage} setPage={setLeavePage} officers={officers} canEdit={canJudges} />}
         {tab === 'judges' && (
           <Async state={judges}>
-            {(d) => <OfficersTab groups={d.groups} source={d.source} page={officerPage} setPage={setOfficerPage} edits={edits} setEdits={setEdits} canEdit={canJudges} reload={judges.reload} />}
+            {(d) => <OfficersTab groups={d.groups} page={officerPage} setPage={setOfficerPage} edits={edits} setEdits={setEdits} canEdit={canJudges} reload={judges.reload} />}
           </Async>
         )}
         {tab === 'lok' && <LokTab q={lok} canEdit={canCal} />}
@@ -74,7 +74,7 @@ export default function CourtsAdmin() {
   );
 }
 
-function OfficersTab({ groups, source, page, setPage, edits, setEdits, canEdit, reload }) {
+function OfficersTab({ groups, page, setPage, edits, setEdits, canEdit, reload }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(null);
@@ -166,7 +166,6 @@ function OfficersTab({ groups, source, page, setPage, edits, setEdits, canEdit, 
       {all.length > 0 && <Pager d={{ items: shown, total: all.length, page: current, pageSize: OFFICER_PAGE_SIZE, pages }} setPage={setPage} label="officers" />}
       <div className="pagination">
         {canEdit ? <button className="btn btn--ghost btn--sm" onClick={() => setAdding(true)}><Plus /> Add an officer</button> : <span />}
-        <span>Update after every transfer order{source ? <> — <a href={source} target="_blank" rel="noreferrer">official list</a></> : ''}.</span>
       </div>
       {adding && <OfficerForm officers={all} onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); setShowId(o?.id ?? null); reload(); }} />}
     </>
@@ -184,6 +183,8 @@ const OFFICER_MSG = {
 const ROOM_RE = /^[A-Za-z0-9 ./-]+$/;
 const PHOTO_TYPES = ['jpg', 'jpeg', 'png', 'webp'];
 const PHOTO_MAX_MB = 8;
+/** The only station offered when adding a judicial officer. */
+const ADD_STATION = 'SAS Nagar';
 const OFFICER_FIELDS = ['name', 'designation', 'group', 'station', 'room', 'location', 'photo']; // form order: the first problem gets the cursor
 /** "Sh. Harpreet Singh" → "harpreet-singh" — how the API compares names (Sh./Smt./Ms./Mr./Dr., case and punctuation ignored). */
 const officerKey = (name) => name.toLowerCase().replace(/^(sh|smt|ms|mr|dr)\.?\s+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -223,7 +224,9 @@ function OfficerForm({ officers, onClose, onSaved }) {
   const groupsQ = useApi('/judges/groups'); // CourtGroup table
   const groups = groupsQ.data?.groups;
   const stationsQ = useApi('/judges/stations'); // CourtStation table
-  const stations = stationsQ.data?.stations;
+  // New officers are added to SAS Nagar only. The other stations' officers stay on the public list.
+  const all = stationsQ.data?.stations;
+  const stations = all && (all.some((s) => s.name === ADD_STATION) ? all.filter((s) => s.name === ADD_STATION) : all);
   const [f, setF] = useState({ name: '', designation: '', room: '', location: '', group: '', station: '' }); // station '' = the first in the list
   const [file, setFile] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});

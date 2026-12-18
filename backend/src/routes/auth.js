@@ -59,7 +59,9 @@ router.post('/login', limiter, async (req, res) => {
 
   const user = await findByIdentifier(body.identifier);
   const ok = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !ok) throw new HttpError(401, 'Wrong BAR ID, enrolment number, mobile number or password.');
+  // Says when the ID is not registered at all, so a new advocate knows to register (this tells anyone whether an ID exists).
+  if (!user) throw new HttpError(401, 'This ID is not registered yet.', { notRegistered: true });
+  if (!ok) throw new HttpError(401, 'Wrong password. Please check it and try again.');
 
   // Each tab is for its own kind of account (checked only after the password, so it
   // reveals nothing to someone who doesn't have it). Office-bearers who are also
@@ -75,11 +77,11 @@ router.post('/login', limiter, async (req, res) => {
   // Only members get in: a new one once the Treasurer has confirmed the membership fee (services/registration.js).
   const blocked = {
     FORM_PENDING: 'Your membership form is not submitted yet. Please use Applicant login on the Membership Fees page to fill it in.',
-    PENDING: 'Your registration is waiting for the Secretary’s approval. You can sign in once you are a member: we email you at every step.',
-    RECOMMENDED: 'Your registration is waiting for the President’s approval. You can sign in once you are a member: we email you at every step.',
+    PENDING: 'Your registration is under review. You can sign in once you are a member: we email you at every step.',
+    RECOMMENDED: 'Your registration is under review. You can sign in once you are a member: we email you at every step.',
     AWAITING_PAYMENT: 'Your membership fee is due. You can sign in once it is paid and your membership is confirmed.',
-    PAYMENT_SUBMITTED: 'Your payment is waiting for the Treasurer to verify it. You can sign in once your membership is confirmed.',
-    PAYMENT_VERIFIED: 'Your payment is verified. Your registration is waiting for the President’s final approval.',
+    PAYMENT_SUBMITTED: 'Your payment is being verified. You can sign in once your membership is confirmed.',
+    PAYMENT_VERIFIED: 'Your payment is verified. Your registration is waiting for final approval.',
     REJECTED: `Your registration was not approved${user.rejectionReason ? `: ${user.rejectionReason}` : '.'} Please contact the Bar office.`,
     SUSPENDED: 'Your account is suspended. Please contact the Bar office.',
     ARCHIVED: 'This account has been removed. Please contact the Bar office.',
@@ -92,7 +94,8 @@ router.post('/login', limiter, async (req, res) => {
   const updated = await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   setSession(res, updated);
   await logActivity(req, { user: updated, module: 'Sign-in', action: 'Signed in', detail: req.get('user-agent')?.slice(0, 120) ?? null });
-  res.json({ user: sessionUser(updated), redirect: admin && body.as !== 'advocate' ? '/admin' : '/diary' });
+  // A temporary password (a new member's first sign-in): choose their own before anything else.
+  res.json({ user: sessionUser(updated), redirect: updated.mustChangePassword ? '/change-password' : admin && body.as !== 'advocate' ? '/admin' : '/diary' });
 });
 
 /**
@@ -132,6 +135,8 @@ const registerSchema = z.object({
   enrolmentNo: required(z.string()).max(40).transform(normaliseEnrolment),
   enrolmentYear: required(z.string()).regex(YEAR_RE, 'Enter the year as 4 digits, e.g. 2015.').transform(Number),
   dateOfBirth: required(z.string()).refine(isDateString, 'Enter a valid date.'),
+  // The new member form (Online membership forms) asks the enrolment date in place of the year; the year is sent from it too.
+  enrolmentDate: z.union([z.string().refine(isDateString, 'Enter a valid date.'), z.literal('')]).optional().transform((v) => v || null),
   mobile: required(z.string()).max(20).transform(normaliseMobile).refine(Boolean, 'Enter a 10-digit mobile number.'),
   email: required(z.string()).max(120).pipe(z.email()).transform((s) => s.toLowerCase()),
   password: z.string().min(1, { error: 'This field is required.', abort: true }).min(8, 'Use at least 8 characters.').max(200),
@@ -154,6 +159,10 @@ const registerSchema = z.object({
   }
   const inNumber = typeof b.enrolmentNo === 'string' ? yearInNumber(b.enrolmentNo) : undefined;
   if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn't match the year in your enrolment number (${inNumber}).`);
+  if (b.enrolmentDate) {
+    if (b.enrolmentDate > today()) issue('enrolmentDate', 'The date can’t be in the future.');
+    else if (year !== null && Number(b.enrolmentDate.slice(0, 4)) !== year) issue('enrolmentDate', 'Doesn’t match the year of enrolment.');
+  }
 });
 
 /** The Bar member ID the next new member gets. The website no longer uses this. */
@@ -198,6 +207,7 @@ async function register(req) {
       name: body.name,
       enrolmentNo: body.enrolmentNo,
       enrolmentYear: body.enrolmentYear,
+      enrolmentDate: toDate(body.enrolmentDate),
       dateOfBirth: toDate(body.dateOfBirth),
       mobile: body.mobile,
       email: body.email,
@@ -241,9 +251,11 @@ router.post('/register', limiter, registrationFiles, async (req, res) => {
 
 router.post('/change-password', requireAuth, async (req, res) => {
   const body = parse(z.object({ current: z.string().min(1), next: z.string().min(8, 'Use at least 8 characters').max(200) }), req.body);
-  if (!(await bcrypt.compare(body.current, req.user.passwordHash))) throw new HttpError(400, 'Current password is wrong.');
-  await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: await bcrypt.hash(body.next, 10) } });
-  await logActivity(req, { module: 'Sign-in', action: 'Changed password' });
+  const temp = req.user.mustChangePassword;
+  if (!(await bcrypt.compare(body.current, req.user.passwordHash))) throw new HttpError(400, temp ? 'The temporary password is wrong. Use the one in your latest email.' : 'Current password is wrong.');
+  if (body.current === body.next) throw new HttpError(400, 'Choose a new password, different from the current one.', [{ field: 'next', message: 'Choose a different password.' }]);
+  await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: await bcrypt.hash(body.next, 10), mustChangePassword: false } });
+  await logActivity(req, { module: 'Sign-in', action: temp ? 'Set own password (after temporary password)' : 'Changed password' });
   res.json({ ok: true });
 });
 

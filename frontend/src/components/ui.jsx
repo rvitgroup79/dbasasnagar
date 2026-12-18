@@ -91,11 +91,11 @@ export function Drawer({ title, subtitle, onClose, children, footer }) {
   );
 }
 
-export function Modal({ title, subtitle, onClose, children, footer }) {
+export function Modal({ title, subtitle, onClose, children, footer, wide = false }) {
   useEscape(onClose);
   return (
     <div className="overlay overlay--center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`modal${wide ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal__head">
           <div><h3>{title}</h3>{subtitle && <p>{subtitle}</p>}</div>
           <button className="btn btn--ghost btn--icon" onClick={onClose} aria-label="Close"><X /></button>
@@ -162,7 +162,7 @@ function ConfirmDialog({ title = 'Please confirm', message, confirmLabel = 'OK',
 /* ── Small pieces ─────────────────────────────────────────── */
 const STATUS_TONE = {
   Active: 'ok', Adjourned: 'warn', Reserved: 'info', Disposed: 'ink',
-  Paid: 'ok', Pending: 'warn', Failed: 'bad', Overdue: 'bad',
+  Paid: 'ok', Pending: 'warn', Failed: 'bad', Overdue: 'bad', Undated: 'bad',
   'Dues pending': 'warn', Approved: 'ok', 'Awaiting approval': 'warn',
   Delivered: 'ok', Scheduled: 'info', Draft: 'ink',
 };

@@ -25,24 +25,29 @@ export const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
  *   why: the footer line saying why they get this email (default: they registered)
  *   toOffice: to the Bar office itself, so without "Dear …" and "With regards, Bar office"
  *   image: { cid, alt, caption } · cta: { href, label } · callout: { title, text } · outro: paragraphs
+ *   rowsTitle / stepsTitle: an optional small heading above the rows / the steps
+ *   list: { title, intro, items }: a bulleted list after the button (e.g. documents to bring)
  */
-export function build({ subject, preheader, heading, name, office, intro, done = [], rows = [], steps = [], image, cta, callout, outro = [], why = WHY, toOffice = false }) {
-  const dear = toOffice ? 'Hello,' : `Dear ${advName(name)},`;
+export function build({ subject, preheader, heading, name, office, intro, done = [], rows = [], steps = [], image, cta, callout, outro = [], why = WHY, toOffice = false, plainName = false, rowsTitle, stepsTitle, list }) {
+  // plainName: the reader may not be an advocate (Donation & Tickets), so no "Adv" after the name.
+  const dear = toOffice ? 'Hello,' : `Dear ${plainName ? name : advName(name)},`;
   const para = (t) => `<p style="margin:0 0 14px;">${esc(t)}</p>`;
+  const title = (t) => (t ? `<h2 style="margin:22px 0 8px;font:600 16px/1.4 ${SANS};color:${C.ink};">${esc(t)}</h2>` : '');
   const body = `
 <h1 style="margin:0 0 18px;font:600 24px/1.3 ${SERIF};color:${C.ink};">${esc(heading)}</h1>
 ${para(dear)}
 ${intro.map(para).join('\n')}
 ${done.length ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;">${done.map((t) => `<tr><td style="padding:5px 12px 5px 0;font:bold 16px/1.4 ${SANS};color:#2E6B4A;vertical-align:top;">&#10003;</td><td style="padding:5px 0;font:15px/1.5 ${SANS};color:${C.ink};">${esc(t)}</td></tr>`).join('')}</table>` : ''}
-${rows.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 22px;background:${C.panel};border:1px solid ${C.line};border-radius:8px;border-collapse:separate;">
+${rows.length ? `${title(rowsTitle)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 22px;background:${C.panel};border:1px solid ${C.line};border-radius:8px;border-collapse:separate;">
 ${rows.map(([label, value, mono], i) => row(esc(label), mono ? `<b style="font-family:${MONO};font-size:16px;">${esc(value)}</b>` : `<b>${esc(value)}</b>`, i === rows.length - 1)).join('\n')}
 </table>` : ''}
 ${image ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td align="center" style="padding:18px;border:1px dashed ${C.line};border-radius:8px;">
 <img src="cid:${image.cid}" width="200" height="200" alt="${esc(image.alt)}" style="display:block;width:200px;height:200px;border:0;">
 <div style="font:13px/1.6 ${SANS};color:${C.muted};margin-top:10px;">${esc(image.caption)}</div>
 </td></tr></table>` : ''}
-${steps.length ? `<ol style="margin:0 0 18px;padding-left:22px;">${steps.map((t) => `<li style="margin:0 0 8px;">${esc(t)}</li>`).join('')}</ol>` : ''}
+${steps.length ? `${title(stepsTitle)}<ol style="margin:0 0 18px;padding-left:22px;">${steps.map((t) => `<li style="margin:0 0 8px;">${esc(t)}</li>`).join('')}</ol>` : ''}
 ${cta ? `${button(cta.href, cta.label)}\n<p style="margin:0 0 24px;font-size:13px;color:${C.muted};word-break:break-all;">Or open <a href="${esc(cta.href)}" style="color:${C.brand};">${esc(cta.href)}</a></p>` : ''}
+${list ? `${title(list.title)}${list.intro ? para(list.intro) : ''}<ul style="margin:0 0 18px;padding-left:22px;">${list.items.map((t) => `<li style="margin:0 0 6px;">${esc(t)}</li>`).join('')}</ul>` : ''}
 ${callout ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;"><tr>
 <td style="border-left:3px solid ${C.brand};background:#FBF2EE;padding:12px 16px;font:14px/1.6 ${SANS};color:${C.ink2};border-radius:0 6px 6px 0;"><b style="color:${C.brandDark};">${esc(callout.title)}</b> ${esc(callout.text)}</td></tr></table>` : ''}
 ${outro.map(para).join('\n')}
@@ -53,9 +58,12 @@ ${toOffice ? '' : `<p style="margin:26px 0 0;">With regards,<br><b>Bar office</b
     dear, '',
     ...intro.flatMap((t) => [t, '']),
     ...gap(done.map((t) => `[x] ${t}`)),
+    ...(rows.length && rowsTitle ? [rowsTitle.toUpperCase()] : []),
     ...gap(rows.map(([label, value]) => `${label}: ${value}`)),
+    ...(steps.length && stepsTitle ? [stepsTitle.toUpperCase()] : []),
     ...gap(steps.map((t, i) => `${i + 1}. ${t}`)),
     ...(cta ? [`${cta.label}: ${cta.href}`, ''] : []),
+    ...(list ? [list.title.toUpperCase(), ...(list.intro ? [list.intro] : []), ...list.items.map((t) => `- ${t}`), ''] : []),
     ...(callout ? [`${callout.title} ${callout.text}`, ''] : []),
     ...outro.flatMap((t) => [t, '']),
     ...(toOffice ? [] : [
@@ -152,10 +160,10 @@ export async function paymentEmail({ upi, ...m }) {
   const png = await QRCode.toBuffer(upi.link, { type: 'png', width: 400, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#16202A', light: '#FFFFFF' } });
   const email = build({
     ...m,
-    subject: `Registration approved — please pay your membership fee of ${rupees(m.fee)}`,
-    preheader: `${m.plan}: ${rupees(m.fee)}. Scan the QR code to pay, then upload the payment receipt.`,
-    heading: 'Please pay your membership fee',
-    intro: ['Your registration has been approved. The next step is your membership fee.'],
+    subject: `Membership form approved — please pay your membership fee of ${rupees(m.fee)}`,
+    preheader: `Your online membership form has been approved. Please pay ${rupees(m.fee)} using the link in this email.`,
+    heading: 'Your membership form has been approved',
+    intro: ['Your online membership form has been approved and you are requested to make the payment in your login ID by using the link attached below.'],
     rows: [...ids(m), ...feeRows(m), ['Pay to', upi.payeeName], ['UPI ID', upi.upiId, 'mono']],
     image: { cid: 'upi-qr', alt: `UPI QR code to pay ${rupees(m.fee)}`, caption: `Scan with any UPI app (GPay, PhonePe, Paytm, BHIM) to pay ${rupees(m.fee)}` },
     steps: [
@@ -163,7 +171,17 @@ export async function paymentEmail({ upi, ...m }) {
       'Save the payment receipt: a screenshot or PDF from your UPI app.',
       'Open your registration page with the button below and upload the receipt.',
     ],
-    cta: { href: m.url, label: 'Pay and upload the receipt' },
+    cta: { href: m.url, label: 'Make the payment' },
+    list: {
+      title: 'Required documents',
+      intro: `Deposit the following documents in the office of the Association, SAS Nagar, Mohali, for further necessary action.`,
+      items: [
+        'Printout of the membership form (print it from the same link: Print membership form).',
+        'Document – Aadhaar Card / Law Degree / COP Certificate.',
+        'Enrolment Certificate.',
+        'Receipt of Payment.',
+      ],
+    },
     callout: { title: 'Pay safely.', text: `Pay only to the UPI ID above. The Bar office never asks for your UPI PIN or an OTP. This link is for you only: please don’t share it.` },
     outro: ['We then verify your payment. After that you get your BAR ID and can sign in.'],
   });
@@ -216,13 +234,25 @@ export function confirmationEmail(m) {
   return build({
     ...m,
     subject: 'Membership confirmed — your account is now active',
-    preheader: `Your BAR ID is ${m.memberId}. You can sign in to the Advocate e-Diary now.`,
+    preheader: `Your BAR ID is ${m.memberId}. Sign in to the Advocate e-Diary${m.tempPassword ? ' with the temporary password in this email' : ''}.`,
     heading: 'Your membership is confirmed',
     intro: [`Congratulations. You are now a member of the ${ORG}. Your BAR ID is ${m.memberId}.`],
-    rows: [...ids(m), ...(m.plan && m.fee ? feeRows(m) : []), ...(m.validity ? [['Membership valid', m.validity]] : []), ...(m.receiptNo ? [['Receipt no.', m.receiptNo, 'mono']] : [])],
+    rows: [
+      ...ids(m), ...(m.plan && m.fee ? feeRows(m) : []), ...(m.validity ? [['Membership valid', m.validity]] : []), ...(m.receiptNo ? [['Receipt no.', m.receiptNo, 'mono']] : []),
+      ...(m.tempPassword ? [['Temporary password', m.tempPassword, 'mono']] : []),
+    ],
+    ...(m.tempPassword && {
+      stepsTitle: 'How to sign in',
+      steps: [
+        'Open the Advocate e-Diary Login with the button below and choose the Advocate tab.',
+        `Enter your BAR ID (${m.memberId}), enrolment number or mobile number, and the temporary password above.`,
+        'You are then asked to choose your own password. Use it from then on: the temporary password stops working.',
+      ],
+      callout: { title: 'Keep it private.', text: 'Don’t share the temporary password with anyone. The Bar office will never ask you for your password.' },
+    }),
     cta: { href: `${config.siteUrl}/login`, label: 'Sign in to the Advocate e-Diary' },
     outro: [
-      'Sign in on the Advocate tab with your BAR ID, enrolment number or mobile number, and the password you chose when you registered.',
+      ...(m.tempPassword ? [] : ['Sign in on the Advocate tab with your BAR ID, enrolment number or mobile number, and your password.']),
       'Your BAR membership form is ready, with your details filled in: after signing in, open My Profile and choose Membership form to print it or save it as a PDF.',
     ],
   });

@@ -31,7 +31,7 @@ const TOPICS = [
     icon: LogIn, title: 'How to log in', sub: 'With your password or a one-time code (OTP) on your mobile.',
     steps: [
       'Click “Advocate e-Diary Login” at the top of the page.',
-      'Type your enrolment number (for example P/1337/2015) or your mobile number.',
+      'Type your enrolment number (for example P/1337) or your mobile number.',
       'Type your password. Forgot it? Click “Sign in with mobile OTP instead” and we will send a code to your phone.',
       'Click “Sign in”.',
     ],

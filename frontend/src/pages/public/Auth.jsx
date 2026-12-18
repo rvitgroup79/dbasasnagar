@@ -59,6 +59,77 @@ function AuthLegal() {
 /** Only follow ?next= to pages inside this site. */
 const safeNext = (next) => (next && next.startsWith('/') && !next.startsWith('//') ? next : null);
 
+/**
+ * A new member's first sign-in, with the temporary password from their confirmation email: they choose their own
+ * password before anything else opens (the API refuses everything else until then: middleware/auth.js).
+ */
+export function ChooseOwnPassword() {
+  const nav = useNavigate();
+  const toast = useToast();
+  const { user, loading, refresh, logout } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!user.mustChangePassword) return <Navigate to={user.isAdmin ? '/admin' : '/diary'} replace />;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const current = String(f.get('current') ?? '');
+    const next = String(f.get('next') ?? '');
+    setError('');
+    if (!current) return setError('Enter the temporary password from your email.');
+    if (next.length < 8) return setError('Your new password must have at least 8 characters.');
+    if (next !== f.get('confirm')) return setError('The new passwords do not match.');
+    if (next === current) return setError('Choose a new password, different from the temporary one.');
+    setBusy(true);
+    try {
+      await api.post('/auth/change-password', { current, next });
+      await refresh();
+      toast('Your password is set. Welcome to the Advocate e-Diary.');
+      nav(user.isAdmin && !user.enrolment ? '/admin' : '/diary', { replace: true });
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+    return undefined;
+  };
+
+  return (
+    <div className="auth">
+      <Visual quote="Next dates, case history and the Bar's notices — ready before you reach the courts." by="Advocate e-Diary · District Bar Association, SAS Nagar" />
+      <main className="auth__panel">
+        <div className="auth__box">
+          <div className="auth__mobile-brand"><Brand large /></div>
+          <h1>Choose your password</h1>
+          <p>Welcome, {user.name}{user.barMemberId ? ` (BAR ID ${user.barMemberId})` : ''}. You signed in with a temporary password. Choose your own password to continue: use it every time you sign in from now on.</p>
+          <form onSubmit={submit} className="grid" style={{ gap: 18, marginTop: 8 }} noValidate>
+            <div className="field">
+              <label htmlFor="cp-current">Temporary password</label>
+              <PasswordInput id="cp-current" name="current" className="input" required autoComplete="current-password" />
+              <span className="field__hint">As in your “Membership confirmed” email.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="cp-next">New password</label>
+              <PasswordInput id="cp-next" name="next" className="input" required minLength={8} maxLength={200} autoComplete="new-password" />
+              <span className="field__hint">At least 8 characters.</span>
+            </div>
+            <div className="field">
+              <label htmlFor="cp-confirm">Repeat new password</label>
+              <PasswordInput id="cp-confirm" name="confirm" className="input" required minLength={8} maxLength={200} autoComplete="new-password" />
+            </div>
+            {error && <div className="note" role="alert"><Info /><span>{error}</span></div>}
+            <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={busy}><Lock /> {busy ? 'Saving…' : 'Save my password'}</button>
+          </form>
+          <p style={{ marginTop: 20, textAlign: 'center' }}><a href="#signout" onClick={(e) => { e.preventDefault(); logout().then(() => nav('/login', { replace: true })); }}>Sign out</a></p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
 export function Login() {
   const nav = useNavigate();
   const toast = useToast();
@@ -68,6 +139,7 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [registration, setRegistration] = useState(null); // not approved yet: the link to their registration page
+  const [notRegistered, setNotRegistered] = useState(false); // no account with that ID: point to the registration
   const next = safeNext(params.get('next'));
   // A different tab is a different kind of account: its fields start empty (key={role} on them below).
   const switchTo = (r) => {
@@ -75,10 +147,11 @@ export function Login() {
     setRole(r);
     setError('');
     setRegistration(null);
+    setNotRegistered(false);
   };
 
   if (loading) return <div className="page-loading"><Loading label="Checking your sign-in…" /></div>;
-  if (user) return <Navigate to={next || (user.isAdmin ? '/admin' : '/diary')} replace />;
+  if (user) return <Navigate to={user.mustChangePassword ? '/change-password' : next || (user.isAdmin ? '/admin' : '/diary')} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -86,14 +159,16 @@ export function Login() {
     setBusy(true);
     setError('');
     setRegistration(null);
+    setNotRegistered(false);
     try {
       // The server refuses an account that doesn't belong to the chosen tab.
       const res = await login({ identifier: f.get('identifier'), password: f.get('password'), recaptchaToken: await captchaToken('login'), as: role });
       toast(`Welcome, ${res.user.name}.`);
-      nav(next && (!next.startsWith('/admin') || res.user.isAdmin) ? next : res.redirect, { replace: true });
+      nav(!res.user.mustChangePassword && next && (!next.startsWith('/admin') || res.user.isAdmin) ? next : res.redirect, { replace: true });
     } catch (err) {
       setError(err.message);
       setRegistration(safeNext(err.details?.registration));
+      setNotRegistered(Boolean(err.details?.notRegistered));
     } finally {
       setBusy(false);
     }
@@ -118,7 +193,7 @@ export function Login() {
           <form onSubmit={submit} className="grid" style={{ gap: 18 }}>
             <div className="field">
               <label htmlFor="l-id">{role === 'admin' ? 'Admin username' : 'BAR ID, enrolment no. or mobile number'}</label>
-              <input key={role} id="l-id" name="identifier" className="input" required placeholder={role === 'admin' ? 'secretary' : 'BAM/0157, P/1337/2015 or 98XXXXXXXX'} autoComplete="username" />
+              <input key={role} id="l-id" name="identifier" className="input" required placeholder={role === 'admin' ? 'secretary' : 'BAM/0157, P/1337 or 98XXXXXXXX'} autoComplete="username" />
             </div>
 
             <div className="field">
@@ -129,7 +204,7 @@ export function Login() {
               <PasswordInput key={role} id="l-pw" name="password" className="input" required autoComplete="current-password" />
             </div>
 
-            {error && <div className="note" role="alert"><Info /><span>{error}{registration && <> <Link to={registration}>See your registration</Link></>}</span></div>}
+            {error && <div className="note" role="alert"><Info /><span>{error}{registration && <> <Link to={registration}>See your registration</Link></>}{notRegistered && role === 'advocate' && <> <Link to="/membership-fees#register">Register as a new member</Link></>}</span></div>}
 
             <button className="btn btn--primary btn--lg btn--block" type="submit" disabled={busy}>
               <LogIn /> {busy ? 'Signing in…' : `Sign in to ${role === 'admin' ? 'admin panel' : 'Advocate Diary'}`}
@@ -216,7 +291,7 @@ export function ApplicantLogin() {
 
 // Registration fields in form order (names match the API, plus the repeat password).
 // In page order: the first one with a problem gets the cursor.
-const REGISTER_FIELDS = ['name', 'dateOfBirth', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'chamber', 'password', 'password2', 'planId', 'confirm'];
+const REGISTER_FIELDS = ['name', 'dateOfBirth', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'enrolmentDate', 'chamber', 'password', 'password2', 'planId', 'confirm'];
 
 /** One titled group of fields in the registration form (also the membership form, MembershipFormCard.jsx). */
 export function FormPart({ icon: Icon, title, text, children }) {
@@ -283,7 +358,11 @@ const JOINING_FEES = ['NEW_MEMBER', 'RETIRED'];
  * The registration form: on the Register page, and on Services → Online Membership Forms.
  * feeCategories: the fees to offer, as tabs (only one: shown without tabs).
  */
-export function RegisterForm({ feeCategories = JOINING_FEES }) {
+/**
+ * chamber: false hides Chamber no. (Online membership forms: not asked of a new member).
+ * enrolmentDate: asks the enrolment date (as on the Bar Council licence) in place of the year; the year is taken from it.
+ */
+export function RegisterForm({ feeCategories = JOINING_FEES, chamber = true, enrolmentDate = false }) {
   const nav = useNavigate();
   const settings = useApi('/settings/public');
   // The membership fee is not shown on the form: the first one offered (the new member fee) is the one they are asked to pay.
@@ -332,7 +411,19 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setFieldErrors({});
-    const errs = checkRegistration(f);
+    let errs = checkRegistration(f);
+    if (enrolmentDate) {
+      // The year comes from the date, so its problems are the date's.
+      const date = String(f.get('enrolmentDate') ?? '').trim();
+      f.set('enrolmentYear', date.slice(0, 4));
+      errs = checkRegistration(f);
+      const yearProblem = errs.enrolmentYear;
+      delete errs.enrolmentYear;
+      if (!date) errs.enrolmentDate = 'Enter your enrolment date.';
+      else if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errs.enrolmentDate = 'Enter a valid date, as dd/mm/yyyy.';
+      else if (date > iso(today())) errs.enrolmentDate = 'The date can’t be in the future.';
+      else if (yearProblem) errs.enrolmentDate = yearProblem.replace('year of enrolment', 'enrolment date');
+    }
     if (Object.keys(errs).length) {
       showFieldErrors(errs);
       return;
@@ -344,11 +435,12 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
         name: f.get('name'),
         enrolmentNo: joinEnrolment(f.get('enrolmentPrefix'), f.get('enrolmentNo')),
         enrolmentYear: f.get('enrolmentYear'),
+        enrolmentDate: enrolmentDate ? f.get('enrolmentDate') : undefined,
         dateOfBirth: f.get('dateOfBirth'),
         mobile: f.get('mobile'),
         email: f.get('email'),
+        chamber: f.get('chamber') ?? '', // not on the form when chamber={false}
         password: f.get('password'),
-        chamber: f.get('chamber'),
         planId: fee?.plan.id, // the membership fee they will be asked to pay
         recaptchaToken: await captchaToken('register'),
       }));
@@ -359,7 +451,7 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
       const details = err.details ?? [];
       if (details.length && details.every((d) => REGISTER_FIELDS.includes(d?.field))) {
         const errs = {};
-        details.forEach((d) => { errs[d.field] ??= d.message; });
+        details.forEach((d) => { errs[enrolmentDate && d.field === 'enrolmentYear' ? 'enrolmentDate' : d.field] ??= d.message; });
         showFieldErrors(errs);
       } else {
         setError(err.message);
@@ -391,11 +483,13 @@ export function RegisterForm({ feeCategories = JOINING_FEES }) {
             </div>
             {errorFor('enrolmentNo') || <span className="field__hint">Choose P if enrolled before 2021, PH from 2021. Then type your number: up to 5 digits, without the year.</span>}
           </div>
-          <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
-          <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber')}</div>
+          {enrolmentDate
+            ? <div className="field field--half"><label htmlFor="r-enrolmentDate">Enrolment date<span className="req">*</span></label><DateInput id="r-enrolmentDate" name="enrolmentDate" min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['enrolmentDate', 'enrolmentNo'])} {...invalid('enrolmentDate')} />{errorFor('enrolmentDate') || <span className="field__hint">As on your licence issued by the Bar Council.</span>}</div>
+            : <div className="field field--half"><label htmlFor="r-year">Year of enrolment<span className="req">*</span></label><input id="r-year" name="enrolmentYear" className="input" required inputMode="numeric" pattern="\d{4}" maxLength={4} placeholder="e.g. 2015" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>}
+          {chamber && <div className="field field--half"><label htmlFor="r-ch">Chamber no.</label><input id="r-ch" name="chamber" className="input" maxLength={20} placeholder="e.g. 41" {...invalid('chamber')} />{errorFor('chamber')}</div>}
         </div>
       </FormPart>
-      <FormPart icon={Lock} title="Password" text="To sign in to your Advocate e-Diary once your membership is confirmed.">
+      <FormPart icon={Lock} title="Password" text="To sign in with Applicant login while your registration is in progress. When your membership is confirmed, we email you a temporary password for the Advocate e-Diary.">
         <div className="form-grid">
           <div className="field field--half field--full-phone"><label htmlFor="r-pw">Choose a password<span className="req">*</span></label><PasswordInput id="r-pw" name="password" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password')} />{errorFor('password')}<span className="field__hint">At least 8 characters.</span></div>
           <div className="field field--half field--full-phone"><label htmlFor="r-pw2">Repeat password<span className="req">*</span></label><PasswordInput id="r-pw2" name="password2" className="input" required minLength={8} maxLength={200} autoComplete="new-password" {...invalid('password2')} />{errorFor('password2')}</div>
@@ -422,6 +516,11 @@ export function Register() {
           <Link to="/" className="link-arrow" style={{ marginBottom: 28, color: 'var(--muted)' }}><ArrowLeft /> Back to website</Link>
           <h1>Register as a member</h1>
           <p>After registering, you sign in with Applicant login and fill in the membership form with your photo and documents. Once it is approved, you pay the membership fee.</p>
+          <div className="note note--info" style={{ marginBottom: 24, alignItems: 'center' }}>
+            <Info />
+            <span style={{ flex: 1 }}>Already registered? See where your registration is, or fill in your membership form.</span>
+            <Link className="btn btn--sm" to="/applicant-login"><LogIn /> Check registration status</Link>
+          </div>
           <RegisterForm />
           <p className="auth__switch">Already registered? <Link to="/applicant-login">Applicant login</Link></p>
         </div>

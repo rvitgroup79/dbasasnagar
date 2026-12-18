@@ -17,6 +17,7 @@
 // notification (push.js): a new registration → President, Secretary; the Secretary's approval →
 // President, Treasurer; the President's → Treasurer; a confirmed payment → President, Secretary.
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import fs from 'node:fs/promises';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
@@ -177,9 +178,28 @@ export async function approveAsPresident(req, user) {
   return emailMember(req, u.id);
 }
 
-/** What changes when a registration becomes a member, besides the status. From the form used before 11 Dec 2026 they may already have a date. */
+// ── The temporary password ───────────────────────────────────
+// A new member signs in first with a temporary password, emailed with the confirmation, and must then choose their
+// own (routes/auth.js). Each confirmation email that is sent makes a new one, so a resent email always has one that works.
+const TEMP_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; // no 0/O, 1/l/I
+const tempPasswordText = () => Array.from(crypto.randomBytes(10), (b) => TEMP_CHARS[b % TEMP_CHARS.length]).join('');
+
+/** A new temporary password for this member: saved (hashed) and returned, to be emailed. */
+async function newTempPassword(userId) {
+  const password = tempPasswordText();
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true } });
+  return password;
+}
+
+/**
+ * What changes when a registration becomes a member, besides the status. From the form used before 11 Dec 2026 they may already have a date.
+ * The password chosen when registering (Applicant login) stops working: the confirmation email brings a temporary one.
+ */
 async function makeMember(tx, u, from, data = {}) {
-  await move(tx, u.id, from, { ...data, status: 'APPROVED', memberSince: u.memberSince ?? toDate(today()), rejectionReason: null });
+  await move(tx, u.id, from, {
+    ...data, status: 'APPROVED', memberSince: u.memberSince ?? toDate(today()), rejectionReason: null,
+    passwordHash: await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10), mustChangePassword: true,
+  });
   await giveBarMemberNo(tx, u.id);
   return barMemberId((await tx.user.findUnique({ where: { id: u.id }, select: { barMemberNo: true } })).barMemberNo);
 }
@@ -347,7 +367,8 @@ async function emailFor(u) {
       return emails.paymentEmail({ ...m, upi: await upiForPayment().then((upi) => ({ ...upi, link: paymentLink(u, upi) })) });
     case 'PAYMENT_SUBMITTED': return emails.slipReceivedEmail({ ...m, reference: last?.reference });
     case 'PAYMENT_VERIFIED': return emails.paymentVerifiedEmail(m);
-    case 'APPROVED': return emails.confirmationEmail(m);
+    // Still on a temporary password: a new one, in this email. Already changed it: no password in the email.
+    case 'APPROVED': return emails.confirmationEmail({ ...m, tempPassword: u.mustChangePassword ? await newTempPassword(u.id) : null });
     case 'REJECTED': return emails.rejectedEmail({ ...m, reason: u.rejectionReason, paid: Boolean(paid) });
     default: throw new HttpError(400, 'There is no registration email to send for this member.');
   }
@@ -426,13 +447,18 @@ export async function registrationPage(userId) {
     plan: u.registrationPlan ? planOut(u.registrationPlan) : null,
     fee: u.registrationFee,
     fund: feeOf(u).fund,
-    payment: last ? { amount: last.amount, status: last.status, reference: last.reference, receiptNo: last.receiptNo, submittedAt: istDateTime(last.createdAt), reason: last.status === 'FAILED' ? last.note : null } : null,
+    payment: last ? {
+      amount: last.amount, status: last.status, reference: last.reference, receiptNo: last.receiptNo, submittedAt: istDateTime(last.createdAt), reason: last.status === 'FAILED' ? last.note : null,
+      ...(last.status === 'PAID' && { paidOn: istDateTime(last.paidAt ?? last.createdAt).slice(0, 10), periodStart: ymd(last.periodStart) }), // for the printed form
+    } : null,
     upi: upi?.upiId ? { ...upi, link: paymentLink(u, upi) } : null,
     rejectionReason: u.status === 'REJECTED' ? u.rejectionReason : null,
     // The membership form: what the applicant gave, for the form, its preview, and what is already uploaded.
     form: {
       fatherName: u.fatherName, dateOfBirth: ymd(u.dateOfBirth), mobile: prettyPhone(u.mobile), enrolmentYear: u.enrolmentYear,
       residence: u.residence, address: u.address, chamber: u.chamber, bloodGroup: u.bloodGroup, practiceArea: u.practiceArea,
+      enrolmentDate: ymd(u.enrolmentDate), placeOfPractice: u.placeOfPractice, otherBarMembership: u.otherBarMembership, votePlace: u.votePlace,
+      mentorName: u.mentorName, mentorChamber: u.mentorChamber, pastService: u.pastService,
       photo: u.photoUrl, documents: documentsOf(u), submittedAt: istDateTime(u.formSubmittedAt),
     },
   };

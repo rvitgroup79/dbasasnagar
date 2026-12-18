@@ -318,7 +318,7 @@ function checkNewMember(f) {
   if (!v('name')) e.name = 'Enter the member’s full name.';
   else if (!plainName(v('name'))) e.name = 'Enter the name without “Adv” — it is added after the name.';
   else if (v('name').length > 120) e.name = 'Use at most 120 characters.';
-  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number, e.g. P/7890/2015 or PH/7890/2022.';
+  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number, e.g. P/1337 or PH/1337.';
   else if (v('enrolmentNo').length > 40) e.enrolmentNo = 'Use at most 40 characters.';
   else if (enrolmentProblem(v('enrolmentNo'))) e.enrolmentNo = enrolmentProblem(v('enrolmentNo')); // P/… before 2021, PH/… from 2021
 
@@ -420,7 +420,7 @@ function AddMember({ onClose, onDone }) {
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="add-member" type="submit" disabled={busy}><UserPlus /> {busy ? (sendEmail ? 'Adding and emailing…' : 'Adding…') : 'Add member'}</button></>}>
       <form id="add-member" ref={formRef} className="form-grid" onSubmit={save} onInput={(e) => e.target.name && clearErrors([e.target.name])} noValidate>
         <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv”){req}</label><input id="am-n" name="name" className="input" required maxLength={120} autoComplete="off" {...invalid('name')} />{errorFor('name')}</div>
-        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/7890/2015" required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/7890/2015. From 2021: PH/7890/2022. The BAR ID is given automatically.</span>}</div>
+        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/1337" required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/1337. From 2021: PH/1337 (up to 5 digits). The BAR ID is given automatically.</span>}</div>
         <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" inputMode="numeric" maxLength={4} placeholder="e.g. 2015" autoComplete="off" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
         <div className="field"><label htmlFor="am-s">Member since{req}</label><DateInput id="am-s" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}</div>
         <div className="field"><label htmlFor="am-m">Mobile{req}</label><input id="am-m" name="mobile" className="input" type="tel" required placeholder="+91" maxLength={20} autoComplete="off" {...invalid('mobile')} />{errorFor('mobile')}</div>
