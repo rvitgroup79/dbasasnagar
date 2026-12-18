@@ -23,7 +23,7 @@ import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
 import { DEPOSIT_HEAD, MEMBERSHIP_HEAD } from '../lib/ledger.js';
 import { dayLabel, istDateTime, toDate, today, ymd } from '../lib/dates.js';
-import { FEE_CATEGORY_LABEL, MEMBER_DOCUMENTS, barMemberId, documentsOf, isRegistering, prettyPhone, referenceNo } from '../lib/members.js';
+import { FEE_CATEGORY_LABEL, MEMBER_DOCUMENTS, barMemberId, documentsOf, enrolmentWithYear, isRegistering, prettyPhone, referenceNo } from '../lib/members.js';
 import { removePublicFile } from '../middleware/upload.js';
 import { prisma } from '../lib/prisma.js';
 import { logActivity } from './activity.js';
@@ -248,10 +248,19 @@ export async function submitMembershipForm(req, userId, { data, files }) {
   if (u.status !== 'FORM_PENDING') throw new HttpError(409, 'Your membership form has already been submitted. Please refresh the page.');
   const missing = [
     ...(files.photoUrl || u.photoUrl ? [] : [{ field: 'photo', message: 'Upload your photo.' }]),
-    ...MEMBER_DOCUMENTS.filter((d) => !files[d.column] && !u[d.column]).map((d) => ({ field: d.kind, message: `Upload your ${d.name}.` })),
+    ...MEMBER_DOCUMENTS.filter((d) => !d.optional && !files[d.column] && !u[d.column]).map((d) => ({ field: d.kind, message: `Upload your ${d.name}.` })),
   ];
-  if (missing.length) throw new HttpError(400, missing.length === 1 ? missing[0].message : 'Please upload your photo and every document.', missing);
-  await move(prisma, u.id, 'FORM_PENDING', { ...data, ...files, status: 'PENDING', formSubmittedAt: new Date() });
+  if (missing.length) throw new HttpError(400, missing.length === 1 ? missing[0].message : 'Please upload your photo and the required documents.', missing);
+  // The membership type chosen on the form: its fee is the one the President's approval asks them to pay (planFor).
+  const { feeCategory, enrolmentDate, ...fields } = data;
+  if (u.enrolmentYear && Number(enrolmentDate.slice(0, 4)) !== u.enrolmentYear) {
+    throw new HttpError(400, `The date must be in ${u.enrolmentYear}, your year of enrolment.`, [{ field: 'enrolmentDate', message: `The date must be in ${u.enrolmentYear}, your year of enrolment.` }]);
+  }
+  const plan = (await joiningPlans()).find((p) => p.category === feeCategory);
+  if (!plan) throw new HttpError(400, 'This membership type is not open right now. Please choose the other, or contact the Bar office.', [{ field: 'feeCategory', message: 'Not open right now.' }]);
+  await move(prisma, u.id, 'FORM_PENDING', {
+    ...fields, ...files, enrolmentDate: toDate(enrolmentDate), registrationPlanId: plan.id, afterRetirement: feeCategory === 'RETIRED', status: 'PENDING', formSubmittedAt: new Date(),
+  });
   // Files this form replaced.
   await Promise.all(MEMBER_DOCUMENTS.filter((d) => files[d.column] && u[d.column]).map((d) => fs.unlink(u[d.column]).catch(() => {})));
   if (files.photoUrl && u.photoUrl) removePublicFile(u.photoUrl);
@@ -354,7 +363,7 @@ async function emailFor(u) {
   const last = u.payments[0]; // newest payment for this registration
   const paid = u.payments.find((p) => p.status === 'PAID');
   const m = {
-    name: u.name, memberId: barMemberId(u.barMemberNo), referenceNo: referenceNo(u.registrationNo), enrolmentNo: u.enrolmentNo, office, url: registrationUrl(u.id),
+    name: u.name, memberId: barMemberId(u.barMemberNo), referenceNo: referenceNo(u.registrationNo), enrolmentNo: enrolmentWithYear(u.enrolmentNo, u.enrolmentYear), office, url: registrationUrl(u.id),
     plan: u.registrationPlan ? planName(u.registrationPlan) : null, ...feeOf(u), receiptNo: paid?.receiptNo, presidentApproved: Boolean(u.approvedAt),
     validity: paid ? `${dayLabel(ymd(paid.periodStart))} to ${dayLabel(ymd(paid.periodEnd))}` : null,
   };
@@ -436,11 +445,14 @@ export async function registrationPage(userId) {
   const last = u.payments[0];
   const due = u.status === 'AWAITING_PAYMENT' && u.registrationFee !== null;
   const upi = due ? await upiSettings() : null;
+  // The membership types open now, with their fees: for the choice on the membership form.
+  const joiningFees = u.status === 'FORM_PENDING' ? (await joiningPlans()).map(planOut) : [];
   return {
     name: u.name,
+    joiningFees,
     barMemberId: barMemberId(u.barMemberNo), // once the Treasurer has confirmed the payment
     referenceNo: referenceNo(u.registrationNo),
-    enrolment: u.enrolmentNo,
+    enrolment: enrolmentWithYear(u.enrolmentNo, u.enrolmentYear),
     email: u.email,
     status: u.status,
     presidentApproved: Boolean(u.approvedAt),
@@ -459,6 +471,7 @@ export async function registrationPage(userId) {
       residence: u.residence, address: u.address, chamber: u.chamber, bloodGroup: u.bloodGroup, practiceArea: u.practiceArea,
       enrolmentDate: ymd(u.enrolmentDate), placeOfPractice: u.placeOfPractice, otherBarMembership: u.otherBarMembership, votePlace: u.votePlace,
       mentorName: u.mentorName, mentorChamber: u.mentorChamber, pastService: u.pastService,
+      feeCategory: u.afterRetirement ? 'RETIRED' : 'NEW_MEMBER',
       photo: u.photoUrl, documents: documentsOf(u), submittedAt: istDateTime(u.formSubmittedAt),
     },
   };

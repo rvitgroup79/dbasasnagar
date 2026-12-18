@@ -578,6 +578,8 @@
 .dform__fees td { padding: 0.4mm 0; vertical-align: top; }
 .dform__fees td:last-child { text-align: right; white-space: nowrap; padding-left: 4mm; }
 .dform__declare { margin-top: 6mm; }
+.dform__affiant { display: flex; align-items: baseline; gap: 2mm; margin-top: 2mm !important; }
+.dform__affiant .dform__fill { flex: 1; }
 .dform__signrow { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 12mm; }
 .dform__note { margin-top: 6mm !important; text-align: justify; }
 .dform__online { margin-top: 4mm; padding: 2mm 3mm; border: 0.2mm solid #999; font: 9pt/1.4 var(--sans); color: #444; }

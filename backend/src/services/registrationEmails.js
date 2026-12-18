@@ -162,7 +162,7 @@ export async function paymentEmail({ upi, ...m }) {
     ...m,
     subject: `Membership form approved — please pay your membership fee of ${rupees(m.fee)}`,
     preheader: `Your online membership form has been approved. Please pay ${rupees(m.fee)} using the link in this email.`,
-    heading: 'Your membership form has been approved',
+    heading: 'Your online membership form has been approved',
     intro: ['Your online membership form has been approved and you are requested to make the payment in your login ID by using the link attached below.'],
     rows: [...ids(m), ...feeRows(m), ['Pay to', upi.payeeName], ['UPI ID', upi.upiId, 'mono']],
     image: { cid: 'upi-qr', alt: `UPI QR code to pay ${rupees(m.fee)}`, caption: `Scan with any UPI app (GPay, PhonePe, Paytm, BHIM) to pay ${rupees(m.fee)}` },

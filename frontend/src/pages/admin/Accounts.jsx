@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Filter, Pencil, Plus, RotateCcw, Save, Search, Trash2, Undo2, Upload } from 'lucide-react';
 import { fmtDate, inr, iso, today } from '../../lib/dates';
 import { api, download, formData, qs, useApi } from '../../lib/api';
@@ -99,7 +100,7 @@ function UploadDialog({ kind, onClose, onDone }) {
   );
 }
 
-function EntryDrawer({ entry, heads, onClose, onSaved }) {
+export function EntryDrawer({ entry, heads, onClose, onSaved }) {
   const toast = useToast();
   const [kind, setKind] = useState(entry?.kind ?? 'income');
   const [amount, setAmount] = useState(entry?.amount ?? '');
@@ -318,7 +319,7 @@ export default function Accounts({ member = false }) {
           <input className="input input--sm" style={{ width: 'auto' }} type="date" value={from} onChange={(e) => { setFrom(e.target.value); setMonth(''); }} aria-label="From date" />
           <span className="muted">to</span>
           <input className="input input--sm" style={{ width: 'auto' }} type="date" value={to} onChange={(e) => { setTo(e.target.value); setMonth(''); }} aria-label="To date" />
-          <div className="input-icon"><Search /><input className="input input--sm" placeholder="Particulars or voucher" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search entries" /></div>
+          <div className="input-icon"><Search /><input className="input input--sm" style={{ minWidth: member ? undefined : 300 }} placeholder={member ? 'Particulars or voucher' : 'Particulars, voucher, name, mobile or email'} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search entries" /></div>
           <button className="btn btn--ghost btn--sm" onClick={reset}><RotateCcw /> Reset</button>
         </div>
         <Async state={list}>
@@ -332,8 +333,15 @@ export default function Accounts({ member = false }) {
                       <tr key={r.id}>
                         <td data-label="Date" className="mono">{fmtDate(r.date)}</td>
                         <td data-label="Voucher" className="mono">{r.voucher}</td>
-                        <td data-label="Head" className="strong">{r.head}</td>
-                        <td data-label="Particulars">{r.particulars}</td>
+                        <td data-label="Head" className="strong">{member ? r.head : <Link to={`/admin/accounts/${r.id}`} className="row-link">{r.head}</Link>}</td>
+                        <td data-label="Particulars">{r.particulars}
+                          {r.who && (
+                            <>
+                              <span className="sub" style={{ color: 'var(--ink)', fontWeight: 600 }}>{r.who.memberId ? <Link to={`/admin/members/${r.who.memberId}`} style={{ color: 'inherit' }}>{r.who.name}</Link> : r.who.name}</span>
+                              <span className="sub mono">{[r.who.mobile, r.who.email].filter(Boolean).join(' · ')}</span>
+                            </>
+                          )}
+                        </td>
                         <td data-label="Mode">{r.mode}
                           {r.paidBothWays && r.cashAmount !== null && <span className="sub">Cash {inr(r.cashAmount)} · Bank {inr(r.amount - r.cashAmount)}</span>}
                           {canManage && (r.paidBothWays ? r.cashAmount === null : !r.mode) && <span className="sub" style={{ color: 'var(--bad)' }}>{r.mode ? 'Cash part missing' : 'Mode missing'}</span>}

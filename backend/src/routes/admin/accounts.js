@@ -7,6 +7,9 @@ import { HttpError, ilike, notFound, paging, parse, zDate, zOptText, zRupees, zT
 import { financialYear, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { DEPOSIT_HEAD, MEMBERSHIP_HEAD, cashPart, placeOf } from '../../lib/ledger.js';
 import { prisma } from '../../lib/prisma.js';
+import { advName, barMemberId, enrolmentWithYear } from '../../lib/members.js';
+import { METHOD_LABEL } from '../../services/payments.js';
+import { KIND_LABEL as ORDER_KIND, STATUS_LABEL as ORDER_STATUS } from '../../services/onlineOrders.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { upload } from '../../middleware/upload.js';
 import { logActivity } from '../../services/activity.js';
@@ -72,17 +75,42 @@ async function totals(where) {
   return t;
 }
 
-export async function listEntries(req, res) {
+/**
+ * people: the office's list (not the members'): each entry also has who paid, from the member's payment or the
+ * online donation it came from, and the search also finds the name, mobile and email.
+ */
+export async function listEntries(req, res, { people = false } = {}) {
   const where = filters(req.query);
+  if (people && req.query.q) {
+    const q = String(req.query.q).trim();
+    const digits = q.replace(/\D/g, '');
+    const match = [{ name: ilike(q) }, { email: ilike(q) }, ...(digits.length >= 4 ? [{ mobile: { contains: digits } }] : [])];
+    const orders = await prisma.onlineOrder.findMany({ where: { ledgerEntryId: { not: null }, OR: match }, select: { ledgerEntryId: true } });
+    where.OR = [...where.OR, { payment: { user: { OR: match } } }, ...(orders.length ? [{ id: { in: orders.map((o) => o.ledgerEntryId) } }] : [])];
+  }
   const { skip, take, wrap } = paging(req.query, { defaultSize: 50, maxSize: 500 });
   const [rows, total, sums] = await Promise.all([
-    prisma.ledgerEntry.findMany({ where, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], skip, take }),
+    prisma.ledgerEntry.findMany({
+      where, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], skip, take,
+      ...(people && { include: { payment: { select: { user: { select: { id: true, name: true, mobile: true, email: true } } } } } }),
+    }),
     prisma.ledgerEntry.count({ where }),
     totals(where),
   ]);
-  res.json({ ...wrap(rows.map(entryOut), total), totals: sums });
+  let items = rows.map(entryOut);
+  if (people) {
+    const orders = await prisma.onlineOrder.findMany({ where: { ledgerEntryId: { in: rows.map((r) => r.id) } }, select: { ledgerEntryId: true, name: true, mobile: true, email: true } });
+    const byEntry = new Map(orders.map((o) => [o.ledgerEntryId, o]));
+    items = items.map((x, i) => {
+      const u = rows[i].payment?.user;
+      const o = byEntry.get(x.id);
+      const who = u ? { name: advName(u.name), mobile: u.mobile, email: u.email, memberId: u.id } : o ? { name: o.name, mobile: o.mobile, email: o.email } : null;
+      return { ...x, who };
+    });
+  }
+  res.json({ ...wrap(items, total), totals: sums });
 }
-router.get('/', view, listEntries);
+router.get('/', view, (req, res) => listEntries(req, res, { people: true }));
 
 /** Month-by-month and head-wise totals for a financial year (default: current). */
 export async function yearSummary(req, res) {
@@ -200,6 +228,55 @@ router.patch('/:id', manage, async (req, res) => {
   const e = await prisma.ledgerEntry.update({ where: { id: old.id }, data: { ...b, date: b.date ? toDate(b.date) : undefined, cashAmount: cashPart({ ...old, ...b }) } });
   await logActivity(req, { module: 'Accounts', action: 'Edited entry', detail: `${e.head} ₹${e.amount.toLocaleString('en-IN')} (${ymd(e.date)})` });
   res.json(entryOut(e));
+});
+
+/**
+ * One entry with everything behind it: the member's payment it came from (with its other entries),
+ * the online donation, or the Excel upload, and who added or changed it.
+ */
+router.get('/:id', view, async (req, res) => {
+  const e = await prisma.ledgerEntry.findUnique({
+    where: { id: req.params.id },
+    include: {
+      import: { include: { uploadedBy: { select: { name: true } } } },
+      payment: {
+        include: {
+          user: { select: { id: true, name: true, enrolmentNo: true, enrolmentYear: true, barMemberNo: true, mobile: true, email: true } },
+          plan: { select: { name: true } },
+          recordedBy: { select: { name: true } },
+          ledgerEntries: { orderBy: { head: 'asc' } },
+        },
+      },
+    },
+  });
+  if (!e) throw notFound('Entry');
+  const order = await prisma.onlineOrder.findFirst({ where: { ledgerEntryId: e.id }, include: { decidedBy: { select: { name: true } } } });
+  const p = e.payment;
+  const money = `₹${e.amount.toLocaleString('en-IN')}`;
+  const history = await prisma.activityLog.findMany({
+    where: { module: 'Accounts', detail: { contains: `${e.head} ${money}` }, action: { in: ['Added entry', 'Edited entry'] } },
+    orderBy: { at: 'desc' }, take: 10,
+  });
+  res.json({
+    ...entryOut(e),
+    createdAt: istDateTime(e.createdAt),
+    source: p ? 'payment' : order ? 'order' : e.import ? 'import' : 'manual',
+    upload: e.import && { id: e.import.id, fileName: e.import.fileName, rows: e.import.rows, by: e.import.uploadedBy?.name ?? null, at: istDateTime(e.import.createdAt) },
+    payment: p && {
+      id: p.id, receiptNo: p.receiptNo, amount: p.amount, fund: p.fund, plan: p.plan?.name ?? null, period: p.periodLabel,
+      periodStart: ymd(p.periodStart), periodEnd: ymd(p.periodEnd), method: METHOD_LABEL[p.method] ?? null, reference: p.reference, note: p.note,
+      paidAt: p.paidAt ? istDateTime(p.paidAt) : null, recordedBy: p.recordedBy?.name ?? null, hasSlip: Boolean(p.slipPath),
+      what: p.forRegistration ? 'New member’s joining payment' : p.forRenewal ? 'Membership renewal' : 'Subscription payment',
+      member: { id: p.user.id, name: advName(p.user.name), barMemberId: barMemberId(p.user.barMemberNo), enrolment: enrolmentWithYear(p.user.enrolmentNo, p.user.enrolmentYear), mobile: p.user.mobile, email: p.user.email },
+      entries: p.ledgerEntries.map(entryOut),
+    },
+    order: order && {
+      id: order.id, refNo: order.refNo, kind: ORDER_KIND[order.kind], status: ORDER_STATUS[order.status], name: order.name, mobile: order.mobile, email: order.email,
+      purpose: order.purpose, amount: order.amount, method: METHOD_LABEL[order.method], reference: order.reference,
+      sentAt: istDateTime(order.createdAt), verifiedBy: order.decidedBy?.name ?? null, verifiedAt: order.decidedAt ? istDateTime(order.decidedAt) : null,
+    },
+    history: history.map((h) => ({ at: istDateTime(h.at), by: h.userName, action: h.action, detail: h.detail })),
+  });
 });
 
 router.delete('/:id', manage, async (req, res) => {

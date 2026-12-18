@@ -144,14 +144,14 @@ model User {
   /// Enrolment date as on the Bar Council licence.
   enrolmentDate      DateTime? @db.Date
   placeOfPractice    String?
-  /// Membership of another Bar Association: "Yes" or "No" (null: not answered).
+  /// Membership of another Bar Association: "No" or the particulars (null: not answered).
   otherBarMembership String?
   /// Where they would like to cast their vote once confirmed as a permanent member.
   votePlace          String?
   /// The advocate under whom they will start practice, and that advocate's chamber no.
   mentorName         String?
   mentorChamber      String?
-  /// Earlier Govt / Semi Govt / private service: "Yes" or "No" (null: not answered).
+  /// Earlier Govt / Semi Govt / private service: "No" or the particulars, with PPO details if a pensioner (null: not answered).
   pastService        String?
   /// When the applicant accepted the undertaking and submitted the membership form (FORM_PENDING → PENDING).
   formSubmittedAt DateTime?

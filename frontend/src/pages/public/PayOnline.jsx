@@ -77,7 +77,7 @@ export function MembershipFees() {
                 <Link className="btn" to="/applicant-login"><LogIn /> Applicant login</Link>
               </div>
               <p className="fees__intro">Register here first. We then email you how to sign in with Applicant login and fill in the membership form, with your photo and documents.</p>
-              <RegisterForm feeCategories={['NEW_MEMBER']} chamber={false} enrolmentDate />
+              <RegisterForm feeCategories={['NEW_MEMBER']} chamber={false} />
               <p className="payinfo__more fees__signin">Already registered? <Link to="/applicant-login">Applicant login</Link> to fill in your membership form.</p>
             </div>
           )}

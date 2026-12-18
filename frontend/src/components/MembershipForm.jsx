@@ -109,7 +109,10 @@ function FormSheets({ m, preview }) {
   const relation = m.fatherName ? `S/o, D/o or W/o ${m.fatherName}` : '';
   const correspondence = oneLine(m.address) || (m.residence ? 'Same as permanent address' : '');
   const mentor = [m.mentorName && plainName(m.mentorName), m.mentorChamber && `Chamber No. ${m.mentorChamber}`].filter(Boolean).join(', ');
-  const enrolment = [m.enrolment, m.enrolmentDate && `dated ${fmtDate(m.enrolmentDate)}`].filter(Boolean).join(', ');
+  // The date when we have it (the form once asked it), else the year of enrolment.
+  // The enrolment no. as on the licence, with the year: P/23456/2026.
+  const enrolNo = m.enrolment && m.enrolledYear && !/\/\d{4}$/.test(m.enrolment) ? `${m.enrolment}/${m.enrolledYear}` : m.enrolment;
+  const enrolment = [enrolNo, m.enrolmentDate && `dated ${fmtDate(m.enrolmentDate)}`].filter(Boolean).join(', ');
   const PAGES = 6;
 
   return (
@@ -171,7 +174,7 @@ function FormSheets({ m, preview }) {
           </li>
         </ol>
         <p className="dform__para dform__declare">
-          I, <Fill w="55mm">{advocate}</Fill> Advocate, <Fill w="32mm">{m.enrolment}</Fill> have deposited a membership fee plus annual subscription for the
+          I, <Fill w="55mm">{advocate}</Fill> Advocate, <Fill w="32mm">{enrolNo}</Fill> have deposited a membership fee plus annual subscription for the
           financial year of <Fill w="22mm">{financialYear(paid?.periodStart ?? paid?.date)}</Fill> vide receipt No. <Fill w="24mm">{paid?.receiptNo}</Fill> dated <Fill w="26mm">{paid && fmtDate(paid.date)}</Fill> and
           you are hereby requested to kindly grant me the provisional membership of the District Bar Association, SAS Nagar (Mohali).
         </p>
@@ -189,7 +192,7 @@ function FormSheets({ m, preview }) {
         <h3 className="dform__title">Conditions of the Membership</h3>
         <ol className="dform__list">{CONDITIONS.map((t) => <li key={t}>{t}</li>)}</ol>
         <p className="dform__para">
-          I, <Fill w="55mm">{advocate}</Fill> Advocate bearing Enrolment No. <Fill w="32mm">{m.enrolment}</Fill>, R/o <Fill w="60mm">{oneLine(m.residence)}</Fill> has read over the conditions of membership and agree to the terms and conditions mentioned above.
+          I, <Fill w="55mm">{advocate}</Fill> Advocate bearing Enrolment No. <Fill w="32mm">{enrolNo}</Fill>, R/o <Fill w="60mm">{oneLine(m.residence)}</Fill> has read over the conditions of membership and agree to the terms and conditions mentioned above.
         </p>
         <div className="dform__signrow"><span /><span className="dform__sign">Signature</span></div>
         <h4 className="dform__h4">Enclosure(s):</h4>
@@ -211,7 +214,7 @@ function FormSheets({ m, preview }) {
           <div key={i} className="dform__recommend">
             <p className="dform__para">
               I, <Fill w="50mm" /> Advocate bearing Enrolment No. <Fill w="30mm" />, R/o <Fill w="100%" /> personally
-              known to <Fill w="50mm">{advocate}</Fill> Advocate bearing Enrolment No. <Fill w="30mm">{m.enrolment}</Fill> since <Fill w="12mm" /> years
+              known to <Fill w="50mm">{advocate}</Fill> Advocate bearing Enrolment No. <Fill w="30mm">{enrolNo}</Fill> since <Fill w="12mm" /> years
               and I recommend the applicant for membership with the DBA, SAS Nagar (Mohali).
             </p>
             <div className="dform__signrow"><span /><span className="dform__sign">Signature</span></div>
@@ -222,9 +225,9 @@ function FormSheets({ m, preview }) {
       {/* ── Page 6: affidavit ── */}
       <Page n={6} of={PAGES} refNo={refNo}>
         <h3 className="dform__title">Affidavit</h3>
-        <p className="dform__para">
-          I, <Fill w="60mm">{advocate}</Fill> <Fill w="60mm">{relation}</Fill>, R/o <Fill w="60mm">{oneLine(m.residence)}</Fill>, do hereby solemnly affirm and declare as under:
-        </p>
+        {/* As on the paper form: the name on one long line, then the declaration below it. */}
+        <p className="dform__affiant">I, <Fill>{advocate}</Fill>,</p>
+        <p className="dform__para">do hereby solemnly affirm and declare as under:</p>
         <ol className="dform__list dform__list--affidavit">{AFFIDAVIT.map((t) => <li key={t}>{t}</li>)}</ol>
         <div className="dform__signrow"><span /><span className="dform__sign">Deponent</span></div>
         <h4 className="dform__h4">Verification:</h4>

@@ -5,7 +5,8 @@ import fs from 'node:fs/promises';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { HttpError, parse, zOptText } from '../lib/http.js';
+import { HttpError, parse, zDate, zOptText } from '../lib/http.js';
+import { toDate, today } from '../lib/dates.js';
 import { MEMBER_DOCUMENTS } from '../lib/members.js';
 import { discardUploads, fileUrl, upload, uploadFields } from '../middleware/upload.js';
 import { readRegistrationToken, registrationPage, submitMembershipForm, submitPayment } from '../services/registration.js';
@@ -63,13 +64,16 @@ const formSchema = z.object({
   address: zOptText(200), // correspondence address
   // No chamber no. here: a new member's own chamber is not asked (only the advocate's at mentorChamber).
   bloodGroup: zOptText(5),
+  // Membership type: the fee they will be asked to pay (Subscription Fees: New member, or After retirement by the year).
+  feeCategory: z.enum(['NEW_MEMBER', 'RETIRED'], { error: 'Choose New member or After retirement.' }),
   // Items 8 and 10–13 of the DBA's paper application form (item 9, the enrolment date, is asked when registering).
+  enrolmentDate: zDate.refine((d) => d <= today(), 'The date can’t be in the future.').refine((d) => d >= '1950-01-01', 'Check the date.'), // as on the Bar Council licence
   placeOfPractice: z.string().trim().min(1, 'Enter your place of practice.').max(120),
-  otherBarMembership: z.enum(['Yes', 'No'], { error: 'Choose No or Yes.' }),
+  otherBarMembership: z.string().trim().min(1, 'Choose No, or give the particulars.').max(300), // "No" or the particulars
   votePlace: z.string().trim().min(1, 'Say where you would like to cast your vote.').max(120),
   mentorName: z.string().trim().min(1, 'Enter the name of the advocate.').max(120),
   mentorChamber: zOptText(20),
-  pastService: z.enum(['Yes', 'No'], { error: 'Choose No or Yes.' }),
+  pastService: z.string().trim().min(1, 'Choose No, or give the particulars.').max(300), // "No" or the particulars
   undertaking: z.literal('true', { error: 'Please accept the undertaking.' }),
 });
 

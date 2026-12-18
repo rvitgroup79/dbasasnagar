@@ -257,7 +257,7 @@ function EditDrawer({ m, onClose, onSaved }) {
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="edit-member" type="submit" disabled={busy}><Save /> Save</button></>}>
       <form id="edit-member" className="form-grid" onSubmit={save}>
         <div className="field span-2"><label htmlFor="em-n">Full name (without “Adv”)</label><input id="em-n" name="name" className="input" defaultValue={m.name} required /></div>
-        <div className="field"><label htmlFor="em-e">Enrolment no.</label><input id="em-e" name="enrolmentNo" className="input mono" defaultValue={m.enrolment ?? ''} required /></div>
+        <div className="field"><label htmlFor="em-e">Enrolment no.</label><input id="em-e" name="enrolmentNo" className="input mono" defaultValue={m.enrolmentNo ?? ''} required /></div>
         <div className="field"><label htmlFor="em-y">Enrolment year</label><input id="em-y" name="enrolmentYear" className="input mono" type="number" min="1950" max="2100" defaultValue={m.enrolledYear ?? ''} /></div>
         <div className="field"><label htmlFor="em-s">Member since</label><DateInput id="em-s" name="memberSince" defaultValue={m.memberSinceDate ?? ''} min="1950-01-01" max={iso(today())} /></div>
         <div className="field span-2"><label htmlFor="em-fn">Father’s / husband’s name</label><input id="em-fn" name="fatherName" className="input" maxLength={120} defaultValue={m.fatherName ?? ''} /></div>
@@ -445,7 +445,7 @@ function MemberCaseDrawer({ memberId, caseId, onClose }) {
  */
 function DeleteMemberModal({ m, onClose, onDeleted }) {
   const toast = useToast();
-  const expected = m.enrolment || m.mobile || m.name;
+  const expected = m.enrolmentNo || m.mobile || m.name;
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');

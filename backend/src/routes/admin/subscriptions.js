@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zOptDate, zOptText, zRupees, zText } from '../../lib/http.js';
 import { monthStart, toDate, today, ymd } from '../../lib/dates.js';
-import { FEE_CATEGORY_LABEL, advName, barMemberId, isRegistering, paidUpFilter } from '../../lib/members.js';
+import { FEE_CATEGORY_LABEL, advName, barMemberId, enrolmentWithYear, isRegistering, paidUpFilter } from '../../lib/members.js';
 import { can } from '../../config/permissions.js';
 import { prisma } from '../../lib/prisma.js';
 import { requirePermission } from '../../middleware/auth.js';
@@ -21,7 +21,7 @@ const anyOf = (...permissions) => (req, _res, next) => {
 };
 /** Whoever verifies payments also needs the payments list. */
 const viewOrRecord = anyOf('subscriptions.view', 'subscriptions.record', 'members.verifyPayment');
-const include = { user: { select: { id: true, name: true, enrolmentNo: true } }, recordedBy: { select: { name: true } } };
+const include = { user: { select: { id: true, name: true, enrolmentNo: true, enrolmentYear: true } }, recordedBy: { select: { name: true } } };
 
 /** Totals for the top of the page. */
 router.get('/summary', view, async (_req, res) => {
@@ -104,11 +104,11 @@ router.get('/dues', view, async (req, res) => {
   const [rows, total] = await Promise.all([
     prisma.user.findMany({
       where, orderBy: { name: 'asc' }, skip, take,
-      select: { id: true, name: true, enrolmentNo: true, mobile: true, chamber: true, payments: { where: { status: 'PAID' }, orderBy: { periodEnd: 'desc' }, take: 1, select: { periodEnd: true } } },
+      select: { id: true, name: true, enrolmentNo: true, enrolmentYear: true, mobile: true, chamber: true, payments: { where: { status: 'PAID' }, orderBy: { periodEnd: 'desc' }, take: 1, select: { periodEnd: true } } },
     }),
     prisma.user.count({ where }),
   ]);
-  res.json(wrap(rows.map((u) => ({ id: u.id, name: u.name, enrolment: u.enrolmentNo, mobile: u.mobile, chamber: u.chamber, paidUntil: ymd(u.payments[0]?.periodEnd) })), total));
+  res.json(wrap(rows.map((u) => ({ id: u.id, name: u.name, enrolment: enrolmentWithYear(u.enrolmentNo, u.enrolmentYear), mobile: u.mobile, chamber: u.chamber, paidUntil: ymd(u.payments[0]?.periodEnd) })), total));
 });
 
 /** Before recording a payment: how long the member is paid up to, and the months the monthly plan can be paid for. */

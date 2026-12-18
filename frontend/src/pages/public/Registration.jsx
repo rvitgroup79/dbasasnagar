@@ -139,7 +139,7 @@ function PrintFormCard({ reg }) {
   const f = reg.form;
   const paid = reg.payment?.status === 'PAID' ? reg.payment : null;
   const m = {
-    name: reg.name, referenceNo: reg.referenceNo, barMemberId: reg.barMemberId, enrolment: reg.enrolment, email: reg.email,
+    name: reg.name, enrolledYear: f.enrolmentYear, referenceNo: reg.referenceNo, barMemberId: reg.barMemberId, enrolment: reg.enrolment, email: reg.email,
     phone: f.mobile, dateOfBirth: f.dateOfBirth, fatherName: f.fatherName, residence: f.residence, address: f.address,
     enrolmentDate: f.enrolmentDate, placeOfPractice: f.placeOfPractice, otherBarMembership: f.otherBarMembership, votePlace: f.votePlace,
     mentorName: f.mentorName, mentorChamber: f.mentorChamber, pastService: f.pastService, photo: f.photo, formSubmittedAt: f.submittedAt,
@@ -185,7 +185,7 @@ export default function Registration() {
               {reg.status !== 'REJECTED' && <Steps reg={reg} />}
               {reg.status === 'FORM_PENDING' ? <MembershipFormCard token={token} reg={reg} onSubmitted={q.setData} />
                 : toPay ? <PayCard token={token} reg={reg} onSent={q.setData} /> : <StatusCard reg={reg} />}
-              {!['FORM_PENDING', 'REJECTED'].includes(reg.status) && reg.form.submittedAt && <PrintFormCard reg={reg} />}
+              {reg.status === 'AWAITING_PAYMENT' && reg.form.submittedAt && <PrintFormCard reg={reg} />}
               {reg.status !== 'APPROVED' && reg.status !== 'REJECTED' && <p className="payinfo__more">To come back to this page, use <Link to="/applicant-login">Applicant login</Link> with your reference number and password. You can sign in to the Advocate e-Diary once your membership is confirmed.</p>}
             </>
           )}

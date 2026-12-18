@@ -291,7 +291,7 @@ export function ApplicantLogin() {
 
 // Registration fields in form order (names match the API, plus the repeat password).
 // In page order: the first one with a problem gets the cursor.
-const REGISTER_FIELDS = ['name', 'dateOfBirth', 'mobile', 'email', 'enrolmentNo', 'enrolmentYear', 'enrolmentDate', 'chamber', 'password', 'password2', 'planId', 'confirm'];
+const REGISTER_FIELDS = ['name', 'email', 'dateOfBirth', 'mobile', 'enrolmentNo', 'enrolmentYear', 'enrolmentDate', 'chamber', 'password', 'password2', 'planId', 'confirm'];
 
 /** One titled group of fields in the registration form (also the membership form, MembershipFormCard.jsx). */
 export function FormPart({ icon: Icon, title, text, children }) {
@@ -467,10 +467,10 @@ export function RegisterForm({ feeCategories = JOINING_FEES, chamber = true, enr
     <form ref={formRef} className="register-form" onSubmit={submit} onInput={clearFieldError} noValidate>
       <FormPart icon={User} title="Your details">
         <div className="form-grid">
-          <div className="field span-2"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
+          <div className="field field--half field--full-phone"><label htmlFor="r-name">Full name (as on enrolment certificate)<span className="req">*</span></label><input id="r-name" name="name" className="input" required maxLength={120} autoComplete="name" {...invalid('name')} />{errorFor('name') || <span className="field__hint">Without “Adv” — it is added after your name automatically.</span>}</div>
+          <div className="field field--half field--full-phone"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
           <div className="field field--half field--full-phone"><label htmlFor="r-dateOfBirth">Date of birth<span className="req">*</span></label><DateInput id="r-dateOfBirth" name="dateOfBirth" min="1920-01-01" max={iso(today())} onChange={() => clearErrors(['dateOfBirth'])} {...invalid('dateOfBirth')} />{errorFor('dateOfBirth')}</div>
           <div className="field"><label htmlFor="r-mob">Mobile (WhatsApp)<span className="req">*</span></label><input id="r-mob" name="mobile" className="input" required maxLength={20} type="tel" placeholder="+91" autoComplete="tel" {...invalid('mobile')} />{errorFor('mobile')}</div>
-          <div className="field"><label htmlFor="r-email">Email<span className="req">*</span></label><input id="r-email" name="email" className="input" required maxLength={120} type="email" autoComplete="email" {...invalid('email')} />{errorFor('email')}</div>
         </div>
       </FormPart>
       <FormPart icon={Scale} title="Enrolment">

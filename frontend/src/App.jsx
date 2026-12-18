@@ -41,6 +41,7 @@ const Profile = lazy(() => import('./pages/advocate/Profile'));
 const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
 const AdminMembers = lazy(() => import('./pages/admin/Members'));
 const AdminMemberDetail = lazy(() => import('./pages/admin/MemberDetail'));
+const AdminAccountEntry = lazy(() => import('./pages/admin/AccountEntry'));
 const Announcements = lazy(() => import('./pages/admin/Announcements'));
 const SendWhatsApp = lazy(() => import('./pages/admin/SendWhatsApp'));
 const Subscriptions = lazy(() => import('./pages/admin/Subscriptions'));
@@ -137,6 +138,7 @@ export default function App() {
           <Route path="subscriptions" element={<Subscriptions />} />
           <Route path="whatsapp" element={<SendWhatsApp />} />
           <Route path="accounts" element={<Accounts />} />
+          <Route path="accounts/:id" element={<AdminAccountEntry />} />
           <Route path="events" element={<AdminEvents />} />
           <Route path="gallery" element={<AdminGallery />} />
           <Route path="courts" element={<AdminCourts />} />

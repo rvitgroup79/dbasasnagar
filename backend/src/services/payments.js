@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
 import { addDays, addMonths, addYears, dayLabel, financialYear, istDateTime, monthEnd, monthLabel, monthStart, monthsFromTo, toDate, today, ymd } from '../lib/dates.js';
-import { FEE_CATEGORY_LABEL } from '../lib/members.js';
+import { FEE_CATEGORY_LABEL, enrolmentWithYear } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 
 export const razorpayConfigured = () => Boolean(config.razorpay.keyId && config.razorpay.keySecret);
@@ -37,7 +37,7 @@ export function paymentOut(p) {
     plan: p.planId,
     planName: p.plan?.name ?? null, // when the plan is included: also for a plan that is no longer offered
     planLabel: p.plan ? `${FEE_CATEGORY_LABEL[p.plan.category]} · ${p.plan.name}` : null,
-    member: p.user ? { id: p.user.id, name: p.user.name, enrolment: p.user.enrolmentNo } : undefined,
+    member: p.user ? { id: p.user.id, name: p.user.name, enrolment: enrolmentWithYear(p.user.enrolmentNo, p.user.enrolmentYear) } : undefined,
     recordedBy: p.recordedBy?.name ?? null,
     forRegistration: p.forRegistration, // a new member's membership fee
     forRenewal: p.forRenewal, // an expired membership renewed from the Online Payment page

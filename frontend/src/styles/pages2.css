@@ -1711,3 +1711,10 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .regprint h2 { margin: 0 0 6px; font-size: 1.2rem; }
 .regprint p { margin: 0; color: var(--ink-2); max-width: 62ch; }
 .regprint .btn { margin-top: 16px; }
+/* Membership form: the membership type (New member / After retirement). */
+.feetype { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.feetype__option { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper, #fff); cursor: pointer; }
+.feetype__option.is-on { border-color: var(--sandstone); box-shadow: 0 0 0 1px var(--sandstone); background: #FBF4EE; }
+.feetype__option input { margin-top: 4px; accent-color: var(--sandstone); }
+.feetype__text { display: flex; flex-direction: column; gap: 2px; }
+.feetype__hint { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }

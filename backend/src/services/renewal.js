@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
 import { addDays, istDateTime, monthsFromTo, toDate, today, ymd } from '../lib/dates.js';
-import { FEE_CATEGORY_LABEL, barMemberId, feeCategory, isRegistering, maskEmail, maskPhone, normaliseEnrolment, normaliseMobile, parseBarMemberId } from '../lib/members.js';
+import { FEE_CATEGORY_LABEL, barMemberId, enrolmentWithYear, feeCategory, isRegistering, maskEmail, maskPhone, normaliseEnrolment, normaliseMobile, parseBarMemberId } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { logActivity } from './activity.js';
 import { emailMemberLogged, memberLabel, officeDetails } from './memberMail.js';
@@ -87,7 +87,7 @@ export async function renewalPage(userId) {
 
   const out = {
     token: renewalToken(u.id),
-    member: { name: u.name, enrolment: u.enrolmentNo, barMemberId: barMemberId(u.barMemberNo), mobile: maskPhone(u.mobile), email: maskEmail(u.email) },
+    member: { name: u.name, enrolment: enrolmentWithYear(u.enrolmentNo, u.enrolmentYear), barMemberId: barMemberId(u.barMemberNo), mobile: maskPhone(u.mobile), email: maskEmail(u.email) },
     status,
     validUntil,
     category: FEE_CATEGORY_LABEL[feeCategory(u)],

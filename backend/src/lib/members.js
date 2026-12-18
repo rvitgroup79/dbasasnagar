@@ -118,8 +118,11 @@ export const MEMBER_DOCUMENTS = [
   { kind: 'aadhaar', label: 'Aadhaar card', name: 'Aadhaar card', column: 'aadhaarDoc' },
   { kind: 'law-degree', label: 'Law degree', name: 'law degree', column: 'lawDegreeDoc' },
   { kind: 'enrolment', label: 'Enrolment certificate', name: 'enrolment certificate', column: 'enrolmentDoc' },
-  { kind: 'cop', label: 'Certificate of Practice (COP)', name: 'Certificate of Practice (COP)', column: 'copDoc' },
+  { kind: 'cop', label: 'Certificate of Practice (COP)', name: 'Certificate of Practice (COP)', column: 'copDoc', optional: true }, // optional on the membership form
 ];
+/** The enrolment no. as on the Bar Council licence, with the year: P/23456 + 2026 → P/23456/2026 (kept if it has the year already). */
+export const enrolmentWithYear = (no, year) => (!no || !year || /\/\d{4}$/.test(no) ? no : `${no}/${year}`);
+
 export const documentsOf = (u) => MEMBER_DOCUMENTS.map(({ kind, label, column }) => ({ kind, label, uploaded: Boolean(u[column]) }));
 
 /** A new registration in progress: where it is → who acts next. In order (services/registration.js). */
@@ -155,7 +158,7 @@ export function directoryMember(u, { signedIn = false } = {}) {
   const out = {
     id: u.id,
     name: u.name,
-    enrolment: u.enrolmentNo,
+    enrolment: enrolmentWithYear(u.enrolmentNo, u.enrolmentYear), // P/552/2001
     enrolledYear: u.enrolmentYear,
     experience: u.enrolmentYear ? new Date().getFullYear() - u.enrolmentYear : null,
     area: u.practiceArea,
@@ -185,6 +188,7 @@ export function directoryMember(u, { signedIn = false } = {}) {
 export function adminMember(u) {
   return {
     ...directoryMember(u, { signedIn: true }),
+    enrolmentNo: u.enrolmentNo, // as saved, for the edit form
     barMemberId: barMemberId(u.barMemberNo), // null until the Treasurer confirms the membership fee
     referenceNo: referenceNo(u.registrationNo), // null for members the office added
     username: u.username,
