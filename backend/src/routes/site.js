@@ -135,6 +135,86 @@ router.delete('/events/:id', editCalendar, async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── Ads & promotions ─────────────────────────────────────────
+// Shown on the home page from the start date to the end date (both included), while active.
+
+const editPromotions = requirePermission('content.edit');
+const promoUpload = upload({ folder: 'promotions', kind: 'image' }).single('image');
+const PROMO_TITLE_MSG = 'Enter the title, e.g. Free health check-up camp.';
+const zPromoDate = (msg) => z.string({ error: msg }).min(1, { error: msg, abort: true })
+  .refine(isDateString, { error: 'Enter a real date as dd/mm/yyyy, e.g. 15/12/2026.' });
+const promotionSchema = z.object({
+  title: zTitle(120, PROMO_TITLE_MSG),
+  message: zOptMax(600),
+  startDate: zPromoDate('Choose the start date.'),
+  endDate: zPromoDate('Choose the end date.'),
+  active: zBool.optional(),
+  removeImage: zBool.optional(),
+});
+function checkPromoDates(start, end) {
+  if (start && end && end < start) throw fieldError(400, 'endDate', 'The end date can’t be before the start date.');
+}
+const promotionOut = (p) => {
+  const start = ymd(p.startDate);
+  const end = ymd(p.endDate);
+  const now = today();
+  const state = !p.active ? 'inactive' : now < start ? 'scheduled' : now > end ? 'ended' : 'live';
+  return { id: p.id, title: p.title, message: p.message, image: p.image, startDate: start, endDate: end, active: p.active, state };
+};
+
+/** The ads to show today. ?all=1 (Website Content permission): every ad, for the admin page. */
+router.get('/promotions', async (req, res) => {
+  if (req.query.all) {
+    if (!req.user || !can(req.user.role, 'content.edit')) throw new HttpError(403, 'You don’t have access to this.');
+    const rows = await prisma.promotion.findMany({ orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }] });
+    return res.json(rows.map(promotionOut));
+  }
+  const day = toDate(today());
+  const rows = await prisma.promotion.findMany({
+    where: { active: true, startDate: { lte: day }, endDate: { gte: day } },
+    orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
+  });
+  res.json(rows.map(promotionOut));
+});
+
+router.post('/promotions', editPromotions, promoUpload, async (req, res) => {
+  const p = await keepUploadOnlyIfSaved(req, 'promotions', async () => {
+    const { removeImage, ...b } = parse(promotionSchema, req.body);
+    checkPromoDates(b.startDate, b.endDate);
+    return prisma.promotion.create({
+      data: { ...b, active: b.active ?? true, startDate: toDate(b.startDate), endDate: toDate(b.endDate), image: req.file ? fileUrl(req.file, 'promotions') : null },
+    });
+  });
+  await logActivity(req, { module: 'Ads & Promotions', action: 'Added ad', detail: `${p.title} (${ymd(p.startDate)} to ${ymd(p.endDate)})` });
+  res.status(201).json(promotionOut(p));
+});
+
+router.patch('/promotions/:id', editPromotions, promoUpload, async (req, res) => {
+  const { old, p } = await keepUploadOnlyIfSaved(req, 'promotions', async () => {
+    const before = await prisma.promotion.findUnique({ where: { id: req.params.id } });
+    if (!before) throw notFound('Ad');
+    const { removeImage, ...b } = sentOnly(parse(promotionSchema.partial(), req.body), req.body);
+    checkPromoDates(b.startDate ?? ymd(before.startDate), b.endDate ?? ymd(before.endDate));
+    const image = req.file ? fileUrl(req.file, 'promotions') : removeImage ? null : undefined;
+    const after = await prisma.promotion.update({
+      where: { id: before.id },
+      data: { ...b, startDate: b.startDate ? toDate(b.startDate) : undefined, endDate: b.endDate ? toDate(b.endDate) : undefined, image },
+    });
+    return { old: before, p: after };
+  });
+  if (old.image && old.image !== p.image) removePublicFile(old.image); // the old image goes only once the change is saved
+  await logActivity(req, { module: 'Ads & Promotions', action: 'Edited ad', detail: p.title });
+  res.json(promotionOut(p));
+});
+
+router.delete('/promotions/:id', editPromotions, async (req, res) => {
+  const p = await prisma.promotion.delete({ where: { id: req.params.id } }).catch(() => null);
+  if (!p) throw notFound('Ad');
+  removePublicFile(p.image);
+  await logActivity(req, { module: 'Ads & Promotions', action: 'Deleted ad', detail: p.title });
+  res.json({ ok: true });
+});
+
 // ── Gallery ──────────────────────────────────────────────────
 
 const albumOut = (a) => ({

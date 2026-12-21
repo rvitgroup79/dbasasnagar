@@ -828,3 +828,19 @@ model ContactMessage {
 
   @@index([createdAt])
 }
+
+/// Ads & promotions: shown on the home page (above the Notice board) from startDate to endDate, while active.
+/// Edited in Admin → Ads & Promotions.
+model Promotion {
+  id        String   @id @default(cuid())
+  title     String
+  message   String?
+  image     String?  // public upload: /uploads/promotions/…
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, startDate, endDate])
+}

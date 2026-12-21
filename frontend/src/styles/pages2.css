@@ -1718,3 +1718,38 @@ a.contact-tile:hover { border-color: var(--sandstone); box-shadow: var(--shadow-
 .feetype__option input { margin-top: 4px; accent-color: var(--sandstone); }
 .feetype__text { display: flex; flex-direction: column; gap: 2px; }
 .feetype__hint { color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+/* Home sidebar: Ads & promotions (above the Notice board), styled like the other side boxes */
+.promo { overflow: hidden; }
+.promo__nav { display: flex; align-items: center; gap: 4px; color: rgba(255,255,255,.75); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.promo__nav button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid rgba(255,255,255,.25); border-radius: 50%; background: transparent; color: #fff; cursor: pointer; }
+.promo__nav button:hover { background: rgba(255,255,255,.12); }
+.promo__nav button svg { width: 14px; height: 14px; }
+.promo__nav span { min-width: 28px; text-align: center; }
+.promo__stack { display: grid; padding: 16px 20px 6px; }
+/* Every ad sits in the same grid cell, so the box keeps one height and doesn't jump. */
+.promo__slide { grid-area: 1 / 1; visibility: hidden; opacity: 0; transition: opacity .4s ease, visibility 0s linear .4s; }
+.promo__slide.is-current { visibility: visible; opacity: 1; transition: opacity .4s ease; }
+.promo__img.promo__default { display: flex; align-items: center; justify-content: center; gap: 14px; color: #fff; border: 0;
+  background: radial-gradient(circle at 92% 10%, rgba(255,255,255,.16) 0 22%, transparent 23%), radial-gradient(circle at 6% 120%, rgba(255,255,255,.10) 0 30%, transparent 31%), linear-gradient(135deg, var(--sandstone) 0%, var(--sandstone-700) 100%); }
+.promo__default img { width: 52px; height: 52px; flex: none; border-radius: 50%; background: #fff; padding: 2px; }
+.promo__default span { display: flex; flex-direction: column; line-height: 1.2; }
+.promo__default b { font-family: var(--serif); font-size: 1.02rem; font-weight: 600; }
+.promo__default small { font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; opacity: .85; margin-top: 3px; }
+.promo__img { display: block; width: 100%; aspect-ratio: 3 / 1; object-fit: cover; object-position: center top; border-radius: 10px; border: 1px solid var(--line); background: var(--paper-2); margin-bottom: 12px; }
+.promo__slide h4 { margin: 0; font-family: var(--serif); font-size: 1.12rem; line-height: 1.3; color: var(--ink); }
+.promo__msg { margin: 6px 0 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink-2); white-space: pre-line;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.promo__more { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--sandstone); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.promo__more:hover { text-decoration: underline; }
+.promo__more svg { width: 14px; height: 14px; }
+.modal .promo__img { aspect-ratio: auto; max-height: 60vh; object-fit: contain; object-position: center; }
+.promo__full { margin: 0; white-space: pre-line; line-height: 1.6; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .promo__slide, .promo__slide.is-current { transition: none; } }
+.promo__dots { display: flex; justify-content: center; gap: 6px; padding: 4px 18px 16px; }
+.promo__dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: width .2s, background .2s; }
+.promo__dots button[aria-selected='true'] { background: var(--sandstone); width: 20px; }
+/* Admin → Ads & Promotions: the message, two lines at most in the list */
+.promo-admin__msg { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 460px; }
+/* Home: Donation & Tickets — "Open" at the top right, beside the title */
+.side-donate__open { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; color: #E9B9A6; font-size: var(--fs-sm); font-weight: 600; }
+.side-donate__open svg { width: 14px; height: 14px; }

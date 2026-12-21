@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
-  History, Ticket, Lock, Inbox, HandHeart,
+  History, Ticket, Lock, Inbox, HandHeart, BadgePercent,
   Bell, BookOpen, HelpCircle, Image, CalendarDays, ChevronRight, CreditCard, ExternalLink, FileText, Globe, LayoutDashboard,
   LogOut, Megaphone, Menu, MessageCircle, Settings, ShieldCheck, User, Users, Wallet, CalendarRange, BarChart3, PanelsTopLeft, Newspaper, Gavel, KeyRound,
 } from 'lucide-react';
@@ -76,6 +76,7 @@ const NAV = {
           { to: '/admin/holidays', label: 'Court Holidays', icon: CalendarDays, perm: 'calendar.edit' },
           { to: '/admin/forms', label: 'Forms (PDF)', icon: FileText, perm: 'calendar.edit' },
           { to: '/admin/legal-links', label: 'Legal Links', icon: Globe, perm: 'content.edit' },
+          { to: '/admin/promotions', label: 'Ads & Promotions', icon: BadgePercent, perm: 'content.edit' },
         ],
       },
       {
