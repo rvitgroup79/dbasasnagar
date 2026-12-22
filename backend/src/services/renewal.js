@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import { config } from '../config/env.js';
 import { HttpError } from '../lib/http.js';
 import { addDays, istDateTime, monthsFromTo, toDate, today, ymd } from '../lib/dates.js';
-import { FEE_CATEGORY_LABEL, barMemberId, enrolmentWithYear, feeCategory, isRegistering, maskEmail, maskPhone, normaliseEnrolment, normaliseMobile, parseBarMemberId } from '../lib/members.js';
+import { FEE_CATEGORY_LABEL, barMemberId, enrolmentWithYear, feeCategory, isRegistering, maskEmail, maskPhone, enrolmentWhere, normaliseMobile, parseBarMemberId } from '../lib/members.js';
 import { prisma } from '../lib/prisma.js';
 import { logActivity } from './activity.js';
 import { emailMemberLogged, memberLabel, officeDetails } from './memberMail.js';
@@ -54,7 +54,7 @@ function whereFor(q) {
   if (barMemberNo) return { barMemberNo };
   const digits = q.replace(/[\s()+-]/g, '');
   if (/^\d{10,13}$/.test(digits)) return { mobile: normaliseMobile(digits) };
-  return { enrolmentNo: normaliseEnrolment(q) };
+  return enrolmentWhere(q);
 }
 
 /** Only an exact match; throws with what to do instead when this member can't renew here. */

@@ -6,7 +6,7 @@ import Recaptcha from '../../components/Recaptcha';
 import { iso, today } from '../../lib/dates';
 import DateInput from '../../components/DateInput';
 import { FEE_GROUPS, plansFor } from '../../lib/fees';
-import { ENROLMENT_DIGITS, PH_FROM_YEAR, enrolmentProblem, formatEnrolmentNumber, joinEnrolment } from '../../lib/enrolment';
+import { ENROLMENT_DIGITS, PH_FROM_YEAR, enrolmentProblem, formatEnrolmentNumber, joinEnrolment, normaliseEnrolment } from '../../lib/enrolment';
 import { api, formData, useApi } from '../../lib/api';
 import { plainName } from '../../lib/format';
 import { captchaToken } from '../../lib/recaptcha';
@@ -481,7 +481,9 @@ export function RegisterForm({ feeCategories = JOINING_FEES, chamber = true, enr
               <select name="enrolmentPrefix" className="select mono" aria-label="P or PH" value={enrolment.prefix} onChange={(e) => setEnrolment((x) => ({ ...x, prefix: e.target.value }))}><option>P</option><option>PH</option></select>
               <input id="r-enr" name="enrolmentNo" className="input mono" required maxLength={ENROLMENT_DIGITS} placeholder="12345" inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} {...invalid('enrolmentNo')} />
             </div>
-            {errorFor('enrolmentNo') || <span className="field__hint">Choose P if enrolled before 2021, PH from 2021. Then type your number: up to 5 digits, without the year.</span>}
+            {errorFor('enrolmentNo') || <span className="field__hint">{enrolment.number
+              ? <>Your enrolment no.: <b className="mono">{normaliseEnrolment(`${enrolment.prefix}/${enrolment.number}`)}</b></>
+              : 'P if enrolled before 2021, PH from 2021. Type the number only, without the year.'}</span>}
           </div>
           {enrolmentDate
             ? <div className="field field--half"><label htmlFor="r-enrolmentDate">Enrolment date<span className="req">*</span></label><DateInput id="r-enrolmentDate" name="enrolmentDate" min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['enrolmentDate', 'enrolmentNo'])} {...invalid('enrolmentDate')} />{errorFor('enrolmentDate') || <span className="field__hint">As on your licence issued by the Bar Council.</span>}</div>

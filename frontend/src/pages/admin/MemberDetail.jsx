@@ -2,7 +2,8 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Ban, Camera, Check, FileText, IndianRupee, Info, KeyRound, Mail, MessageCircle, Pencil, Printer, RotateCcw, Save, Search, Trash2 } from 'lucide-react';
 import { PHOTO_ACCEPT, photoProblem } from '../../lib/photo';
-import { LastSent, PaymentDecision, RegistrationDecision, TempPasswordModal, TypeBadge, openSlip, registrationToast } from './Members';
+import { LastSent, PaymentDecision, RegistrationDecision, TempPasswordModal, TypeBadge, enrolmentHint, openSlip, registrationToast } from './Members';
+import { ENROLMENT_DIGITS, formatEnrolmentNumber, joinEnrolment } from '../../lib/enrolment';
 import { daysFrom, fmtDate, inr, iso, relative, today } from '../../lib/dates';
 import { api, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -231,16 +232,30 @@ function DocumentsCard({ m }) {
   );
 }
 
+/** "P/00005/2020" (or "P/00005", the year apart) → { prefix, number, year } for the P / PH list, the digits box and the year. */
+function splitEnrolment(no, year) {
+  const p = String(no ?? '').match(/^(P|PH)\/(\d{1,6})(?:\/(\d{4}))?$/);
+  return p ? { prefix: p[1], number: p[2].slice(-ENROLMENT_DIGITS), year: String(year ?? p[3] ?? '') } : { prefix: 'P', number: formatEnrolmentNumber(no), year: String(year ?? '') };
+}
+
 function EditDrawer({ m, onClose, onSaved }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [enrolment, setEnrolment] = useState(() => splitEnrolment(m.enrolmentNo, m.enrolledYear));
+  // The box keeps only digits. P or PH typed or pasted in it ("PH/12345") goes to the list (as in Add member).
+  const typeEnrolment = (text) => {
+    const t = text.match(/^\s*(ph?|h)\s*\/?(.*)$/i);
+    setEnrolment((x) => ({ ...x, prefix: t ? (/h/i.test(t[1]) ? 'PH' : 'P') : x.prefix, number: formatEnrolmentNumber(t ? t[2] : text) }));
+  };
   const save = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
+    delete f.enrolmentPrefix;
     setBusy(true);
     try {
       const updated = await api.patch(`/admin/members/${m.id}`, {
         ...f,
+        enrolmentNo: joinEnrolment(enrolment.prefix, enrolment.number), // saved in 5 digits, the year in Enrolment year
         enrolmentYear: f.enrolmentYear || undefined,
         memberSince: f.memberSince || null,
         dateOfBirth: f.dateOfBirth || null,
@@ -257,8 +272,13 @@ function EditDrawer({ m, onClose, onSaved }) {
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="edit-member" type="submit" disabled={busy}><Save /> Save</button></>}>
       <form id="edit-member" className="form-grid" onSubmit={save}>
         <div className="field span-2"><label htmlFor="em-n">Full name (without “Adv”)</label><input id="em-n" name="name" className="input" defaultValue={m.name} required /></div>
-        <div className="field"><label htmlFor="em-e">Enrolment no.</label><input id="em-e" name="enrolmentNo" className="input mono" defaultValue={m.enrolmentNo ?? ''} required /></div>
-        <div className="field"><label htmlFor="em-y">Enrolment year</label><input id="em-y" name="enrolmentYear" className="input mono" type="number" min="1950" max="2100" defaultValue={m.enrolledYear ?? ''} /></div>
+        <div className="field"><label htmlFor="em-e">Enrolment no.</label>
+          <div className="enrol">
+            <select name="enrolmentPrefix" className="select mono" aria-label="P or PH" value={enrolment.prefix} onChange={(e) => setEnrolment((x) => ({ ...x, prefix: e.target.value }))}><option>P</option><option>PH</option></select>
+            <input id="em-e" name="enrolmentNo" className="input mono" placeholder="12345" required maxLength={ENROLMENT_DIGITS} inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} />
+          </div>
+          <span className="field__hint">{enrolmentHint(enrolment.number && `${enrolment.prefix}/${enrolment.number}`, enrolment.year)}</span></div>
+        <div className="field"><label htmlFor="em-y">Enrolment year</label><input id="em-y" name="enrolmentYear" className="input mono" type="number" min="1950" max="2100" value={enrolment.year} onChange={(e) => setEnrolment((x) => ({ ...x, year: e.target.value.trim() }))} /></div>
         <div className="field"><label htmlFor="em-s">Member since</label><DateInput id="em-s" name="memberSince" defaultValue={m.memberSinceDate ?? ''} min="1950-01-01" max={iso(today())} /></div>
         <div className="field span-2"><label htmlFor="em-fn">Father’s / husband’s name</label><input id="em-fn" name="fatherName" className="input" maxLength={120} defaultValue={m.fatherName ?? ''} /></div>
         <div className="field"><label htmlFor="em-dob">Date of birth</label><DateInput id="em-dob" name="dateOfBirth" defaultValue={m.dateOfBirth ?? ''} min="1920-01-01" max={iso(today())} /></div>

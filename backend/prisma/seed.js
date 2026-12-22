@@ -10,7 +10,7 @@
 //   - the legal links table (the Legal Resources page links, as edited in Admin → Legal Links)
 // Logins (password: SEED_PASSWORD, default Demo@1234):
 //   president / secretary / treasurer / office      → admin panel (a kept super admin replaces "president")
-//   P/1337/2015 (Harleen Kaur Gill Adv)             → Advocate e-Diary
+//   P/01337/2015 (Harleen Kaur Gill Adv)             → Advocate e-Diary
 import bcrypt from 'bcryptjs';
 import { config } from '../src/config/env.js';
 import { prisma } from '../src/lib/prisma.js';
@@ -155,7 +155,7 @@ async function main() {
     });
     memberIds[m.id] = { id: u.id, duesPending: m.status === 'Dues pending', category: feeCategory(u) };
   }
-  const demo = await prisma.user.findUnique({ where: { enrolmentNo: 'P/1337/2015' } });
+  const demo = await prisma.user.findUnique({ where: { enrolmentNo: 'P/01337/2015' } });
   // The demo payments use each member's own fee category plan, at its default amount.
   const planOf = (category, period) => DEFAULT_PLANS.find((p) => p.category === category && p.period === period);
 
@@ -327,7 +327,7 @@ async function main() {
   const keptPresident = kept.includes(admins.PRESIDENT);
   console.log(`Done. Password for every demo login: ${PASSWORD}`);
   console.log(`  Admin: ${admins.PRESIDENT.username ?? admins.PRESIDENT.email}${keptPresident ? ' (kept — its own password)' : ''} / secretary / treasurer / office`);
-  console.log('  Advocate: P/1337/2015 (Harleen Kaur Gill Adv)');
+  console.log('  Advocate: P/01337/2015 (Harleen Kaur Gill Adv)');
 }
 
 main()

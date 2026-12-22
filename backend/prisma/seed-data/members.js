@@ -139,7 +139,7 @@ export const members = raw.map(([name, year, area, focus, chamber], i) => {
     id: `m${i + 1}`,
     name,
     // m2 is the demo login (Harleen Kaur Gill Adv) — keep her number stable.
-    enrolment: i === 1 ? 'P/1337/2015' : `${prefix}/${seq}/${year}`,
+    enrolment: i === 1 ? 'P/01337/2015' : `${prefix}/${String(seq).padStart(5, '0')}/${year}`, // 5 digits, as the site saves them
     enrolledYear: year,
     experience: 2026 - year, // not saved: the site works it out from the enrolment year
     area,

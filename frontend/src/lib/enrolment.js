@@ -6,8 +6,12 @@ export const ENROLMENT_DIGITS = 5;
 const ENROLMENT_RE = /^(P|PH)\/\d{1,5}$/;
 const OLD_ENROLMENT_RE = /^(P|PH)\/\d{1,6}\/(\d{4})$/;
 
-/** As typed → as stored: capitals, no spaces ("ph / 12345" → "PH/12345"). */
-export const normaliseEnrolment = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, '');
+/** As typed → as stored: capitals, no spaces, the number in 5 digits ("p/1/2020" → "P/00001/2020"). The API does the same. */
+export function normaliseEnrolment(s) {
+  const t = String(s ?? '').toUpperCase().replace(/\s+/g, '').replace(/\\/g, '/');
+  const m = t.match(/^(P|PH)\/(\d{1,6})(\/\d{4})?$/);
+  return m ? `${m[1]}/${m[2].padStart(ENROLMENT_DIGITS, '0')}${m[3] ?? ''}` : t;
+}
 
 /** The P / PH list and the box beside it → one number: 'PH' + '12345' → 'PH/12345'. A prefix typed in the box counts. */
 export function joinEnrolment(prefix, number) {

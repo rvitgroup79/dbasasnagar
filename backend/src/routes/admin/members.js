@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, ilike, notFound, paging, parse, zBool, zInt, zOptDate, zOptText, zText } from '../../lib/http.js';
-import { MEMBER_DOCUMENTS, REGISTRATION_STATUSES, adminMember, advName, enrolmentProblem, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, parseReferenceNo, plainName } from '../../lib/members.js';
+import { MEMBER_DOCUMENTS, PH_FROM_YEAR, REGISTRATION_STATUSES, adminMember, advName, enrolmentProblem, enrolmentWhere, sameEnrolment, membershipFilter, normaliseEnrolment, normaliseMobile, paidUpFilter, parseBarMemberId, parseReferenceNo, plainName } from '../../lib/members.js';
 import { isDateString, istDateTime, toDate, today, ymd } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { can } from '../../config/permissions.js';
@@ -17,6 +17,7 @@ import { mailEnabled, sendMail } from '../../services/mail.js';
 import { memberSignInEmail } from '../../services/emailTemplates.js';
 import { officeDetails } from '../../services/memberMail.js';
 import { readSheet, parseMemberRows } from '../../services/excel.js';
+import { PhotoError, driveFileId, eachLimited, fetchDrivePhoto, saveDrivePhoto } from '../../services/drivePhotos.js';
 import { paidUntil, paymentOut } from '../../services/payments.js';
 import { approveAsPresident, approveAsSecretary, lastEmailed, receivePayment, rejectPermission, rejectRegistration, registrationOut, resendEmail, withRegistration } from '../../services/registration.js';
 
@@ -48,6 +49,7 @@ function memberWhere(query, role) {
     const refNo = parseReferenceNo(q); // "REF/0012"
     if (barNo) and.push({ barMemberNo: barNo });
     else if (refNo) and.push({ registrationNo: refNo });
+    else if (/^PH?\s*\/\s*\d{1,6}(\s*\/\s*\d{4})?$/i.test(q.trim())) and.push(enrolmentWhere(q));
     else and.push({ OR: [{ name: ilike(q) }, { enrolmentNo: ilike(q) }, { mobile: ilike(q.replace(/\D/g, '') || q) }, { email: ilike(q) }] });
   }
   return { AND: and };
@@ -127,14 +129,45 @@ router.get('/export', requirePermission('members.view'), async (req, res) => {
   res.send(Buffer.from(await wb.xlsx.writeBuffer()));
 });
 
+// The blank sheet: the same columns as the Bar's Google Form (its responses sheet imports as it is). Member Since,
+// Practice Area and Blood Group columns are still read when a sheet has them. Header names are what parseMemberRows (services/excel.js) looks for.
+const TEMPLATE_COLUMNS = [
+  { header: 'Name of Advocate', width: 26, example: 'Jasbir Singh', help: 'Required. Without “Adv” — the site adds it.' },
+  { header: 'Email', width: 28, example: 'jasbir.singh@example.com', help: 'Optional.' },
+  { header: 'Phone Number', width: 16, example: '9876543210', help: 'Optional. Used when Mobile (WhatsApp) is empty.' },
+  { header: 'Mobile (WhatsApp)', width: 18, example: '9876543210', help: '10 digits. A row needs a mobile number or an enrolment no.' },
+  { header: 'Enrolment No. (e.g., P/12345/yyyy or PH/12345/yyyy)', width: 26, example: 'P/00872/2015', help: 'P/ (enrolled before 2021) or PH/ (from 2021), number, year — P/872/2015 is saved as P/00872/2015.' },
+  { header: 'Residential Address', width: 34, example: '#2559-FF, Sector 65A, SAS Nagar', help: 'Optional.' },
+  { header: 'Office address (Required)', width: 34, example: 'Same as above', help: '“Same as above” copies the residential address.' },
+  { header: 'Chamber no. of the advocate', width: 18, example: '92 Temp. Chambers', help: 'Optional. Up to 20 characters.' },
+  { header: 'Upload Your Photo', width: 40, example: 'https://drive.google.com/open?id=…', help: 'Optional. A Google Drive link, shared as “Anyone with the link”. JPG, PNG or WebP.' },
+];
+
 router.get('/import/template', requirePermission('members.import'), async (_req, res) => {
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Members');
-  ws.columns = ['Name', 'Enrolment No', 'Enrolment Year', 'Member Since', 'Mobile', 'Email', 'Chamber', 'Practice Area', 'Blood Group']
-    .map((header) => ({ header, width: header === 'Name' || header === 'Email' ? 28 : 16 }));
-  ws.getRow(1).font = { bold: true };
-  ws.addRow(['Example Name Adv', 'P/1234/2015', 2015, '01-04-2016', '9876543210', 'name@example.com', '41', 'Civil', 'B+']);
+  ws.columns = TEMPLATE_COLUMNS.map(({ header, width }) => ({ header, width, style: { numFmt: '@' } })); // text: keeps 0s and slashes as typed
+  const head = ws.getRow(1);
+  head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF16202A' } };
+  head.alignment = { vertical: 'middle', wrapText: true };
+  head.height = 32;
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  // No example row here: it would be imported as a member. The examples are on the How to fill sheet.
+
+  const help = wb.addWorksheet('How to fill');
+  help.columns = [{ header: 'Column', key: 'c', width: 52 }, { header: 'Example', key: 'e', width: 34 }, { header: 'How to fill (this sheet is not imported)', key: 'h', width: 90 }];
+  help.getRow(1).font = { bold: true };
+  TEMPLATE_COLUMNS.forEach(({ header, example: e, help: h }) => help.addRow({ c: header, e, h }));
+  help.addRow({});
+  [
+    'One row per member. The Google Form responses sheet (File → Download → .xlsx or .csv) can be imported as it is.',
+    'Admin → Members → Import → Check sheet lists every row and any problem before anything is saved.',
+    'Members already registered (same enrolment no., mobile or email) are not added again: only their empty details are filled in.',
+    'New members get a BAR ID; they sign in after the office gives them a password (Reset password).',
+  ].forEach((h) => help.addRow({ c: '', h }));
+
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', 'attachment; filename="dba-members-template.xlsx"');
   res.send(Buffer.from(await wb.xlsx.writeBuffer()));
@@ -362,8 +395,8 @@ const editSchema = z.object({
   chamber: zOptText(20),
   practiceArea: zOptText(60),
   focus: zOptText(160),
-  address: zOptText(200),
-  residence: zOptText(120),
+  address: zOptText(300),
+  residence: zOptText(300),
   bloodGroup: zOptText(5),
   lifeMember: zBool,
   afterRetirement: zBool,
@@ -435,7 +468,9 @@ const createSchema = editSchema.required({ name: true, enrolmentNo: true, mobile
   const year = Number.isInteger(b.enrolmentYear) && b.enrolmentYear >= 1950 ? b.enrolmentYear : null;
   const yearOk = year !== null && year <= thisYear;
   if (year !== null && !yearOk) issue('enrolmentYear', `Enter a year between 1950 and ${thisYear}.`);
-  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo, yearOk ? year : null) : null; // P/… before 2021, PH/… from 2021
+  // Only the form (P/ or PH/ and up to 5 digits): an existing member's number is saved as written even when P/ or PH/
+  // doesn't go with the year (as in the Excel import; the form shows a note). Sign-up still refuses it.
+  const badNumber = typeof b.enrolmentNo === 'string' && b.enrolmentNo ? enrolmentProblem(b.enrolmentNo.replace(/\/\d{4}$/, ''), null) : null;
   if (badNumber) issue('enrolmentNo', badNumber);
   const inNumber = typeof b.enrolmentNo === 'string' ? b.enrolmentNo.match(/\/(\d{4})$/)?.[1] : undefined; // P/1234/2015 → 2015
   if (yearOk && inNumber && Number(inNumber) !== year) issue('enrolmentYear', `Doesn’t match the year in the enrolment number (${inNumber}).`);
@@ -451,11 +486,11 @@ router.post('/', requirePermission('members.import'), async (req, res) => {
 
   // Already registered? Say which field(s), so the form can mark them.
   const clashes = await prisma.user.findMany({
-    where: { OR: [{ enrolmentNo: b.enrolmentNo }, { mobile: b.mobile }, ...(b.email ? [{ email: b.email }] : [])] },
+    where: { OR: [enrolmentWhere(b.enrolmentNo), { mobile: b.mobile }, ...(b.email ? [{ email: b.email }] : [])] },
     select: { enrolmentNo: true, mobile: true, email: true },
   });
   const taken = [
-    ['enrolmentNo', 'enrolment number', clashes.some((u) => u.enrolmentNo === b.enrolmentNo)],
+    ['enrolmentNo', 'enrolment number', clashes.some((u) => sameEnrolment(u.enrolmentNo, b.enrolmentNo))],
     ['mobile', 'mobile number', clashes.some((u) => u.mobile === b.mobile)],
     ['email', 'email', Boolean(b.email) && clashes.some((u) => u.email === b.email)],
   ].filter(([, , hit]) => hit);
@@ -489,36 +524,182 @@ router.post('/', requirePermission('members.import'), async (req, res) => {
   res.status(201).json({ member: adminMember(u), temporaryPassword: temp, email });
 });
 
+// ── Bulk import of the existing register (Excel / CSV, or the Bar's Google Form responses sheet) ──
+
+const IMPORT_FILLS = ['enrolmentYear', 'memberSince', 'mobile', 'email', 'chamber', 'practiceArea', 'bloodGroup', 'address', 'residence'];
+const IMPORT_FIELD_LABEL = {
+  enrolmentYear: 'enrolment year', memberSince: 'member since', mobile: 'mobile', email: 'email', chamber: 'chamber',
+  practiceArea: 'practice area', bloodGroup: 'blood group', address: 'office address', residence: 'residential address', photo: 'photo',
+};
+const BLOOD_GROUP_RE = /^(A|B|AB|O)[+-]$/;
+const isEmail = (s) => z.email().safeParse(s).success;
+
 /**
- * Bulk import of the existing register from Excel. ?dryRun=1 only checks the sheet.
- * Imported members are APPROVED; the office resets each password when the member first asks.
+ * One row of the sheet → { value } with the data to save, or { problems } (why the row can't be imported).
+ * The same rules as Add member: P/… before 2021, PH/… from 2021, a 10-digit mobile, a valid email.
+ * "P/872/1990" → enrolmentNo "P/00872", enrolmentYear 1990 (saved without the year, as at sign-up).
+ */
+function checkImportRow(m) {
+  const problems = [];
+  const thisYear = Number(today().slice(0, 4));
+
+  let enrolmentNo = null;
+  let year = null;
+  let note = null;
+  if (m.enrolmentYear) {
+    year = /^\d{4}$/.test(m.enrolmentYear) ? Number(m.enrolmentYear) : NaN;
+    if (!(year >= 1950 && year <= thisYear)) problems.push(`enrolment year “${m.enrolmentYear}” is not a year from 1950 to ${thisYear}`);
+  }
+  if (m.enrolmentNo) {
+    const parts = normaliseEnrolment(m.enrolmentNo).match(/^(P|PH)\/(\d{5})(?:\/(\d{4}))?$/);
+    if (!parts) problems.push(`enrolment no. “${m.enrolmentNo}” should be like P/12345 or PH/12345/2022`);
+    else {
+      enrolmentNo = `${parts[1]}/${parts[2]}`;
+      const inNumber = parts[3] ? Number(parts[3]) : null;
+      if (inNumber && (inNumber < 1950 || inNumber > thisYear)) problems.push(`the year in enrolment no. “${m.enrolmentNo}” looks wrong`);
+      else if (inNumber && Number.isFinite(year) && year && year !== inNumber) problems.push(`enrolment year ${year} doesn’t match the year in the enrolment no. (${inNumber})`);
+      else {
+        if (inNumber) year = inNumber;
+        // P/ before 2021, PH/ from 2021: the register is imported as the advocates wrote it, with a note to check.
+        if (enrolmentProblem(enrolmentNo, Number.isFinite(year) ? year : null)) note = `${parts[1]}/ number with the year ${year} (P/ before ${PH_FROM_YEAR}, PH/ from ${PH_FROM_YEAR}) — imported as written, please check`;
+      }
+    }
+  }
+
+  // Mobile (WhatsApp) first; the Phone column when that is empty or not a mobile number.
+  const mobile = normaliseMobile(m.mobile) ?? normaliseMobile(m.phone);
+  if (!mobile && (m.mobile || m.phone)) problems.push(`mobile “${m.mobile || m.phone}” is not a 10-digit number`);
+  if (m.email && !isEmail(m.email)) problems.push(`email “${m.email}” is not valid`);
+  if (m.memberSinceText && !m.memberSince) problems.push(`member since “${m.memberSinceText}” is not a date (use DD-MM-YYYY)`);
+  else if (m.memberSince && m.memberSince > today()) problems.push('member since is in the future');
+  if (m.bloodGroup && !BLOOD_GROUP_RE.test(m.bloodGroup)) problems.push(`blood group “${m.bloodGroup}” should be like B+ or O-`);
+  if (m.name.length > 120) problems.push('the name is longer than 120 characters');
+  if (m.chamber && m.chamber.length > 20) problems.push('the chamber is longer than 20 characters');
+  if (m.photo && !driveFileId(m.photo)) problems.push('the photo is not a Google Drive link');
+  if (!enrolmentNo && !mobile) problems.push('needs an enrolment no. or a mobile number');
+  if (problems.length) return { problems };
+
+  return {
+    note,
+    value: {
+      name: m.name, enrolmentNo, enrolmentYear: Number.isFinite(year) ? year : null, memberSince: m.memberSince, mobile, email: m.email,
+      chamber: m.chamber, practiceArea: m.practiceArea, bloodGroup: m.bloodGroup, address: m.address?.slice(0, 300) ?? null, residence: m.residence?.slice(0, 300) ?? null,
+      photo: m.photo,
+    },
+  };
+}
+
+/** Saved enrolment numbers this one may be under: "P/872" and, with the year known, the old style "P/872/1990". */
+const enrolmentForms = (no, year) => (no ? [no, ...(year ? [`${no}/${year}`] : [])] : []);
+
+/**
+ * Bulk import of the existing register from Excel / CSV. ?dryRun=1 only checks the sheet (nothing is saved).
+ * - New advocates are added as APPROVED members with the next BAR ID and no password yet (the office
+ *   gives one with Reset password).
+ * - A member already registered (same enrolment no., mobile or email) is not added again: their empty
+ *   details are filled in from the sheet (nothing they have is changed).
+ * - Photos (Google Drive links) are downloaded after the answer, into uploads/photos.
  */
 router.post('/import', requirePermission('members.import'), upload({ kind: 'sheet', memory: true }).single('file'), async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Choose the Excel file.');
   const { members, errors } = parseMemberRows(await readSheet(req.file.buffer, req.file.originalname));
   const dryRun = req.query.dryRun === '1';
   const created = [];
+  const updated = [];
   const skipped = [];
+  const notes = []; // imported, but worth a look
+  const photoJobs = []; // { userId, link, row, name }
+  const seen = new Map(); // "enrolment:P/872" | "mobile:+91…" | "email:…" → the row that had it first
+
   for (const m of members) {
-    const mobile = normaliseMobile(m.mobile);
-    const or = [m.enrolmentNo && { enrolmentNo: m.enrolmentNo }, mobile && { mobile }, m.email && { email: m.email }].filter(Boolean);
-    if (or.length && (await prisma.user.findFirst({ where: { OR: or }, select: { id: true } }))) {
-      skipped.push({ row: m.row, name: m.name, reason: 'already registered' });
+    const { value: v, problems, note } = checkImportRow(m);
+    if (problems) { errors.push({ row: m.row, message: `${m.name}: ${problems.join('; ')}` }); continue; }
+    if (note) notes.push({ row: m.row, name: m.name, message: note });
+
+    // The same advocate twice in the sheet: the first row counts.
+    const keys = [v.enrolmentNo && `enrolment:${v.enrolmentNo}`, v.mobile && `mobile:${v.mobile}`, v.email && `email:${v.email}`].filter(Boolean);
+    const twice = keys.find((k) => seen.has(k));
+    if (twice) { skipped.push({ row: m.row, name: m.name, reason: `same ${twice.split(':')[0] === 'enrolment' ? 'enrolment no.' : twice.split(':')[0]} as row ${seen.get(twice).row} (${seen.get(twice).name}) — only the first row is imported` }); continue; }
+    keys.forEach((k) => seen.set(k, { row: m.row, name: m.name }));
+
+    const or = [
+      ...enrolmentForms(v.enrolmentNo, v.enrolmentYear).map((enrolmentNo) => ({ enrolmentNo })),
+      v.mobile && { mobile: v.mobile }, v.email && { email: v.email },
+    ].filter(Boolean);
+    const found = await prisma.user.findMany({ where: { OR: or }, take: 3 });
+
+    if (found.length > 1) {
+      errors.push({ row: m.row, message: `${m.name}: the enrolment no., mobile and email belong to different members (${found.map(label).join(', ')}) — check the row` });
       continue;
     }
-    if (dryRun) { created.push({ row: m.row, name: m.name }); continue; }
+
+    if (found.length === 1) {
+      const u = found[0];
+      if (u.role !== 'ADVOCATE' || !['APPROVED', 'SUSPENDED'].includes(u.status)) {
+        skipped.push({ row: m.row, name: m.name, reason: u.role !== 'ADVOCATE' ? 'an office login' : u.status === 'ARCHIVED' ? 'a deleted member' : 'registration in progress' });
+        continue;
+      }
+      // Fill in only what the member doesn't have. Mobile and email only when no one else has them.
+      const fill = {};
+      for (const f of IMPORT_FILLS) {
+        if (v[f] == null || (u[f] != null && u[f] !== '')) continue;
+        if ((f === 'mobile' || f === 'email') && (await prisma.user.findFirst({ where: { [f]: v[f] }, select: { id: true } }))) continue;
+        fill[f] = f === 'memberSince' ? toDate(v[f]) : v[f];
+      }
+      const addPhoto = Boolean(v.photo && !u.photoUrl);
+      const what = [...Object.keys(fill), ...(addPhoto ? ['photo'] : [])].map((f) => IMPORT_FIELD_LABEL[f]);
+      if (!what.length) { skipped.push({ row: m.row, name: m.name, reason: 'already registered, nothing new' }); continue; }
+      if (!dryRun && Object.keys(fill).length) await prisma.user.update({ where: { id: u.id }, data: fill });
+      if (addPhoto) photoJobs.push({ userId: u.id, link: v.photo, row: m.row, name: m.name });
+      updated.push({ row: m.row, name: m.name, id: u.id, fields: what });
+      continue;
+    }
+
+    if (dryRun) {
+      if (v.photo) photoJobs.push({ link: v.photo, row: m.row, name: m.name });
+      created.push({ row: m.row, name: m.name });
+      continue;
+    }
+    const { photo, ...data } = v;
     const u = await createMember({
       data: {
-        name: m.name, enrolmentNo: m.enrolmentNo, enrolmentYear: m.enrolmentYear, memberSince: m.memberSince ? toDate(m.memberSince) : null,
-        mobile, email: m.email, chamber: m.chamber, practiceArea: m.practiceArea, bloodGroup: m.bloodGroup, address: m.address,
+        ...data, memberSince: data.memberSince ? toDate(data.memberSince) : null,
         passwordHash: '!', // no password yet — set with "reset password"
         role: 'ADVOCATE', status: 'APPROVED', approvedById: req.user.id, approvedAt: new Date(),
       },
     });
+    if (photo) photoJobs.push({ userId: u.id, link: photo, row: m.row, name: m.name });
     created.push({ row: m.row, name: u.name, id: u.id });
   }
-  if (!dryRun) await logActivity(req, { module: 'Members', action: 'Imported members', detail: `${req.file.originalname} — ${created.length} added, ${skipped.length} skipped` });
-  res.json({ dryRun, created: created.length, skipped, errors, rows: created });
+
+  // Check: can Google Drive give us the photos? One try tells whether the folder is shared.
+  let photoWarning = null;
+  if (dryRun && photoJobs.length) {
+    try { await fetchDrivePhoto(photoJobs[0].link); } catch (err) {
+      photoWarning = `Photo of ${photoJobs[0].name} (row ${photoJobs[0].row}): ${err instanceof PhotoError ? err.message : 'could not be downloaded'}.`;
+    }
+  }
+
+  if (!dryRun) await logActivity(req, { module: 'Members', action: 'Imported members', detail: `${req.file.originalname} — ${created.length} added, ${updated.length} updated, ${skipped.length} skipped, ${errors.length} with problems` });
+  res.json({ dryRun, created: created.length, updated, skipped, errors, notes, rows: created, photos: photoJobs.length, photoWarning });
+
+  if (!dryRun && photoJobs.length) savePhotosAfterImport(req, photoJobs);
 });
+
+/** After the import has answered: download the photos (a few at a time) and log how it went. */
+async function savePhotosAfterImport(req, jobs) {
+  const results = await eachLimited(jobs, 4, async (job) => {
+    const url = await saveDrivePhoto(job.link);
+    // Not if a photo was added meanwhile.
+    const { count } = await prisma.user.updateMany({ where: { id: job.userId, photoUrl: null }, data: { photoUrl: url } });
+    if (!count) removePublicFile(url);
+    return { saved: count > 0 };
+  });
+  const failed = jobs.map((job, i) => ({ job, err: results[i]?.error })).filter((r) => r.err);
+  failed.forEach(({ job, err }) => console.warn(`[import] Photo of ${job.name} (row ${job.row}) not saved: ${err.message}`));
+  const saved = results.filter((r) => r?.saved).length;
+  const detail = `${saved} saved${failed.length ? `, ${failed.length} not saved — ${failed.slice(0, 10).map(({ job, err }) => `row ${job.row} ${job.name}: ${err instanceof PhotoError ? err.message : 'error'}`).join('; ')}${failed.length > 10 ? '; …' : ''}` : ''}`;
+  await logActivity(req, { module: 'Members', action: 'Imported member photos', detail });
+}
 
 export default router;

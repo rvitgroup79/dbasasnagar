@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { isAdminRole, permissionsFor, ROLE_LABEL } from '../config/permissions.js';
 import { HttpError, parse, zOptText, zText } from '../lib/http.js';
-import { adminMember, barMemberId, enrolmentProblem, isRegistering, normaliseEnrolment, normaliseMobile, parseBarMemberId, parseReferenceNo, plainName, referenceNo } from '../lib/members.js';
+import { adminMember, barMemberId, enrolmentProblem, enrolmentWhere, sameEnrolment, isRegistering, normaliseEnrolment, normaliseMobile, parseBarMemberId, parseReferenceNo, plainName, referenceNo } from '../lib/members.js';
 import { addYears, isDateString, today, toDate } from '../lib/dates.js';
 import { prisma } from '../lib/prisma.js';
 import { clearSession, requireAuth, setSession } from '../middleware/auth.js';
@@ -34,7 +34,7 @@ export const sessionUser = (u) => ({
 /** Find a user by BAR ID (BAM/0001), enrolment no., reference no. (REF/0001), mobile, email or admin username. */
 function findByIdentifier(identifier) {
   const id = identifier.trim();
-  const or = [{ username: id.toLowerCase() }, { enrolmentNo: normaliseEnrolment(id) }, { email: id.toLowerCase() }];
+  const or = [{ username: id.toLowerCase() }, enrolmentWhere(id), { email: id.toLowerCase() }];
   const barMemberNo = parseBarMemberId(id);
   if (barMemberNo) or.push({ barMemberNo });
   const registrationNo = parseReferenceNo(id);
@@ -186,11 +186,11 @@ async function register(req) {
 
   // Already registered? Say which field(s), so the form can mark them.
   const clashes = await prisma.user.findMany({
-    where: { OR: [{ enrolmentNo: body.enrolmentNo }, { mobile: body.mobile }, { email: body.email }] },
+    where: { OR: [enrolmentWhere(body.enrolmentNo), { mobile: body.mobile }, { email: body.email }] },
     select: { enrolmentNo: true, mobile: true, email: true },
   });
   const taken = [
-    ['enrolmentNo', 'enrolment number', clashes.some((u) => u.enrolmentNo === body.enrolmentNo)],
+    ['enrolmentNo', 'enrolment number', clashes.some((u) => sameEnrolment(u.enrolmentNo, body.enrolmentNo))],
     ['mobile', 'mobile number', clashes.some((u) => u.mobile === body.mobile)],
     ['email', 'email', clashes.some((u) => u.email === body.email)],
   ].filter(([, , hit]) => hit);

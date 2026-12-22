@@ -5,7 +5,7 @@ import { Camera, Check, Download, FileSpreadsheet, FileText, IndianRupee, Info, 
 import { api, download, formData, openFile, qs, useApi } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { adv, plainName } from '../../lib/format';
-import { enrolmentProblem } from '../../lib/enrolment';
+import { ENROLMENT_DIGITS, PH_FROM_YEAR, enrolmentProblem, formatEnrolmentNumber, joinEnrolment, normaliseEnrolment } from '../../lib/enrolment';
 import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '../../lib/photo';
 import { BLOOD_GROUPS } from '../../config/constants';
 import { AppHead, Async, Drawer, Modal, StatusBadge, useConfirm, useToast } from '../../components/ui';
@@ -318,9 +318,9 @@ function checkNewMember(f) {
   if (!v('name')) e.name = 'Enter the member’s full name.';
   else if (!plainName(v('name'))) e.name = 'Enter the name without “Adv” — it is added after the name.';
   else if (v('name').length > 120) e.name = 'Use at most 120 characters.';
-  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number, e.g. P/1337 or PH/1337.';
+  if (!v('enrolmentNo')) e.enrolmentNo = 'Enter the enrolment number: choose P or PH, then type the number.';
   else if (v('enrolmentNo').length > 40) e.enrolmentNo = 'Use at most 40 characters.';
-  else if (enrolmentProblem(v('enrolmentNo'))) e.enrolmentNo = enrolmentProblem(v('enrolmentNo')); // P/… before 2021, PH/… from 2021
+  else if (enrolmentProblem(normaliseEnrolment(v('enrolmentNo')).replace(/\/\d{4}$/, ''))) e.enrolmentNo = enrolmentProblem(normaliseEnrolment(v('enrolmentNo')).replace(/\/\d{4}$/, '')); // the form only: P/ or PH/ and the number (see enrolmentHint)
 
   const year = v('enrolmentYear'); // optional
   const yearInNumber = v('enrolmentNo').match(/\/(\d{4})$/)?.[1]; // P/1234/2015 → 2015
@@ -343,11 +343,31 @@ function checkNewMember(f) {
   return e;
 }
 
+/**
+ * The hint under Enrolment no. in Add member: how it will be saved (5 digits, with the year), and a note when P/ or PH/
+ * doesn't go with the year (saved as written, as in the Excel import — only sign-up refuses it).
+ */
+export function enrolmentHint(typed, yearText) {
+  const no = normaliseEnrolment(typed);
+  const m = no.match(/^(P|PH)\/(\d{5,6})(?:\/(\d{4}))?$/);
+  if (!m) return 'Choose P (enrolled before 2021) or PH (from 2021), then type the number without the year: 1 is saved as P/00001. The BAR ID is given automatically.';
+  const year = m[3] ?? (/^\d{4}$/.test(yearText) ? yearText : null);
+  const saved = `Saved as ${m[1]}/${m[2]}${year ? `/${year}` : ''}.`;
+  if (year && (m[1] === 'PH') !== (+year >= PH_FROM_YEAR)) return `${saved} Note: a ${m[1]}/ number with the year ${year} (P/ before ${PH_FROM_YEAR}, PH/ from ${PH_FROM_YEAR}) — saved as written, please check.`;
+  return saved;
+}
+
 function AddMember({ onClose, onDone }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const { can } = useAuth();
   const [sendEmail, setSendEmail] = useState(false);
+  const [enrolment, setEnrolment] = useState({ prefix: 'P', number: '', year: '' }); // the P / PH list, up to 5 digits, the year
+  // The box keeps only digits. P or PH typed or pasted in it ("PH/12345") goes to the list (as on the sign-up page).
+  const typeEnrolment = (text) => {
+    const m = text.match(/^\s*(ph?|h)\s*\/?(.*)$/i);
+    setEnrolment((x) => ({ ...x, prefix: m ? (/h/i.test(m[1]) ? 'PH' : 'P') : x.prefix, number: formatEnrolmentNumber(m ? m[2] : text) }));
+  };
   const [photo, setPhoto] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({}); // { mobile: 'Enter a 10-digit mobile number.' }
   const formRef = useRef(null);
@@ -385,6 +405,8 @@ function AddMember({ onClose, onDone }) {
   const save = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    fd.set('enrolmentNo', joinEnrolment(fd.get('enrolmentPrefix'), fd.get('enrolmentNo'))); // P + 1 → P/1 (saved as P/00001)
+    fd.delete('enrolmentPrefix');
     const errs = checkNewMember(fd);
     const badPhoto = photo && photoProblem(photo);
     if (badPhoto) errs.photo = badPhoto;
@@ -420,8 +442,13 @@ function AddMember({ onClose, onDone }) {
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn--primary" form="add-member" type="submit" disabled={busy}><UserPlus /> {busy ? (sendEmail ? 'Adding and emailing…' : 'Adding…') : 'Add member'}</button></>}>
       <form id="add-member" ref={formRef} className="form-grid" onSubmit={save} onInput={(e) => e.target.name && clearErrors([e.target.name])} noValidate>
         <div className="field span-2"><label htmlFor="am-n">Full name (without “Adv”){req}</label><input id="am-n" name="name" className="input" required maxLength={120} autoComplete="off" {...invalid('name')} />{errorFor('name')}</div>
-        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label><input id="am-e" name="enrolmentNo" className="input mono" placeholder="P/1337" required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...invalid('enrolmentNo')} />{errorFor('enrolmentNo') || <span className="field__hint">Before 2021: P/1337. From 2021: PH/1337 (up to 5 digits). The BAR ID is given automatically.</span>}</div>
-        <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" inputMode="numeric" maxLength={4} placeholder="e.g. 2015" autoComplete="off" {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
+        <div className="field"><label htmlFor="am-e">Enrolment no.{req}</label>
+          <div className="enrol">
+            <select name="enrolmentPrefix" className="select mono" aria-label="P or PH" value={enrolment.prefix} onChange={(e) => { setEnrolment((x) => ({ ...x, prefix: e.target.value })); clearErrors(['enrolmentNo']); }}><option>P</option><option>PH</option></select>
+            <input id="am-e" name="enrolmentNo" className="input mono" placeholder="12345" required maxLength={ENROLMENT_DIGITS} inputMode="numeric" autoComplete="off" spellCheck={false} value={enrolment.number} onChange={(e) => typeEnrolment(e.target.value)} {...invalid('enrolmentNo')} />
+          </div>
+          {errorFor('enrolmentNo') || <span className="field__hint">{enrolmentHint(enrolment.number && `${enrolment.prefix}/${enrolment.number}`, enrolment.year)}</span>}</div>
+        <div className="field"><label htmlFor="am-y">Enrolment year</label><input id="am-y" name="enrolmentYear" className="input mono" inputMode="numeric" maxLength={4} placeholder="e.g. 2015" autoComplete="off" onChange={(e) => setEnrolment((x) => ({ ...x, year: e.target.value.trim() }))} {...invalid('enrolmentYear')} />{errorFor('enrolmentYear')}</div>
         <div className="field"><label htmlFor="am-s">Member since{req}</label><DateInput id="am-s" name="memberSince" required min="1950-01-01" max={iso(today())} onChange={() => clearErrors(['memberSince'])} {...invalid('memberSince')} />{errorFor('memberSince')}</div>
         <div className="field"><label htmlFor="am-m">Mobile{req}</label><input id="am-m" name="mobile" className="input" type="tel" required placeholder="+91" maxLength={20} autoComplete="off" {...invalid('mobile')} />{errorFor('mobile')}</div>
         <div className="field span-2"><label htmlFor="am-em">Email{sendEmail && req}</label><input id="am-em" name="email" className="input" type="email" maxLength={120} autoComplete="off" required={sendEmail} {...invalid('email')} />{errorFor('email')}</div>
@@ -459,7 +486,10 @@ function ImportMembers({ onClose, onDone }) {
     try {
       const res = await api.post(`/admin/members/import${dryRun ? '?dryRun=1' : ''}`, formData({ file }));
       if (dryRun) setCheck(res);
-      else { toast(`${res.created} members imported, ${res.skipped.length} skipped.`); onDone(); }
+      else {
+        toast(`${res.created} added, ${res.updated.length} updated, ${res.skipped.length} skipped.${res.photos ? ` ${res.photos} photos are being saved from Google Drive.` : ''}`);
+        onDone();
+      }
     } catch (err) { toast.error(err); } finally { setBusy(false); }
   };
   const template = async () => { try { await download('/admin/members/import/template', 'dba-members-template.xlsx'); } catch (err) { toast.error(err); } };
@@ -467,18 +497,25 @@ function ImportMembers({ onClose, onDone }) {
     <Modal title="Import members from Excel" subtitle="Load the existing member register" onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button>
         {!check ? <button className="btn btn--primary" disabled={!file || busy} onClick={() => run(true)}><FileSpreadsheet /> Check sheet</button>
-          : <button className="btn btn--primary" disabled={busy || !check.created} onClick={() => run(false)}><Upload /> Import {check.created} members</button>}</>}>
+          : <button className="btn btn--primary" disabled={busy || !(check.created + check.updated.length)} onClick={() => run(false)}><Upload /> {busy ? 'Importing…' : `Import ${check.created + check.updated.length} members`}</button>}</>}>
       <label className="dropzone">
-        <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setCheck(null); }} />
+        <input type="file" accept=".xlsx,.csv" className="sr-only" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setCheck(null); }} />
         <FileSpreadsheet />
-        <strong>{file ? file.name : 'Click to choose the Excel file'}</strong>
-        <span>Name · Enrolment No · Enrolment Year · Member Since · Mobile · Email · Chamber · Practice Area · Blood Group</span>
+        <strong>{file ? file.name : 'Click to choose the Excel or CSV file'}</strong>
+        <span>Name · Enrolment No · Mobile · Email · Chamber · Office / Residential Address · Photo (Google Drive link) — the Google Form responses sheet works as it is</span>
       </label>
       <button className="btn btn--ghost btn--sm" style={{ marginTop: 10 }} onClick={template}><Download /> Download blank template</button>
       {check && (
         <div className="upload-preview">
-          <div className="upload-preview__head"><Check /> {check.created} new · {check.skipped.length} already registered · {check.errors.length} rows with problems</div>
-          {[...check.errors.map((x) => `Row ${x.row}: ${x.message || x.error || JSON.stringify(x)}`), ...check.skipped.map((x) => `Row ${x.row}: ${x.name} — ${x.reason}`)].slice(0, 20).map((t) => <div key={t} className="muted" style={{ fontSize: 'var(--fs-xs)' }}>{t}</div>)}
+          <div className="upload-preview__head"><Check /> {check.created} new · {check.updated.length} to update · {check.skipped.length} skipped · {check.errors.length} rows with problems{check.photos ? ` · ${check.photos} photos` : ''}</div>
+          {check.photoWarning && <div className="note" style={{ margin: '8px 0', fontSize: 'var(--fs-xs)' }}>{check.photoWarning} The members are still imported; to get the photos too, share the Google Drive folder of the form uploads as “Anyone with the link — Viewer” and import again.</div>}
+          {[
+            ...check.errors.map((x) => `Row ${x.row}: ${x.message || x.error || JSON.stringify(x)}`),
+            ...(check.notes ?? []).map((x) => `Row ${x.row}: ${x.name} — ${x.message}`),
+            ...check.updated.map((x) => `Row ${x.row}: ${x.name} — already a member, adds ${x.fields.join(', ')}`),
+            ...check.skipped.map((x) => `Row ${x.row}: ${x.name} — ${x.reason}`),
+          ].map((t, i, all) => (i < 30 ? <div key={t} className="muted" style={{ fontSize: 'var(--fs-xs)' }}>{t}</div> : i === 30 ? <div key="more" className="muted" style={{ fontSize: 'var(--fs-xs)' }}>… and {all.length - 30} more</div> : null))}
+          <div className="muted" style={{ fontSize: 'var(--fs-xs)', marginTop: 6 }}>Members already registered keep their details: only empty ones are filled in. New members get a BAR ID and sign in after the office gives them a password (Reset password).</div>
         </div>
       )}
     </Modal>

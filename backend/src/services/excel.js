@@ -53,8 +53,11 @@ function mapColumns(rows, spec, requiredKeys) {
   for (const row of rows.slice(0, 10)) {
     const headers = row.values.map(norm);
     const map = {};
+    // A name ending in * matches the start of a header: Google Form questions carry hints, e.g.
+    // "Enrolment No. (e.g., P/12345/yyyy or PH/12345/yyyy)" → "enrolmentno*".
+    const matches = (h, name) => (name.endsWith('*') ? h.startsWith(name.slice(0, -1)) : h === name);
     for (const [key, names] of Object.entries(spec)) {
-      const idx = headers.findIndex((h) => names.includes(h));
+      const idx = headers.findIndex((h) => h && names.some((name) => matches(h, name)));
       if (idx >= 0) map[key] = idx;
     }
     if (requiredKeys.every((k) => k in map)) return { map, headerRow: row.rowNumber };
@@ -211,19 +214,33 @@ export async function ledgerExport(entries) {
 
 // ── Members (bulk import of the existing register) ───────────
 
+// Also reads the responses sheet of the Bar's Google Form (Timestamp, Name of Advocate, Email, Phone Number,
+// Mobile (WhatsApp), Enrolment No. (e.g. …), Residential Address, Office address (Required),
+// Chamber no. of the advocate, Upload Your Photo); the Timestamp column is not used.
 const MEMBER_SPEC = {
-  name: ['name', 'fullname', 'advocatename', 'nameofadvocate'],
-  enrolmentNo: ['enrolmentno', 'enrollmentno', 'enrolment', 'enrollment', 'enrolmentnumber', 'enrollmentnumber', 'regno'],
+  name: ['name', 'fullname', 'advocatename', 'nameofadvocate*', 'nameoftheadvocate*'],
+  enrolmentNo: ['enrolmentno*', 'enrollmentno*', 'enrolment', 'enrollment', 'enrolmentnumber*', 'enrollmentnumber*', 'regno'],
   enrolmentYear: ['enrolmentyear', 'enrollmentyear', 'yearofenrolment', 'yearofenrollment', 'year'],
   memberSince: ['membersince', 'dateofjoining', 'joiningdate', 'dbamembersince', 'membershipdate'],
-  mobile: ['mobile', 'mobileno', 'phone', 'phoneno', 'contact', 'contactno', 'whatsapp'],
-  email: ['email', 'emailid', 'mail'],
-  chamber: ['chamber', 'chamberno', 'seat', 'seatno'],
+  mobile: ['mobile', 'mobileno', 'mobilenumber', 'mobilewhatsapp*', 'whatsapp', 'whatsappno', 'whatsappnumber'],
+  phone: ['phone', 'phoneno', 'phonenumber', 'contact', 'contactno', 'contactnumber'], // used when Mobile is empty or not valid
+  email: ['email', 'emailid', 'emailaddress', 'mail'],
+  chamber: ['chamber', 'chamberno*', 'seat', 'seatno'],
   practiceArea: ['practicearea', 'area', 'practice', 'specialisation', 'specialization'],
   bloodGroup: ['bloodgroup', 'blood'],
-  address: ['address', 'officeaddress'],
+  address: ['address', 'officeaddress*'],
+  residence: ['residence', 'residentialaddress*', 'residenceaddress*', 'homeaddress*'],
+  photo: ['photo', 'photourl', 'photolink', 'uploadyourphoto*', 'uploadphoto*', 'yourphoto*', 'picture', 'image'],
 };
 
+// "Same as above" in the Office address column: the residential address is the office too.
+const SAME_AS_ABOVE = /^(same|same as above|as above|same as residential( address)?|same as residence)\.?$/i;
+
+/**
+ * Rows of the register → { members: [{ row, name, enrolmentNo (as typed), enrolmentYear, memberSince, mobile, phone,
+ * email, chamber, practiceArea, bloodGroup, address, residence, photo }], errors: [{ row, message }] }.
+ * Values are only read here; the import route checks them.
+ */
 export function parseMemberRows(rows) {
   const { map, headerRow } = mapColumns(rows, MEMBER_SPEC, ['name']);
   const members = [];
@@ -238,19 +255,25 @@ export function parseMemberRows(rows) {
     }
     const sinceRaw = get('memberSince');
     const since = typeof sinceRaw === 'number' && sinceRaw < 3000 ? `${sinceRaw}-01-01` : parseDateCell(sinceRaw);
-    const year = Number.parseInt(get('enrolmentYear'), 10);
+    const yearText = text(get('enrolmentYear'));
+    const residence = text(get('residence'));
+    const office = text(get('address'));
     members.push({
       row: rowNumber,
       name,
-      enrolmentNo: text(get('enrolmentNo'))?.toUpperCase() ?? null,
-      enrolmentYear: Number.isFinite(year) ? year : null,
+      enrolmentNo: text(get('enrolmentNo')),
+      enrolmentYear: yearText,
       memberSince: since,
+      memberSinceText: sinceRaw == null ? null : text(sinceRaw),
       mobile: text(get('mobile')),
+      phone: text(get('phone')),
       email: text(get('email'))?.toLowerCase() ?? null,
       chamber: text(get('chamber')),
       practiceArea: text(get('practiceArea')),
-      bloodGroup: text(get('bloodGroup')),
-      address: text(get('address')),
+      bloodGroup: text(get('bloodGroup'))?.toUpperCase().replace(/\s+/g, '') ?? null,
+      address: office && SAME_AS_ABOVE.test(office) ? residence : office,
+      residence,
+      photo: text(get('photo')),
     });
   }
   return { members, errors };
